@@ -291,10 +291,23 @@
   Dungeon.prototype.draw = function (ctx) {
     const h = this.h, hue = this.d.hue;
     h.drawBg(0.72, false, 5);
+    // on a painted backdrop, tiles are see-through so the art carries the scene
+    const painted = /\/stage\//.test(h.bgSrc());
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-      if (!this.seen[y][x]) continue;
       const px = x * TS, py = OY + y * TS, n = ((x * 73856093) ^ (y * 19349663)) & 7;
-      if (this.map[y][x] === 0) {
+      if (!this.seen[y][x]) { if (painted) { ctx.fillStyle = 'rgba(3,4,10,.42)'; ctx.fillRect(px, py, TS, TS); } continue; }
+      if (painted && this.map[y][x] === 0) {
+        // open ground: the painting itself, with a faint flagstone grid
+        ctx.fillStyle = 'rgba(200,210,255,.05)'; ctx.fillRect(px, py, TS, TS);
+        ctx.strokeStyle = 'rgba(220,225,255,.12)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, TS - 1, TS - 1);
+      } else if (painted) {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = `hsl(${hue} 14% 8%)`; ctx.fillRect(px, py, TS, TS);
+        ctx.fillStyle = `hsl(${hue} 14% 13%)`;
+        for (let r = 0; r < 4; r++) { const off = r % 2 ? TS / 4 : 0; for (let c = -1; c < 2; c++) ctx.fillRect(px + off + c * TS / 2 + 1, py + r * 12 + 1, TS / 2 - 2, 10); }
+        ctx.globalAlpha = 1;
+        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${hue} 30% 40%)`; ctx.fillRect(px, py + TS - 6, TS, 6); ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(px, py + TS, TS, 6); }
+      } else if (this.map[y][x] === 0) {
         // flagstones: two slabs per tile with a little per-tile variation
         ctx.fillStyle = `hsl(${hue} 16% ${24 + (n % 3) * 2}%)`; ctx.fillRect(px, py, TS, TS);
         ctx.fillStyle = `hsl(${hue} 14% ${20 + (n % 2) * 2}%)`; ctx.fillRect(px + 2, py + 2, TS / 2 - 3, TS - 4);
@@ -307,7 +320,7 @@
         for (let r = 0; r < 4; r++) { const off = r % 2 ? TS / 4 : 0; for (let c = -1; c < 2; c++) ctx.fillRect(px + off + c * TS / 2 + 1, py + r * 12 + 1, TS / 2 - 2, 10); }
         if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${hue} 24% 34%)`; ctx.fillRect(px, py + TS - 8, TS, 8); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(px, py + TS, TS, 6); }
       }
-      if (!this.vis[y][x]) { ctx.fillStyle = 'rgba(2,3,8,.55)'; ctx.fillRect(px, py, TS, TS); }
+      if (!this.vis[y][x]) { ctx.fillStyle = painted ? 'rgba(2,3,8,.4)' : 'rgba(2,3,8,.55)'; ctx.fillRect(px, py, TS, TS); }
     }
     // torches on lit walls that face a floor
     for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS; x++) {

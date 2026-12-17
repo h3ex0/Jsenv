@@ -237,7 +237,7 @@
 
   /* ---------- drawing helpers ---------- */
   /** Worlds with a dedicated run-stage backdrop (assets/stage/<id>.webp); others use their key art. */
-  const STAGES = new Set(['eldoria', 'voidwalkers', 'celestial', 'feralwilds', 'clockwork', 'abyssal', 'frostbite', 'emberfall']);
+  const STAGES = new Set(['eldoria', 'voidwalkers', 'celestial', 'feralwilds', 'clockwork', 'abyssal', 'frostbite', 'emberfall', 'shadowguild', 'dragonspire']);
   Host.prototype.bgSrc = function () { return STAGES.has(this.id) ? `assets/stage/${this.id}.webp` : `assets/art/${this.id}.webp`; };
   Host.prototype.drawBg = function (dark, pan, blur) {
     const ctx = this.ctx, stage = STAGES.has(this.id), bg = img(this.bgSrc()) || (stage ? img(`assets/art/${this.id}.webp`) : null);
