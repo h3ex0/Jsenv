@@ -1,0 +1,292 @@
+/* Engine: Tower Defense — build and upgrade towers along a path, survive 15 waves and the boss. */
+(function () {
+  'use strict';
+  const { W, H, rand, esc } = window.RunHost;
+  const T = 60, COLS = 16, ROWS = 9, WAVES = 15;
+  const PATH = [[-1, 2], [3, 2], [3, 7], [7, 7], [7, 3], [11, 3], [11, 7], [14, 7], [14, 4], [16, 4]];
+  const TOWERS = [
+    { key: 'u0', cost: 50, dmg: 7, rate: 0.35, range: 125, kind: 'bolt', role: 'Rapid fire' },
+    { key: 'u1', cost: 100, dmg: 50, rate: 1.6, range: 240, kind: 'rail', role: 'Sniper' },
+    { key: 'u2', cost: 80, dmg: 3, rate: 0.7, range: 130, kind: 'cryo', slow: 0.45, role: 'Slows enemies' },
+    { key: 'u3', cost: 140, dmg: 26, rate: 1.4, range: 165, kind: 'mortar', splash: 65, role: 'Splash damage', tier: 3 }
+  ];
+
+  function buildPath() {
+    const pts = PATH.map(([c, r]) => [c * T + T / 2, r * T + T / 2]);
+    const cells = new Set();
+    for (let i = 0; i < PATH.length - 1; i++) {
+      let [c, r] = PATH[i]; const [c2, r2] = PATH[i + 1];
+      while (c !== c2 || r !== r2) { cells.add(c + ',' + r); c += Math.sign(c2 - c); r += Math.sign(r2 - r); }
+      cells.add(c2 + ',' + r2);
+    }
+    let len = 0; const seg = [];
+    for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); seg.push(l); len += l; }
+    return { pts, cells, seg, len };
+  }
+  const P = buildPath();
+  function posAt(dist) {
+    for (let i = 0; i < P.seg.length; i++) {
+      if (dist <= P.seg[i]) { const k = dist / P.seg[i], a = P.pts[i], b = P.pts[i + 1]; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; }
+      dist -= P.seg[i];
+    }
+    return P.pts[P.pts.length - 1];
+  }
+
+  function TD(host, o) {
+    this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
+    const m = (k) => host.metaLv(k);
+    this.dmgMul = (1 + 0.08 * m('dmg')) * host.prestigeBonus();
+    this.goldMul = 1 + 0.1 * m('salvage');
+    this.gold = 160 + 40 * m('gold');
+    this.lives = 20 + 2 * m('shield'); this.maxLives = this.lives;
+    this.towers = []; this.foes = []; this.shots = []; this.fx = [];
+    this.wave = 0; this.queue = []; this.spawnT = 0; this.breakT = 8; this.kills = 0; this.t = 0;
+    this.place = null; this.sel = null; this.over = false;
+  }
+
+  TD.prototype.unlocked = function (i) { return !TOWERS[i].tier || this.h.owned(TOWERS[i].tier) > 0; };
+  TD.prototype.startWave = function () {
+    if (this.wave >= WAVES || this.queue.length) return;
+    if (this.breakT > 0 && this.wave > 0) { const bonus = Math.round(this.breakT * 3); this.gold += bonus; this.h.text(W / 2, 90, `Early call +${bonus} gold`, '#fde68a', 16); }
+    this.wave++; this.breakT = 0;
+    const w = this.wave, n = 8 + w * 2;
+    for (let i = 0; i < n; i++) this.queue.push(w % 3 === 0 && i % 3 === 2 ? 'f1' : 'f0');
+    if (w === WAVES) this.queue.push('boss');
+    this.h.banner(w === WAVES ? 'FINAL WAVE' : 'WAVE ' + w, w === WAVES ? this.d.boss + ' is coming!' : n + ' enemies incoming', w === WAVES ? '#ff6b6b' : '#93c5fd');
+  };
+  TD.prototype.spawn = function (kind) {
+    const w = this.wave, s = Math.pow(1.18, w - 1) * this.diff;
+    const b = kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 20 } : kind === 'f1' ? { hp: 95, speed: 42, h: 58, gold: 12 + w, leak: 2, armor: 3 } : { hp: 26, speed: 62, h: 44, gold: 4 + Math.floor(w / 2), leak: 1 };
+    this.foes.push(Object.assign({}, b, { kind, dist: -20, hp: b.hp * s, max: b.hp * s, slow: 0, flash: 0, armor: (b.armor || 0) * Math.sqrt(s) }));
+  };
+
+  /* ---------- input ---------- */
+  TD.prototype.cell = function (x, y) { return [Math.floor(x / T), Math.floor(y / T)]; };
+  TD.prototype.buildable = function (c, r) {
+    return c >= 0 && r >= 1 && c < COLS && r < ROWS && !P.cells.has(c + ',' + r) && !this.towers.some((t) => t.c === c && t.r === r);
+  };
+  TD.prototype.pointer = function (type, x, y, e) {
+    if (type !== 'down') return;
+    if (e && e.button === 2) { this.place = null; this.sel = null; return; }
+    const [c, r] = this.cell(x, y);
+    const t = this.towers.find((q) => q.c === c && q.r === r);
+    if (t) { this.sel = t; this.place = null; return; }
+    if (this.place != null) {
+      const def = TOWERS[this.place];
+      if (!this.buildable(c, r)) { this.h.text(x, y - 20, "Can't build here", '#fca5a5', 13); return; }
+      if (this.gold < def.cost) { this.h.text(x, y - 20, 'Not enough gold', '#fca5a5', 13); return; }
+      this.gold -= def.cost;
+      const nt = { type: this.place, c, r, x: c * T + T / 2, y: r * T + T / 2, lv: 1, cd: 0, spent: def.cost, ang: 0, kick: 0 };
+      this.towers.push(nt);
+      this.h.burst(nt.x, nt.y, 16, `hsl(${this.d.hue} 90% 70%)`, 160);
+      if (!this.h.keys.ShiftLeft && !this.h.keys.ShiftRight) this.place = null;
+      return;
+    }
+    this.sel = null;
+  };
+  TD.prototype.key = function (e) {
+    const n = +e.key;
+    if (n >= 1 && n <= 4) { if (this.unlocked(n - 1)) { this.place = n - 1; this.sel = null; } }
+    else if (e.code === 'KeyN' || e.code === 'Space') this.startWave();
+    else if (e.code === 'KeyU' && this.sel) this.upgrade();
+    else if (e.code === 'KeyS' && this.sel) this.sell();
+    else if (e.code === 'KeyX') { this.place = null; this.sel = null; }
+    else return false;
+  };
+  TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * t.lv); };
+  TD.prototype.upgrade = function () {
+    const t = this.sel; if (!t || t.lv >= 3) return;
+    const c = this.upCost(t); if (this.gold < c) return;
+    this.gold -= c; t.spent += c; t.lv++;
+    this.h.burst(t.x, t.y, 24, '#fde68a', 200); this.h.text(t.x, t.y - 40, 'LEVEL ' + t.lv, '#fde68a', 15);
+  };
+  TD.prototype.sell = function () {
+    const t = this.sel; if (!t) return;
+    this.gold += Math.round(t.spent * 0.7); this.towers.splice(this.towers.indexOf(t), 1); this.sel = null;
+  };
+
+  TD.prototype.toolbarHTML = function () {
+    const d = this.d;
+    return `<div class="tb-group">${TOWERS.map((tw, i) => `
+      <button class="tb-card" data-tool="t${i}" title="${esc(d.gens[+tw.key[1]].name)}: ${tw.role}">
+        <span class="tb-key">${i + 1}</span><img src="assets/sprites/${d.id}/${tw.key}.webp" alt="" onerror="this.replaceWith('${d.gens[+tw.key[1]].icon}')">
+        <b>${esc(d.gens[+tw.key[1]].name)}</b><small>${tw.role}</small><span class="tb-cost">💠 ${tw.cost}</span>
+        ${this.unlocked(i) ? '' : `<span class="tb-lock">🔒 Recruit 1 ${esc(d.gens[tw.tier].name)}</span>`}
+      </button>`).join('')}</div>
+      <div class="tb-group">
+        <div class="tb-sel" data-sel></div>
+        <button class="tb-card wide ult" data-tool="wave"><span class="tb-key">N</span><b>⏩ Call next wave</b><small data-wv></small></button>
+      </div>`;
+  };
+  TD.prototype.tool = function (t) {
+    if (t[0] === 't') { const i = +t[1]; if (this.unlocked(i)) { this.place = this.place === i ? null : i; this.sel = null; } }
+    if (t === 'wave') this.startWave();
+    if (t === 'up') this.upgrade();
+    if (t === 'sell') this.sell();
+  };
+  TD.prototype.toolbarUpdate = function (tb) {
+    tb.querySelectorAll('[data-tool^="t"]').forEach((b) => { const i = +b.dataset.tool[1]; b.disabled = !this.unlocked(i) || this.gold < TOWERS[i].cost; b.classList.toggle('aiming', this.place === i); });
+    const wv = tb.querySelector('[data-tool="wave"]');
+    wv.disabled = this.queue.length > 0 || this.wave >= WAVES;
+    wv.querySelector('[data-wv]').textContent = this.wave >= WAVES ? 'Final wave reached' : this.queue.length ? 'Wave in progress' : this.wave === 0 ? 'Start the first wave' : `Auto in ${Math.ceil(this.breakT)}s · early bonus`;
+    const sel = tb.querySelector('[data-sel]');
+    const sig = this.sel ? this.sel.type + ':' + this.sel.lv + ':' + (this.gold >= this.upCost(this.sel)) : 'none';
+    if (sel.dataset.sig !== sig) {
+      sel.dataset.sig = sig;
+      if (!this.sel) sel.innerHTML = '<small class="muted">Click a tower to upgrade or sell it.<br>Shift-click to place several.</small>';
+      else {
+        const t = this.sel, nm = this.d.gens[+TOWERS[t.type].key[1]].name;
+        sel.innerHTML = `<b>${esc(nm)} · Lv ${t.lv}</b>
+          <button class="btn tiny" data-tool="up" ${t.lv >= 3 || this.gold < this.upCost(t) ? 'disabled' : ''}>⬆ Upgrade [U] ${t.lv >= 3 ? 'MAX' : '💠 ' + this.upCost(t)}</button>
+          <button class="btn tiny" data-tool="sell">Sell [S] +${Math.round(t.spent * 0.7)}</button>`;
+      }
+    }
+  };
+
+  /* ---------- simulation ---------- */
+  TD.prototype.stats = function (t) {
+    const d = TOWERS[t.type], k = Math.pow(1.6, t.lv - 1);
+    return { dmg: d.dmg * k * this.dmgMul * this.h.recruitBonus(+d.key[1]), rate: d.rate, range: d.range * (1 + 0.1 * (t.lv - 1)), kind: d.kind, slow: d.slow, splash: d.splash };
+  };
+  TD.prototype.update = function (dt) {
+    if (this.over) return;
+    this.t += dt;
+    if (this.wave > 0 && !this.queue.length && !this.foes.length && this.wave < WAVES) {
+      if (this.breakT <= 0) this.breakT = 12;
+      this.breakT -= dt;
+      if (this.breakT <= 0.01) { this.breakT = 0; this.startWave(); }
+    }
+    if (this.queue.length) { this.spawnT -= dt; if (this.spawnT <= 0) { this.spawn(this.queue.shift()); this.spawnT = this.queue[0] === 'boss' ? 2.5 : 0.75; } }
+    for (const f of this.foes) {
+      f.flash = Math.max(0, f.flash - dt); f.slow = Math.max(0, f.slow - dt);
+      f.dist += f.speed * (f.slow > 0 ? 0.55 : 1) * dt;
+      [f.x, f.y] = posAt(f.dist);
+      if (f.dist >= P.len) {
+        f.hp = 0; f.leaked = true; this.lives -= f.leak; this.h.shake(8); this.h.flash(0.15);
+        this.h.text(W - 60, f.y, '-' + f.leak + ' ❤', '#f87171', 18);
+      }
+    }
+    for (const t of this.towers) {
+      const s = this.stats(t);
+      t.cd -= dt; t.kick = Math.max(0, t.kick - dt * 5);
+      let tgt = null, best = -1;
+      for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - t.x, f.y - t.y) <= s.range && f.dist > best) { best = f.dist; tgt = f; }
+      if (tgt) t.ang = Math.atan2(tgt.y - t.y, tgt.x - t.x);
+      if (tgt && t.cd <= 0) {
+        t.cd = s.rate; t.kick = 1;
+        if (s.kind === 'rail') { this.hit(tgt, s.dmg); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
+        else if (s.kind === 'cryo') { for (const f of this.foes) if (Math.hypot(f.x - t.x, f.y - t.y) <= s.range) { f.slow = 1.5; this.hit(f, s.dmg, true); } this.fx.push({ k: 'ring', x: t.x, y: t.y, r: s.range, life: 0.35 }); }
+        else this.shots.push({ x: t.x, y: t.y - 22, tgt, dmg: s.dmg, splash: s.splash, kind: s.kind, sx: t.x, sy: t.y - 22, p: 0 });
+      }
+    }
+    for (const s of this.shots) {
+      if (s.kind === 'mortar') {
+        s.p += dt / 0.7; const tx = s.tgt.x, ty = s.tgt.y;
+        s.x = s.sx + (tx - s.sx) * s.p; s.y = s.sy + (ty - s.sy) * s.p - Math.sin(Math.PI * s.p) * 90;
+        if (s.p >= 1) { s.done = true; for (const f of this.foes) if (Math.hypot(f.x - tx, f.y - ty) < s.splash) this.hit(f, s.dmg); this.h.burst(tx, ty, 22, '#fb923c', 220); this.fx.push({ k: 'ring', x: tx, y: ty, r: s.splash, life: 0.3, c: '#fb923c' }); }
+      } else {
+        const dx = s.tgt.x - s.x, dy = s.tgt.y - s.y, dd = Math.hypot(dx, dy), st = 700 * dt;
+        if (dd < st + 6 || s.tgt.hp <= 0) { s.done = true; if (s.tgt.hp > 0) this.hit(s.tgt, s.dmg); }
+        else { s.x += dx / dd * st; s.y += dy / dd * st; }
+      }
+    }
+    this.shots = this.shots.filter((s) => !s.done);
+    for (const f of this.foes) if (f.hp <= 0 && !f.leaked && !f.paid) {
+      f.paid = true; this.kills++;
+      const g = Math.round(f.gold * this.goldMul); this.gold += g;
+      this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
+      this.h.burst(f.x, f.y, f.kind === 'boss' ? 90 : 14, f.kind === 'boss' ? '#fde68a' : '#c4b5fd', f.kind === 'boss' ? 420 : 180);
+      if (f.kind === 'boss') { this.h.banner('BOSS DESTROYED', '', '#fde68a'); this.h.shake(20); }
+    }
+    this.foes = this.foes.filter((f) => f.hp > 0);
+    for (const x of this.fx) x.life -= dt;
+    this.fx = this.fx.filter((x) => x.life > 0);
+    if (this.lives <= 0) this.end(false);
+    else if (this.wave >= WAVES && !this.queue.length && !this.foes.length) this.end(true);
+  };
+  TD.prototype.hit = function (f, dmg, quiet) {
+    const d = Math.max(dmg * 0.25, dmg - (f.armor || 0));
+    f.hp -= d; f.flash = 0.08;
+    if (!quiet && Math.random() < 0.5) this.h.text(f.x + rand(-10, 10), f.y - f.h * 0.6, Math.round(d).toString(), '#fff', 12, 0.6);
+  };
+  TD.prototype.end = function (win) {
+    this.over = true;
+    const score = win ? 1500 * this.lvl + this.lives * 60 + this.kills * 6 + Math.round(this.gold * 0.5) : this.wave * 120 + this.kills * 6;
+    this.h.banner(win ? 'SECTOR DEFENDED' : 'DEFENSES BREACHED', '', win ? '#fde68a' : '#f87171');
+    setTimeout(() => this.h.finish({ win, score, sub: win ? 'All 15 waves repelled.' : `Overrun on wave ${this.wave}.`,
+      lines: [['Waves', this.wave + ' / ' + WAVES], ['Lives left', Math.max(0, this.lives) + ' / ' + this.maxLives], ['Enemies destroyed', this.kills], ['Towers built', this.towers.length], ['Gold left', Math.floor(this.gold)]] }), 1400);
+  };
+  TD.prototype.giveUp = function () { this.end(false); };
+
+  /* ---------- drawing ---------- */
+  TD.prototype.draw = function (ctx) {
+    const h = this.h, hue = this.d.hue;
+    h.drawBg(0.55, false, 3);
+    // build grid
+    ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+    for (let c = 0; c <= COLS; c++) { ctx.beginPath(); ctx.moveTo(c * T, T); ctx.lineTo(c * T, H); ctx.stroke(); }
+    for (let r = 1; r <= ROWS; r++) { ctx.beginPath(); ctx.moveTo(0, r * T); ctx.lineTo(W, r * T); ctx.stroke(); }
+    // path
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = T * 0.86; ctx.beginPath(); P.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+    ctx.strokeStyle = `hsla(${hue},60%,45%,.35)`; ctx.lineWidth = T * 0.7; ctx.stroke();
+    ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${hue},90%,75%,.5)`; ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+    // exit gate
+    ctx.fillStyle = 'rgba(248,113,113,.25)'; ctx.fillRect(W - 8, 4 * T, 8, T);
+    // hover placement
+    const p = h.pointer, [pc, pr] = this.cell(p.x, p.y);
+    if (this.place != null) {
+      const ok = this.buildable(pc, pr), def = TOWERS[this.place];
+      ctx.fillStyle = ok ? 'rgba(74,222,128,.18)' : 'rgba(248,113,113,.22)'; ctx.fillRect(pc * T, pr * T, T, T);
+      ctx.strokeStyle = ok ? 'rgba(74,222,128,.6)' : 'rgba(248,113,113,.6)'; ctx.beginPath(); ctx.arc(pc * T + T / 2, pr * T + T / 2, def.range, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 0.6; h.sprite(def.key, pc * T + T / 2, pr * T + T - 4, 54, { shadow: false }); ctx.globalAlpha = 1;
+    }
+    // towers
+    for (const t of this.towers) {
+      const s = this.stats(t);
+      ctx.fillStyle = `hsla(${hue},50%,20%,.9)`; ctx.strokeStyle = `hsl(${hue} 80% ${45 + t.lv * 8}%)`; ctx.lineWidth = 2 + t.lv;
+      ctx.beginPath(); ctx.arc(t.x, t.y + 14, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (this.sel === t) { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(t.x, t.y, s.range, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.x, t.y - 4);
+      ctx.lineTo(t.x + Math.cos(t.ang) * (22 - t.kick * 6), t.y - 4 + Math.sin(t.ang) * (22 - t.kick * 6)); ctx.stroke();
+      h.sprite(TOWERS[t.type].key, t.x, t.y + 24, 56, { shadow: false });
+      for (let i = 0; i < t.lv; i++) { ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(t.x - 10 + i * 10, t.y + 36, 3, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // enemies
+    for (const f of this.foes.slice().sort((a, b) => a.y - b.y)) {
+      h.sprite(f.kind, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : null, glowSize: 26 });
+      h.bar(f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
+    }
+    // projectiles + fx
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const s of this.shots) { ctx.fillStyle = s.kind === 'mortar' ? '#fb923c' : `hsl(${hue} 95% 70%)`; ctx.beginPath(); ctx.arc(s.x, s.y, s.kind === 'mortar' ? 7 : 4, 0, Math.PI * 2); ctx.fill(); }
+    for (const x of this.fx) {
+      ctx.globalAlpha = x.life / 0.35;
+      if (x.k === 'beam') { ctx.strokeStyle = '#a5f3fc'; ctx.lineWidth = 4 * x.life / 0.15; ctx.beginPath(); ctx.moveTo(x.x1, x.y1); ctx.lineTo(x.x2, x.y2); ctx.stroke(); }
+      if (x.k === 'ring') { ctx.strokeStyle = x.c || '#7dd3fc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x.x, x.y, x.r * (1.1 - x.life), 0, Math.PI * 2); ctx.stroke(); }
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
+    // HUD
+    let x = 10;
+    x += h.pill(`💠 ${Math.floor(this.gold)} gold`, x, 16, '#fde68a') + 8;
+    x += h.pill(`❤ ${Math.max(0, this.lives)} lives`, x, 16, '#fca5a5') + 8;
+    x += h.pill(`🌊 Wave ${this.wave} / ${WAVES}`, x, 16, '#93c5fd') + 8;
+    h.pill(`☠ ${this.kills} · Lv ${this.lvl}`, x, 16);
+    if (this.wave === 0) h.label('Build towers (keys 1–4), then press N to send the first wave', W / 2, 90, 16, '#e5e7eb', 'center');
+  };
+
+  window.RunEngines.td = {
+    label: 'Tower Defense', icon: '🗼',
+    goal: (d) => `Hold the line for 15 waves. Build and upgrade towers along the route and stop ${d.boss} in the final wave.`,
+    controls: ['<kbd>1</kbd>–<kbd>4</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell', '<kbd>N</kbd> call next wave early', '<kbd>P</kbd> pause'],
+    meta: (G) => [
+      { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: 10 },
+      { k: 'dmg', name: 'Overcharge ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 200, max: 15 },
+      { k: 'shield', name: 'Hull Shields', icon: G[4], desc: '+2 lives', base: 150, max: 10 },
+      { k: 'salvage', name: G[7] + ' Salvage', icon: G[8], desc: '+10% gold per kill', base: 220, max: 8 }
+    ],
+    create: (host, o) => new TD(host, o)
+  };
+})();

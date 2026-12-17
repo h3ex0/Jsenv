@@ -1,0 +1,228 @@
+/* Engine: Arena — real-time survival. Move, auto-attack, pick upgrades on level up, beat the boss. */
+(function () {
+  'use strict';
+  const { W, H, rand, esc } = window.RunHost;
+  const TOP = 50, BOSS_AT = 150;
+  const UPS = [
+    { id: 'dmg', icon: '🔥', name: 'Hotter Flames', desc: '+25% damage', f: (p) => { p.dmg *= 1.25; } },
+    { id: 'rate', icon: '⚡', name: 'Rapid Fire', desc: '+18% attack speed', f: (p) => { p.rate *= 0.85; } },
+    { id: 'multi', icon: '🔱', name: 'Split Shot', desc: '+1 projectile', f: (p) => { p.multi++; } },
+    { id: 'pierce', icon: '🏹', name: 'Piercing', desc: 'Shots pass through +1 enemy', f: (p) => { p.pierce++; } },
+    { id: 'speed', icon: '💨', name: 'Swift Wings', desc: '+12% move speed', f: (p) => { p.speed *= 1.12; } },
+    { id: 'hp', icon: '❤️', name: 'Thick Scales', desc: '+25 max HP, heal 25', f: (p) => { p.max += 25; p.hp += 25; } },
+    { id: 'orb', icon: '🌀', name: 'Orbiting Flame', desc: '+1 flame circling you', f: (p) => { p.orbs++; } },
+    { id: 'magnet', icon: '🧲', name: 'Hoard Sense', desc: '+50% pickup range', f: (p) => { p.magnet *= 1.5; } },
+    { id: 'regen', icon: '💚', name: 'Regeneration', desc: '+1.5 HP per second', f: (p) => { p.regen += 1.5; } },
+    { id: 'nova', icon: '💥', name: 'Fire Nova', desc: 'Periodic blast around you', f: (p) => { p.nova++; } }
+  ];
+
+  function Arena(host, o) {
+    this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
+    const m = (k) => host.metaLv(k), pb = host.prestigeBonus();
+    this.p = { x: W / 2, y: (H + TOP) / 2, hp: 0, max: Math.round((100 + 10 * m('hp')) * pb), speed: 200 * (1 + 0.05 * m('speed')), dmg: 10 * (1 + 0.1 * m('dmg')) * pb,
+      rate: 0.55, cd: 0, multi: 1, pierce: 0, orbs: 0, magnet: 70, regen: 0, nova: 0, novaT: 4, inv: 0, face: 1, xp: 0, need: 5, level: 1, xpMul: 1 + 0.1 * m('xp'), picks: [] };
+    this.p.hp = this.p.max;
+    this.foes = []; this.shots = []; this.bullets = []; this.gems = []; this.rings = [];
+    this.t = 0; this.spawnT = 1; this.kills = 0; this.boss = null; this.bossDead = false; this.choosing = false; this.over = false;
+  }
+
+  Arena.prototype.spawn = function (kind) {
+    const side = Math.floor(rand(0, 4));
+    const x = side === 0 ? -30 : side === 1 ? W + 30 : rand(0, W), y = side === 2 ? TOP - 20 : side === 3 ? H + 30 : rand(TOP, H);
+    const k = this.diff * (1 + this.t / 90);
+    const b = kind === 'boss' ? { hp: 2600 * this.diff, speed: 48, h: 140, dmg: 25, r: 46, xp: 40 }
+      : kind === 'f1' ? { hp: 55 * k, speed: 62, h: 58, dmg: 14, r: 20, xp: 4, shooter: this.t > 50 && Math.random() < 0.5 }
+        : { hp: 16 * k, speed: 80 + rand(-10, 10), h: 44, dmg: 6, r: 15, xp: 1 };
+    const f = Object.assign({ kind, x, y, max: b.hp, flash: 0, shootT: rand(1.5, 3) }, b);
+    this.foes.push(f);
+    if (kind === 'boss') { this.boss = f; this.h.banner(this.d.boss.toUpperCase(), 'Defeat it to win!', '#ff6b6b'); this.h.shake(16); }
+  };
+
+  Arena.prototype.key = function (e) { if (/Arrow|Key[WASD]/.test(e.code)) return true; return false; };
+
+  Arena.prototype.update = function (dt) {
+    if (this.over || this.choosing) return;
+    this.t += dt;
+    const p = this.p, K = this.h.keys;
+    // movement: keyboard, or hold the mouse to steer
+    let mx = (K.KeyD || K.ArrowRight ? 1 : 0) - (K.KeyA || K.ArrowLeft ? 1 : 0), my = (K.KeyS || K.ArrowDown ? 1 : 0) - (K.KeyW || K.ArrowUp ? 1 : 0);
+    if (!mx && !my && this.h.pointer.down) { const dx = this.h.pointer.x - p.x, dy = this.h.pointer.y - p.y, dd = Math.hypot(dx, dy); if (dd > 12) { mx = dx / dd; my = dy / dd; } }
+    const ml = Math.hypot(mx, my) || 1;
+    p.x = Math.max(24, Math.min(W - 24, p.x + mx / ml * p.speed * dt));
+    p.y = Math.max(TOP + 30, Math.min(H - 10, p.y + my / ml * p.speed * dt));
+    if (mx) p.face = Math.sign(mx);
+    p.inv = Math.max(0, p.inv - dt); p.hp = Math.min(p.max, p.hp + p.regen * dt);
+    // spawning
+    this.spawnT -= dt;
+    if (this.spawnT <= 0 && !this.bossDead) {
+      this.spawnT = Math.max(0.2, 1.3 - this.t * 0.0065) * (this.boss ? 2 : 1);
+      if (this.foes.length < 140) this.spawn(Math.random() < 0.1 + this.t * 0.0015 ? 'f1' : 'f0');
+    }
+    if (!this.boss && !this.bossDead && this.t >= BOSS_AT) this.spawn('boss');
+    // auto-attack nearest
+    p.cd -= dt;
+    if (p.cd <= 0 && this.foes.length) {
+      let tgt = null, best = 1e9;
+      for (const f of this.foes) { const d = (f.x - p.x) ** 2 + (f.y - p.y) ** 2; if (d < best) { best = d; tgt = f; } }
+      if (best < 420 * 420) {
+        p.cd = p.rate;
+        const a0 = Math.atan2(tgt.y - p.y, tgt.x - p.x);
+        for (let i = 0; i < p.multi; i++) {
+          const a = a0 + (i - (p.multi - 1) / 2) * 0.18;
+          this.shots.push({ x: p.x, y: p.y - 30, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 1.2, pierce: p.pierce, hit: new Set() });
+        }
+      }
+    }
+    // orbiting flames
+    for (let i = 0; i < p.orbs; i++) {
+      const a = this.t * 3 + i * Math.PI * 2 / p.orbs, ox = p.x + Math.cos(a) * 70, oy = p.y - 25 + Math.sin(a) * 70;
+      for (const f of this.foes) if ((f.x - ox) ** 2 + (f.y - f.h * 0.4 - oy) ** 2 < (f.r + 14) ** 2 && (!f.orbT || f.orbT < this.t)) { f.orbT = this.t + 0.4; this.hurt(f, p.dmg * 0.8); }
+    }
+    if (p.nova) { p.novaT -= dt; if (p.novaT <= 0) { p.novaT = Math.max(1.5, 5 - p.nova * 0.6); const r = 110 + p.nova * 25; this.rings.push({ x: p.x, y: p.y - 20, r, life: 0.4 }); for (const f of this.foes) if (Math.hypot(f.x - p.x, f.y - p.y) < r) this.hurt(f, p.dmg * (1 + p.nova * 0.5)); } }
+    // shots
+    for (const s of this.shots) {
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+      for (const f of this.foes) {
+        if (s.life <= 0 || s.hit.has(f) || f.hp <= 0) continue;
+        if ((f.x - s.x) ** 2 + (f.y - f.h * 0.45 - s.y) ** 2 < (f.r + 8) ** 2) { s.hit.add(f); this.hurt(f, p.dmg); if (s.pierce-- <= 0) s.life = 0; }
+      }
+    }
+    this.shots = this.shots.filter((s) => s.life > 0 && s.x > -20 && s.x < W + 20 && s.y > 0 && s.y < H + 20);
+    // foes chase, push apart, shoot
+    for (const f of this.foes) {
+      f.flash = Math.max(0, f.flash - dt);
+      const dx = p.x - f.x, dy = p.y - f.y, dd = Math.hypot(dx, dy) || 1;
+      f.x += dx / dd * f.speed * dt; f.y += dy / dd * f.speed * dt;
+      if (dd < f.r + 18 && p.inv <= 0) this.ouch(f.dmg * Math.sqrt(this.diff));
+      if (f.shooter || f.kind === 'boss') {
+        f.shootT -= dt;
+        if (f.shootT <= 0) {
+          if (f.kind === 'boss') { f.shootT = 2.6; const n = 14, off = rand(0, 1); for (let i = 0; i < n; i++) { const a = (i + off) * Math.PI * 2 / n; this.bullets.push({ x: f.x, y: f.y - 60, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, life: 5, dmg: 14 }); } }
+          else { f.shootT = 3; const a = Math.atan2(dy, dx); this.bullets.push({ x: f.x, y: f.y - 30, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, life: 4, dmg: 9 }); }
+        }
+      }
+    }
+    for (let i = 0; i < this.foes.length; i++) for (let j = i + 1; j < this.foes.length; j++) {
+      const a = this.foes[i], b = this.foes[j], dx = b.x - a.x, dy = b.y - a.y, min = (a.r + b.r) * 0.9, d2 = dx * dx + dy * dy;
+      if (d2 < min * min && d2 > 0.01) { const d = Math.sqrt(d2), push = (min - d) / 2; a.x -= dx / d * push; a.y -= dy / d * push; b.x += dx / d * push; b.y += dy / d * push; }
+    }
+    for (const b of this.bullets) {
+      b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      if ((b.x - p.x) ** 2 + (b.y - (p.y - 30)) ** 2 < 22 * 22 && p.inv <= 0) { this.ouch(b.dmg * Math.sqrt(this.diff)); b.life = 0; }
+    }
+    this.bullets = this.bullets.filter((b) => b.life > 0);
+    // deaths + xp
+    for (const f of this.foes) if (f.hp <= 0) {
+      this.kills++;
+      this.gems.push({ x: f.x, y: f.y - 10, v: f.xp });
+      this.h.burst(f.x, f.y - f.h / 2, f.kind === 'boss' ? 120 : 10, f.kind === 'boss' ? '#fde68a' : '#fb923c', f.kind === 'boss' ? 500 : 180);
+      if (f.kind === 'boss') { this.bossDead = true; this.boss = null; this.h.flash(0.6); this.h.shake(26); this.end(true); }
+    }
+    this.foes = this.foes.filter((f) => f.hp > 0);
+    for (const g of this.gems) {
+      const dx = p.x - g.x, dy = p.y - 20 - g.y, dd = Math.hypot(dx, dy);
+      if (dd < p.magnet) { g.x += dx / dd * 420 * dt; g.y += dy / dd * 420 * dt; }
+      if (dd < 20) { g.taken = true; this.gainXp(g.v); }
+    }
+    this.gems = this.gems.filter((g) => !g.taken);
+    if (this.gems.length > 200) this.gems.splice(0, this.gems.length - 200);
+    for (const r of this.rings) r.life -= dt;
+    this.rings = this.rings.filter((r) => r.life > 0);
+  };
+  Arena.prototype.hurt = function (f, dmg) {
+    const d = dmg * rand(0.9, 1.1); f.hp -= d; f.flash = 0.08;
+    if (Math.random() < 0.35 || f.kind === 'boss') this.h.text(f.x + rand(-10, 10), f.y - f.h - 4, Math.round(d).toString(), '#fde68a', 13, 0.6);
+  };
+  Arena.prototype.ouch = function (dmg) {
+    const p = this.p;
+    p.hp -= dmg; p.inv = 0.6; this.h.shake(8);
+    this.h.text(p.x, p.y - 80, '-' + Math.round(dmg), '#f87171', 18);
+    if (p.hp <= 0) this.end(false);
+  };
+  Arena.prototype.gainXp = function (v) {
+    const p = this.p;
+    p.xp += v * p.xpMul;
+    if (p.xp >= p.need) { p.xp -= p.need; p.level++; p.need = Math.round(p.need * 1.32 + 2); this.levelUp(); }
+  };
+  Arena.prototype.levelUp = function () {
+    this.choosing = true;
+    const pool = UPS.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    const ov = this.h.overlay;
+    ov.className = 'run-overlay show dim';
+    ov.innerHTML = `<div class="run-card"><div class="run-kicker">Level ${this.p.level}</div><h2>Choose an upgrade</h2>
+      <div class="perk-row">${pool.map((u, i) => `<button class="perk" data-i="${i}"><span>${u.icon}</span><b>${esc(u.name)}</b><small>${esc(u.desc)}</small><kbd>${i + 1}</kbd></button>`).join('')}</div></div>`;
+    const pickIt = (i) => {
+      const u = pool[i]; u.f(this.p); this.p.picks.push(u.icon);
+      ov.className = 'run-overlay'; ov.innerHTML = ''; this.choosing = false;
+      window.removeEventListener('keydown', onKey);
+      this.h.text(this.p.x, this.p.y - 90, u.name, '#fde68a', 18);
+    };
+    const onKey = (e) => { const n = +e.key; if (n >= 1 && n <= 3) pickIt(n - 1); };
+    window.addEventListener('keydown', onKey);
+    ov.querySelectorAll('.perk').forEach((b) => b.onclick = () => pickIt(+b.dataset.i));
+  };
+  Arena.prototype.end = function (win) {
+    if (this.over) return;
+    this.over = true;
+    const t = Math.floor(this.t);
+    const score = this.kills * 10 + t * 5 + this.p.level * 50 + (win ? 2500 * this.lvl : 0);
+    this.h.banner(win ? 'CHAMPION OF THE SPIRE' : 'YOU WERE OVERWHELMED', '', win ? '#fde68a' : '#f87171');
+    setTimeout(() => this.h.finish({ win, score, sub: win ? `${this.d.boss} has fallen in ${t}s.` : `Survived ${t}s.`,
+      lines: [['Survived', t + 's'], ['Enemies slain', this.kills], ['Level reached', this.p.level], ['Upgrades', this.p.picks.join(' ') || 'none']] }), 1300);
+  };
+  Arena.prototype.giveUp = function () { this.end(false); };
+
+  Arena.prototype.toolbarHTML = function () {
+    return `<div class="tb-group"><div class="tb-sel"><b>Move</b> <small>WASD / arrows, or hold the mouse on the arena</small></div>
+      <div class="tb-sel"><b>Attack</b> <small>Automatic: aims at the nearest enemy</small></div></div>
+      <div class="tb-group"><div class="tb-sel" data-picks></div></div>`;
+  };
+  Arena.prototype.toolbarUpdate = function (tb) {
+    const el = tb.querySelector('[data-picks]'), sig = this.p.picks.join('');
+    if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.innerHTML = sig ? `<b>Upgrades</b> <span class="perk-icons">${sig}</span>` : '<small class="muted">Level up by collecting gems to choose upgrades.</small>'; }
+  };
+
+  Arena.prototype.draw = function (ctx) {
+    const h = this.h, p = this.p;
+    h.drawBg(0.58, false, 3);
+    ctx.strokeStyle = `hsla(${this.d.hue},80%,60%,.15)`; ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, TOP); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = TOP; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    for (const g of this.gems) { ctx.fillStyle = g.v > 3 ? '#f0abfc' : '#67e8f9'; ctx.beginPath(); ctx.moveTo(g.x, g.y - 6); ctx.lineTo(g.x + 5, g.y); ctx.lineTo(g.x, g.y + 6); ctx.lineTo(g.x - 5, g.y); ctx.fill(); }
+    const actors = this.foes.map((f) => ({ y: f.y, f })).concat([{ y: p.y, me: true }]).sort((a, b) => a.y - b.y);
+    for (const a of actors) {
+      if (a.me) h.sprite('hero', p.x, p.y, 74, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)` });
+      else { const f = a.f; h.sprite(f.kind, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.shooter ? 'rgba(250,204,21,.6)' : null, glowSize: f.kind === 'boss' ? 40 : 12 }); }
+    }
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const s of this.shots) { const gr = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 10); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, '#fb923c'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(s.x, s.y, 10, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < p.orbs; i++) { const a = this.t * 3 + i * Math.PI * 2 / p.orbs, ox = p.x + Math.cos(a) * 70, oy = p.y - 25 + Math.sin(a) * 70; const gr = ctx.createRadialGradient(ox, oy, 0, ox, oy, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, '#f97316'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ox, oy, 16, 0, Math.PI * 2); ctx.fill(); }
+    for (const b of this.bullets) { ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill(); }
+    for (const r of this.rings) { ctx.globalAlpha = r.life / 0.4; ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(r.x, r.y, r.r * (1.2 - r.life), 0, Math.PI * 2); ctx.stroke(); }
+    ctx.restore(); ctx.globalAlpha = 1;
+    // HUD
+    ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, TOP - 6);
+    h.bar(12, 10, 200, 20, p.hp / p.max, '#16a34a', '#4ade80', `HP ${Math.max(0, Math.ceil(p.hp))} / ${p.max}`);
+    h.bar(222, 10, 200, 20, p.xp / p.need, '#2563eb', '#67e8f9', `Level ${p.level}`);
+    let x = 434;
+    const left = Math.max(0, BOSS_AT - this.t);
+    x += h.pill(this.boss ? '👹 BOSS FIGHT' : `⏱ Boss in ${Math.ceil(left)}s`, x, 9, this.boss ? '#fca5a5' : '#fde68a') + 6;
+    x += h.pill(`☠ ${this.kills}`, x, 9) + 6;
+    h.pill(`Lv ${this.lvl}`, x, 9);
+    if (this.boss) h.bar(W / 2 - 220, TOP + 8, 440, 16, this.boss.hp / this.boss.max, '#dc2626', '#f97316', this.d.boss);
+    if (this.t < 5) h.label('WASD / arrows to move · attacks are automatic · collect gems to level up', W / 2, H - 30, 15, '#e5e7eb', 'center');
+  };
+
+  window.RunEngines.arena = {
+    label: 'Arena Survival', icon: '🏟️',
+    goal: (d) => `Survive the swarm. Your attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
+    controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
+    meta: (G) => [
+      { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: 12 },
+      { k: 'dmg', name: 'Temper ' + G[1], icon: G[2], desc: '+10% damage', base: 180, max: 15 },
+      { k: 'speed', name: 'Wing Training', icon: '💨', desc: '+5% move speed', base: 150, max: 8 },
+      { k: 'xp', name: G[5], icon: G[6], desc: '+10% XP from gems', base: 200, max: 10 }
+    ],
+    create: (host, o) => new Arena(host, o)
+  };
+})();

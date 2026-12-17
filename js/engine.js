@@ -124,6 +124,7 @@
 
   function globalMult(d, s, noBoost) {
     let m = 1 + 0.1 * s.pts;
+    if (window.Combat) m *= window.Combat.prodMult(d.id);
     for (let k = 0; k < 3; k++) if (s.ups['p' + k]) m *= d.ups.find((u) => u.id === 'p' + k).mult;
     if (!noBoost) {
       if (s.boostUntil > Date.now()) m *= s.boostMult;
@@ -194,7 +195,7 @@
   function prestige(id) {
     const s = st(id), g = prestigeGain(id);
     if (g < 1) return false;
-    const keep = { pts: s.pts + g, resets: s.resets + 1, total: s.total, clicks: s.clicks, bosses: s.bosses, started: s.started, played: s.played };
+    const keep = { cb: s.cb, runs: s.runs, pts: s.pts + g, resets: s.resets + 1, total: s.total, clicks: s.clicks, bosses: s.bosses, started: s.started, played: s.played };
     S.games[id] = Object.assign(freshState(), keep);
     return true;
   }

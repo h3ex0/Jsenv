@@ -1,0 +1,334 @@
+/* Realm Hub run host: shared shell for the real-time/turn-based game engines.
+ * An engine provides { label, goal, controls, meta[], create(host, opts) } and the
+ * instance provides update(dt), draw(ctx), and optional pointer/key/toolbar hooks.
+ * The host owns the canvas, the start / pause / result screens, effects, saves and rewards.
+ */
+(function () {
+  'use strict';
+  const E = window.Engine;
+  const W = 960, H = 540;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const TAU = Math.PI * 2;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------- images ---------- */
+  const cache = {};
+  function img(src) {
+    let c = cache[src];
+    if (!c) { c = cache[src] = { im: new Image(), ok: false, bad: false }; c.im.onload = () => { c.ok = true; }; c.im.onerror = () => { c.bad = true; }; c.im.src = src; }
+    return c.ok ? c.im : null;
+  }
+  function failed(src) { return cache[src] && cache[src].bad; }
+
+  /* ---------- run save ---------- */
+  function rs(id) {
+    const s = E.st(id);
+    if (!s.runs || typeof s.runs !== 'object') s.runs = { best: 0, plays: 0, wins: 0, level: 1, maxLevel: 1, meta: {}, last: null };
+    return s.runs;
+  }
+  function metaCost(m, lvl) { return Math.ceil(m.base * Math.pow(2.1, lvl)); }
+
+  function Host(root, def, hooks) {
+    this.d = def; this.id = def.id; this.hooks = hooks || {};
+    this.eng = window.RunEngines[def.engine];
+    this.G = window.GAME_GEAR[def.id];
+    root.innerHTML = `
+      <div class="run-stage">
+        <canvas width="${W}" height="${H}"></canvas>
+        <div class="run-overlay"></div>
+        <div class="run-hud-btns"><button class="btn tiny" data-act="pause" title="Pause (P)">⏸ Pause</button></div>
+      </div>
+      <div class="run-toolbar"></div>`;
+    this.root = root;
+    this.canvas = root.querySelector('canvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.overlay = root.querySelector('.run-overlay');
+    this.toolbar = root.querySelector('.run-toolbar');
+    this.state = 'menu'; this.inst = null; this.t = 0;
+    this.fx = { parts: [], texts: [], shake: 0, flash: 0, banner: null };
+    this.preload();
+    this.bindInput();
+    this.menu();
+    this.last = performance.now(); this.running = true;
+    const loop = (now) => {
+      if (!this.running) return;
+      const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+      this.frame(dt);
+      this.raf = requestAnimationFrame(loop);
+    };
+    this.raf = requestAnimationFrame(loop);
+  }
+
+  Host.prototype.preload = function () {
+    img(`assets/art/${this.id}.webp`);
+    ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'f0', 'f1', 'boss', 'hero', 'weapon', 'armor', 'trinket'].forEach((k) => img(`assets/sprites/${this.id}/${k}.webp`));
+  };
+  Host.prototype.destroy = function () {
+    this.running = false; cancelAnimationFrame(this.raf);
+    window.removeEventListener('keydown', this._key); window.removeEventListener('keyup', this._keyup);
+  };
+  Host.prototype.save = () => rs;
+  Host.prototype.run = function () { return rs(this.id); };
+  Host.prototype.metaLv = function (k) { return this.run().meta[k] || 0; };
+  Host.prototype.owned = function (tier) { return E.st(this.id).gens[tier] || 0; };
+  /** Bonus multiplier from recruits of a tier in the Camp: +1% each, up to +200%. */
+  Host.prototype.recruitBonus = function (tier) { return 1 + Math.min(2, this.owned(tier) * 0.01); };
+  Host.prototype.prestigeBonus = function () { return 1 + 0.1 * E.st(this.id).pts; };
+
+  /* ---------- input ---------- */
+  Host.prototype.toLogical = function (e) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+  };
+  Host.prototype.bindInput = function () {
+    const c = this.canvas;
+    this.keys = {};
+    this.pointer = { x: W / 2, y: H / 2, down: false };
+    c.addEventListener('pointerdown', (e) => {
+      const p = this.toLogical(e); this.pointer = { x: p.x, y: p.y, down: true };
+      if (this.state === 'play' && this.inst.pointer) this.inst.pointer('down', p.x, p.y, e);
+      e.preventDefault();
+    });
+    c.addEventListener('pointermove', (e) => {
+      const p = this.toLogical(e); this.pointer.x = p.x; this.pointer.y = p.y;
+      if (this.state === 'play' && this.inst.pointer) this.inst.pointer('move', p.x, p.y, e);
+    });
+    window.addEventListener('pointerup', () => { this.pointer.down = false; });
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    this._key = (e) => {
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      if (!this.root.isConnected) return;
+      this.keys[e.code] = true;
+      if (this.state === 'play') {
+        if (e.code === 'KeyP' || e.code === 'Escape') { this.pause(); e.preventDefault(); return; }
+        if (this.inst.key && this.inst.key(e) !== false && /Arrow|Space/.test(e.code)) e.preventDefault();
+      } else if (this.state === 'paused' && (e.code === 'KeyP' || e.code === 'Escape')) { this.resume(); }
+    };
+    this._keyup = (e) => { this.keys[e.code] = false; };
+    window.addEventListener('keydown', this._key);
+    window.addEventListener('keyup', this._keyup);
+    this.root.querySelector('[data-act="pause"]').onclick = () => (this.state === 'play' ? this.pause() : this.state === 'paused' && this.resume());
+    this.toolbar.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tool]');
+      if (b && this.state === 'play' && this.inst.tool) this.inst.tool(b.dataset.tool, b);
+    });
+  };
+
+  /* ---------- screens ---------- */
+  Host.prototype.menu = function () {
+    this.state = 'menu'; this.inst = null;
+    this.toolbar.innerHTML = ''; this.toolbar.classList.add('hidden');
+    const r = this.run(), d = this.d, eng = this.eng;
+    const lvls = Array.from({ length: r.maxLevel }, (_, i) => i + 1);
+    this.overlay.className = 'run-overlay show';
+    this.overlay.innerHTML = `
+      <div class="run-card">
+        <div class="run-kicker">${eng.icon} ${esc(eng.label)}</div>
+        <h2>${esc(d.name)}</h2>
+        <p class="run-goal">${esc(eng.goal(d, this.G))}</p>
+        <div class="run-controls">${eng.controls.map((c) => `<span>${c}</span>`).join('')}</div>
+        <div class="run-meta">
+          <span>🏆 Best <b>${E.fmt(r.best)}</b></span><span>⚔️ Runs <b>${r.plays}</b></span><span>👑 Wins <b>${r.wins}</b></span>
+        </div>
+        ${eng.endless ? '' : `<div class="run-lvl">Difficulty ${lvls.map((l) => `<button class="chip ${l === r.level ? 'on' : ''}" data-lvl="${l}">${l}</button>`).join('')}</div>`}
+        ${eng.menuExtra ? eng.menuExtra(this) : ''}
+        <button class="btn primary big run-go" data-act="start">▶ Start run</button>
+      </div>`;
+    this.overlay.querySelectorAll('[data-lvl]').forEach((b) => b.onclick = () => { r.level = +b.dataset.lvl; this.menu(); });
+    this.overlay.querySelector('[data-act="start"]').onclick = () => this.start();
+    if (eng.menuBind) eng.menuBind(this, this.overlay);
+  };
+
+  Host.prototype.start = function () {
+    const r = this.run();
+    this.fx = { parts: [], texts: [], shake: 0, flash: 0, banner: null };
+    if (this.eng.endless) r.level = 1;
+    this.level = r.level;
+    this.diff = Math.pow(1.35, r.level - 1);
+    this.inst = this.eng.create(this, { level: r.level, diff: this.diff });
+    this.state = 'play'; this.t = 0;
+    this.overlay.className = 'run-overlay'; this.overlay.innerHTML = '';
+    if (this.inst.toolbarHTML) { this.toolbar.innerHTML = this.inst.toolbarHTML(); this.toolbar.classList.remove('hidden'); }
+    if (!this.eng.endless) this.banner('LEVEL ' + r.level, this.eng.goal(this.d, this.G), '#fff');
+    r.plays++;
+    if (this.hooks.onStart) this.hooks.onStart();
+  };
+  Host.prototype.pause = function () {
+    if (this.state !== 'play') return;
+    this.state = 'paused';
+    this.overlay.className = 'run-overlay show dim';
+    this.overlay.innerHTML = `<div class="run-card small"><h2>Paused</h2>
+      <div class="row center"><button class="btn primary" data-act="resume">▶ Resume</button><button class="btn danger" data-act="quit">Give up</button></div></div>`;
+    this.overlay.querySelector('[data-act="resume"]').onclick = () => this.resume();
+    this.overlay.querySelector('[data-act="quit"]').onclick = () => { this.state = 'play'; this.inst.giveUp ? this.inst.giveUp() : this.finish({ win: false, score: 0, lines: [] }); };
+  };
+  Host.prototype.resume = function () { this.state = 'play'; this.overlay.className = 'run-overlay'; this.overlay.innerHTML = ''; };
+
+  /** Engine reports the end of a run. res = { win, score, lines: [[label, value]] } */
+  Host.prototype.finish = function (res) {
+    if (this.state === 'end') return;
+    const r = this.run(), d = this.d, s = E.st(this.id);
+    this.state = 'end';
+    const score = Math.max(0, Math.floor(res.score));
+    const newBest = score > r.best;
+    if (newBest) r.best = score;
+    if (res.win) { r.wins++; if (r.level === r.maxLevel && !this.eng.endless) r.maxLevel++; }
+    const reward = Math.floor(score * (res.win ? 1.5 : 0.6) * this.prestigeBonus() * (0.8 + r.level * 0.2));
+    E.earn(this.id, reward);
+    r.last = { win: res.win, score, at: Date.now() };
+    E.save();
+    if (this.hooks.onFinish) this.hooks.onFinish(res, score, reward);
+    this.toolbar.classList.add('hidden');
+    this.overlay.className = 'run-overlay show ' + (res.win ? 'win' : 'lose');
+    this.overlay.innerHTML = `
+      <div class="run-card result">
+        <div class="result-title">${esc(res.title || (res.win ? 'VICTORY' : 'DEFEAT'))}</div>
+        <div class="result-sub">${esc(res.sub || (res.win ? 'Level ' + r.level + ' cleared!' : 'Your run has ended.'))}</div>
+        <div class="result-score">${E.fmt(score)}<small>score</small>${newBest ? '<span class="newbest">NEW BEST</span>' : ''}</div>
+        <div class="result-lines">${(res.lines || []).map(([a, b]) => `<span>${esc(a)}</span><b>${esc(b)}</b>`).join('')}</div>
+        <div class="result-reward">+${E.fmt(reward)} ${d.curIcon} ${esc(d.cur)} added to your camp${res.win && r.maxLevel > r.level ? ` · Level ${r.maxLevel} unlocked` : ''}</div>
+        ${res.extra ? `<div class="result-reward asc">${esc(res.extra)}</div>` : ''}
+        <div class="row center">
+          ${res.win && r.maxLevel > r.level ? `<button class="btn primary" data-act="next">Next level ▶</button>` : ''}
+          <button class="btn ${res.win && r.maxLevel > r.level ? '' : 'primary'}" data-act="again">↻ Play again</button>
+          <button class="btn" data-act="menu">${this.eng.menuExtra ? '✨ Ascension tree' : 'Menu'}</button>
+        </div>
+      </div>`;
+    const q = (a) => this.overlay.querySelector(`[data-act="${a}"]`);
+    if (q('next')) q('next').onclick = () => { r.level = r.maxLevel; this.start(); };
+    q('again').onclick = () => this.start();
+    q('menu').onclick = () => this.menu();
+  };
+
+  /* ---------- frame ---------- */
+  Host.prototype.frame = function (dt) {
+    const ctx = this.ctx;
+    if (this.state === 'play') { this.t += dt; this.inst.update(dt); this.updateFx(dt); if (this.inst.toolbarUpdate) this.inst.toolbarUpdate(this.toolbar); }
+    else if (this.state === 'end' || this.state === 'paused') this.updateFx(dt * (this.state === 'paused' ? 0 : 1));
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.save();
+    if (this.fx.shake > 0) ctx.translate(rand(-1, 1) * this.fx.shake * 0.5, rand(-1, 1) * this.fx.shake * 0.5);
+    if (this.inst) this.inst.draw(ctx); else this.drawBg(0.6);
+    this.drawFx(ctx);
+    ctx.restore();
+    if (this.fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${this.fx.flash})`; ctx.fillRect(0, 0, W, H); }
+    this.drawBanner(ctx);
+  };
+
+  /* ---------- drawing helpers ---------- */
+  Host.prototype.drawBg = function (dark, pan, blur) {
+    const ctx = this.ctx, bg = img(`assets/art/${this.id}.webp`);
+    if (bg) {
+      const sc = Math.max(W / bg.width, H / bg.height) * 1.08, bw = bg.width * sc, bh = bg.height * sc;
+      const t = pan === false ? 0 : this.t;
+      if (blur) ctx.filter = `blur(${blur}px) saturate(0.85)`;
+      ctx.drawImage(bg, (W - bw) / 2 + Math.sin(t * 0.05) * (bw - W) * 0.4, (H - bh) / 2, bw, bh);
+      ctx.filter = 'none';
+    } else {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, `hsl(${this.d.hue} 45% 22%)`); g.addColorStop(1, `hsl(${this.d.hue} 40% 8%)`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    if (dark) { ctx.fillStyle = `rgba(5,7,14,${dark})`; ctx.fillRect(0, 0, W, H); }
+  };
+  const FALLBACK = { f0: '👺', f1: '👹', boss: '💀' };
+  /** Draw a sprite bottom-centred at (x, y) with height h. */
+  Host.prototype.sprite = function (key, x, y, h, o) {
+    o = o || {};
+    const ctx = this.ctx;
+    let src = `assets/sprites/${this.id}/${key}.webp`, im = img(src);
+    if (!im && key === 'hero' && failed(src)) im = img(`assets/sprites/${this.id}/u2.webp`);
+    ctx.save();
+    ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
+    if (o.shadow !== false) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, h * 0.24, h * 0.06, 0, 0, TAU); ctx.fill(); }
+    if (o.glow) { ctx.shadowColor = o.glow; ctx.shadowBlur = o.glowSize || 18; }
+    if (o.flash > 0) ctx.filter = 'brightness(2.6) saturate(0.3)';
+    else if (o.tint) ctx.filter = o.tint;
+    ctx.translate(x, y);
+    if (o.flip) ctx.scale(-1, 1);
+    if (o.rot) ctx.rotate(o.rot);
+    if (im) { const w = h * im.width / im.height; ctx.drawImage(im, -w / 2, -h, w, h); }
+    else {
+      let fb = FALLBACK[key] || '❔';
+      if (/^u\d$/.test(key)) fb = this.d.gens[+key[1]].icon;
+      if (key === 'hero' || key === 'weapon') fb = this.G[2];
+      ctx.font = `${Math.round(h * 0.7)}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(fb, 0, 0);
+    }
+    ctx.restore();
+  };
+  Host.prototype.bar = function (x, y, w, h, k, c1, c2, label) {
+    const ctx = this.ctx;
+    ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+    const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, c1); g.addColorStop(1, c2 || c1);
+    ctx.fillStyle = g; ctx.fillRect(x, y, w * Math.max(0, Math.min(1, k)), h);
+    if (label) { ctx.font = `800 ${Math.max(9, h - 3)}px system-ui`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x + w / 2, y + h / 2 + 0.5); }
+  };
+  Host.prototype.label = function (s, x, y, size, color, align) {
+    const ctx = this.ctx;
+    ctx.font = `800 ${size || 14}px system-ui`; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(s, x, y);
+    ctx.fillStyle = color || '#fff'; ctx.fillText(s, x, y);
+  };
+  Host.prototype.pill = function (s, x, y, color) {
+    const ctx = this.ctx;
+    ctx.font = '800 13px system-ui'; const w = ctx.measureText(s).width + 20;
+    ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, 24, 12); else ctx.rect(x, y, w, 24);
+    ctx.fill();
+    ctx.fillStyle = color || '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, x + 10, y + 12.5);
+    return w;
+  };
+
+  /* ---------- effects ---------- */
+  Host.prototype.burst = function (x, y, n, color, speed, grav) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, v = rand(0.2, 1) * (speed || 200);
+      this.fx.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - (speed || 200) * 0.25, life: rand(0.35, 0.8), max: 0.8, color, size: rand(1.5, 4), g: grav == null ? 500 : grav });
+    }
+    if (this.fx.parts.length > 800) this.fx.parts.splice(0, this.fx.parts.length - 800);
+  };
+  Host.prototype.text = function (x, y, s, color, size, life) {
+    this.fx.texts.push({ x, y, s, color: color || '#fff', size: size || 16, life: life || 0.9, max: life || 0.9, vy: -45 });
+    if (this.fx.texts.length > 70) this.fx.texts.shift();
+  };
+  Host.prototype.shake = function (n) { this.fx.shake = Math.max(this.fx.shake, n); };
+  Host.prototype.flash = function (n) { this.fx.flash = Math.max(this.fx.flash, n); };
+  Host.prototype.banner = function (title, sub, color) { this.fx.banner = { title, sub, color, life: 2.2 }; };
+  Host.prototype.updateFx = function (dt) {
+    const f = this.fx;
+    for (const p of f.parts) { p.life -= dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    f.parts = f.parts.filter((p) => p.life > 0);
+    for (const t of f.texts) { t.life -= dt; t.y += t.vy * dt; t.vy *= 0.96; }
+    f.texts = f.texts.filter((t) => t.life > 0);
+    f.shake = Math.max(0, f.shake - dt * 40); f.flash = Math.max(0, f.flash - dt * 1.5);
+    if (f.banner) { f.banner.life -= dt; if (f.banner.life <= 0) f.banner = null; }
+  };
+  Host.prototype.drawFx = function (ctx) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const p of this.fx.parts) { ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill(); }
+    ctx.restore();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const t of this.fx.texts) {
+      ctx.globalAlpha = Math.min(1, (t.life / t.max) * 2);
+      ctx.font = `900 ${t.size}px system-ui`; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.85)';
+      ctx.strokeText(t.s, t.x, t.y); ctx.fillStyle = t.color; ctx.fillText(t.s, t.x, t.y);
+    }
+    ctx.globalAlpha = 1;
+  };
+  Host.prototype.drawBanner = function (ctx) {
+    const b = this.fx.banner; if (!b) return;
+    const a = Math.min(1, b.life * 2, (2.2 - b.life) * 6), y = H * 0.34;
+    ctx.globalAlpha = a;
+    const g = ctx.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, y - 36, W, 76);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 36px system-ui'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
+    ctx.strokeText(b.title, W / 2, y - 6); ctx.fillStyle = b.color || '#fff'; ctx.fillText(b.title, W / 2, y - 6);
+    ctx.font = '700 14px system-ui'; ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, y + 23);
+    ctx.globalAlpha = 1;
+  };
+
+  window.RunEngines = window.RunEngines || {};
+  window.RunHost = { Host, W, H, img, rs, metaCost, rand, TAU, esc };
+})();

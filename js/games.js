@@ -243,3 +243,44 @@ window.GAMES = [
     lore: 'Guard the timeline from paradoxes. Every second counts.',
     chat: ['wait didnt this already happen', 'rift opened in 1888', 'who broke the timeline'] }
 ];
+
+/* Combat + forge flavour per game:
+ * [hero, weapon, wIcon, armor, aIcon, trinket, tIcon, material, mIcon, commonFoe, eliteFoe, ultimate] */
+window.GAME_GEAR = {
+  eldoria: ['Knight-Captain', 'Longsword', '⚔️', 'Plate Armor', '🛡️', 'Signet Ring', '💍', 'Iron', '⛓️', 'Goblin', 'Orc Brute', 'Kingsblade'],
+  voidwalkers: ['Void Captain', 'Plasma Blade', '🗡️', 'Exo-Suit', '🦺', 'Shield Core', '🔋', 'Tritanium', '🔷', 'Space Pirate', 'Raider Mech', 'Orbital Strike'],
+  shadowguild: ['Master Thief', 'Twin Daggers', '🗡️', 'Shadow Cloak', '🧥', 'Lucky Coin', '🪙', 'Lockpicks', '🔑', 'City Guard', 'Watch Sergeant', 'Death Mark'],
+  dragonspire: ['Dragon Knight', 'Wyrmfang Blade', '⚔️', 'Scale Mail', '🛡️', 'Dragon Eye', '🔴', 'Dragonbone', '🦴', 'Wyvern', 'Drake Hunter', 'Dragon Fury'],
+  tidebound: ['Pirate Captain', 'Cutlass', '🗡️', 'Captain Coat', '🧥', 'Compass', '🧭', 'Driftwood', '🪵', 'Navy Sailor', 'Marine Officer', 'Broadside'],
+  ironforge: ['Runesmith', 'War Hammer', '🔨', 'Runic Plate', '🛡️', 'Rune Stone', '🪨', 'Mithril', '⛓️', 'Cave Troll', 'Stone Golem', 'Earthshatter'],
+  necropolis: ['Necromancer', 'Bone Scythe', '🪓', 'Grave Robes', '🧥', 'Phylactery', '⚱️', 'Grave Dust', '⚰️', 'Holy Squire', 'Crusader', 'Army of the Dead'],
+  starforge: ['Star Admiral', 'Photon Saber', '🗡️', 'Stellar Armor', '🦺', 'Nav Beacon', '📡', 'Stardust', '✨', 'Space Drone', 'Rogue Sentinel', 'Supernova'],
+  feralwilds: ['Archdruid', 'Thorn Staff', '🪄', 'Bark Hide', '🛡️', 'Wolf Totem', '🐺', 'Ironwood', '🪵', 'Blight Wolf', 'Rot Treant', 'Wild Stampede'],
+  clockwork: ['Engineer', 'Steam Saber', '⚔️', 'Brass Armor', '🛡️', 'Pocket Watch', '⌚', 'Brass', '🔩', 'Scrap Bot', 'War Automaton', 'Overclock'],
+  celestial: ['Seraph Knight', 'Holy Blade', '⚔️', 'Radiant Plate', '🛡️', 'Halo', '😇', 'Starlight Silk', '🕊️', 'Imp', 'Fallen Seraph', 'Judgement'],
+  abyssal: ['Tide Warden', 'Coral Trident', '🔱', 'Shell Armor', '🐚', 'Pearl Amulet', '📿', 'Coral', '🪸', 'Sea Ghoul', 'Shark Knight', 'Tsunami'],
+  frostbite: ['Frost Warden', 'Ice Axe', '🪓', 'Fur Armor', '🧥', 'Frost Rune', '❄️', 'Ice Steel', '🧊', 'Ice Goblin', 'Yeti', 'Absolute Zero'],
+  emberfall: ['Flame Warden', 'Flamberge', '⚔️', 'Ember Plate', '🛡️', 'Fire Opal', '🔥', 'Obsidian', '🪨', 'Fire Imp', 'Lava Golem', 'Inferno'],
+  pixelpaladins: ['Pixel Hero', '8-bit Sword', '🗡️', 'Pixel Armor', '🛡️', 'Power-Up', '🍄', 'Bits', '🟪', 'Slime', 'Glitch Knight', 'Mega Blast'],
+  neonsyndicate: ['Netrunner', 'Mono Katana', '🗡️', 'Kevlar Jacket', '🧥', 'Cyberdeck', '💾', 'Chrome', '🔩', 'Corp Guard', 'Cyber Ninja', 'System Crash'],
+  wasteland: ['Wanderer', 'Pipe Blade', '🗡️', 'Scrap Armor', '🛡️', 'Geiger Charm', '☢️', 'Salvage', '⚙️', 'Raider', 'Mutant Brute', 'Nuke Strike'],
+  olympus: ['Demigod Hero', 'Xiphos', '⚔️', 'Bronze Aegis', '🛡️', 'Laurel', '🌿', 'Celestial Bronze', '🥉', 'Satyr', 'Minotaur', 'Wrath of Zeus'],
+  samurai: ['Samurai Lord', 'Katana', '🗡️', 'O-Yoroi', '🛡️', 'Omamori', '🧧', 'Tamahagane', '⛓️', 'Bandit', 'Oni Brute', 'Thousand Cuts'],
+  wildwest: ['Gunslinger', 'Sabre', '🗡️', 'Duster Coat', '🧥', 'Sheriff Star', '⭐', 'Silver', '🥈', 'Bandit', 'Outlaw Boss', 'Dead Eye'],
+  jadedragon: ['Sect Master', 'Jade Sword', '🗡️', 'Silk Robes', '👘', 'Spirit Jade', '🟢', 'Spirit Stone', '💠', 'Demon Disciple', 'Blood Elder', 'Heavenly Dragon Palm'],
+  moonlitcoven: ['High Witch', 'Moon Dagger', '🗡️', 'Starweave Robe', '🧥', 'Crystal Ball', '🔮', 'Nightshade', '🌿', 'Hexed Crow', 'Inquisitor', 'Lunar Hex'],
+  elementalnexus: ['Archmage', 'Spellblade', '⚔️', 'Arcane Robes', '🧥', 'Prism Orb', '🔮', 'Mana Shards', '💎', 'Wisp', 'Chaos Sprite', 'Elemental Storm'],
+  gladiator: ['Champion', 'Gladius', '🗡️', 'Arena Plate', '🛡️', 'Laurel Crown', '👑', 'Bronze', '🥉', 'Brawler', 'Arena Lion', 'Crowd Favorite'],
+  merchant: ['Merchant Prince', 'Rapier', '🗡️', 'Velvet Doublet', '🧥', 'Gold Seal', '🪙', 'Silk', '🧵', 'Highwayman', 'Mercenary', 'Hostile Takeover'],
+  beastmaster: ['Beastmaster', 'Hunting Blade', '🗡️', 'Hide Armor', '🛡️', 'Beast Whistle', '📯', 'Pelts', '🦬', 'Wild Boar', 'Chimera Cub', 'Pack Charge'],
+  mechalegion: ['Ace Pilot', 'Beam Sword', '🗡️', 'Reactive Armor', '🛡️', 'AI Chip', '💾', 'Alloy Plates', '🔷', 'Kaiju Spawn', 'Kaiju Brute', 'Full Burst'],
+  elvencanopy: ['Elven Ranger', 'Leaf Blade', '🗡️', 'Mithril Leaf Mail', '🛡️', 'Moonstone', '🌙', 'Heartwood', '🪵', 'Orc Raider', 'Orc Warlord', 'Starfall Volley'],
+  dungeondelvers: ['Delver', 'Rune Sword', '⚔️', 'Delver Mail', '🛡️', 'Lucky Dice', '🎲', 'Dungeon Ore', '⛏️', 'Skeleton', 'Mimic', 'Treasure Storm'],
+  chronowardens: ['Time Warden', 'Chrono Blade', '⚔️', 'Warden Plate', '🛡️', 'Hourglass Charm', '⏳', 'Time Shards', '💠', 'Rift Hound', 'Paradox Knight', 'Time Stop']
+};
+
+/* Which worlds have a full playable run engine (more are converted over time). */
+(function () {
+  const ENGINES = { eldoria: 'battle', voidwalkers: 'td', shadowguild: 'dungeon', dragonspire: 'arena', tidebound: 'trade', ironforge: 'siege' };
+  window.GAMES.forEach((g) => { if (ENGINES[g.id]) g.engine = ENGINES[g.id]; });
+})();
