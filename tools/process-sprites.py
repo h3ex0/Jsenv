@@ -3,7 +3,7 @@
 along the bottom) into transparent unit sprites.
 
 usage: process-sprites.py <game_id> <src1> ... <src6>   (sources in unit order u0..u5)
-Writes assets/sprites/<game_id>/u0.webp .. u5.webp, max height 220 px.
+Writes assets/sprites/<game_id>/u0.webp .. u5.webp, max height 480 px (sharp when drawn large on high-DPI screens).
 """
 import sys
 from collections import deque
@@ -11,7 +11,7 @@ from PIL import Image, ImageFilter
 
 CAPTION = 52      # px of caption strip removed from the bottom
 TOL = 22          # colour distance from the background that still counts as background
-MAX_H = 220
+MAX_H = 480
 
 
 def cut(path):

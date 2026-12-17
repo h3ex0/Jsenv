@@ -7,6 +7,8 @@
   'use strict';
   const E = window.Engine;
   const W = 960, H = 540;
+  /** Backing-store scale: the canvas is drawn at screen resolution so sprites and art stay sharp. */
+  const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   const rand = (a, b) => a + Math.random() * (b - a);
   const TAU = Math.PI * 2;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -36,7 +38,7 @@
     this.G = window.GAME_GEAR[def.id];
     root.innerHTML = `
       <div class="run-stage">
-        <canvas width="${W}" height="${H}"></canvas>
+        <canvas width="${W * DPR}" height="${H * DPR}"></canvas>
         <div class="run-overlay"></div>
         <div class="run-hud-btns"><button class="btn tiny speed" data-act="speed" title="Game speed (F)"></button><button class="btn tiny" data-act="pause" title="Pause (P)">⏸ Pause</button></div>
       </div>
@@ -223,7 +225,7 @@
       if (this.state === 'play' && this.inst.toolbarUpdate) this.inst.toolbarUpdate(this.toolbar);
     }
     else if (this.state === 'end' || this.state === 'paused') this.updateFx(dt * (this.state === 'paused' ? 0 : 1));
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.save();
     if (this.fx.shake > 0) ctx.translate(rand(-1, 1) * this.fx.shake * 0.5, rand(-1, 1) * this.fx.shake * 0.5);
     if (this.inst) this.inst.draw(ctx); else this.drawBg(0.6);
@@ -235,7 +237,7 @@
 
   /* ---------- drawing helpers ---------- */
   /** Worlds with a dedicated run-stage backdrop (assets/stage/<id>.webp); others use their key art. */
-  const STAGES = new Set(['eldoria', 'celestial', 'feralwilds', 'clockwork', 'abyssal', 'frostbite', 'emberfall']);
+  const STAGES = new Set(['eldoria', 'voidwalkers', 'celestial', 'feralwilds', 'clockwork', 'abyssal', 'frostbite', 'emberfall']);
   Host.prototype.bgSrc = function () { return STAGES.has(this.id) ? `assets/stage/${this.id}.webp` : `assets/art/${this.id}.webp`; };
   Host.prototype.drawBg = function (dark, pan, blur) {
     const ctx = this.ctx, stage = STAGES.has(this.id), bg = img(this.bgSrc()) || (stage ? img(`assets/art/${this.id}.webp`) : null);

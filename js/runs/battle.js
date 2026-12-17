@@ -3,14 +3,16 @@
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
   const GROUND = 470;
+  /* Drawn size of units against the stage: characters are a real presence on the ground line. */
+  const UNIT_SCALE = 1.7, BOSS_SCALE = 1.4, CASTLE_SCALE = 1.35;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
-    { cost: 25, hp: 70, dmg: 9, rate: 0.9, range: 34, speed: 62, h: 70 },
+    { cost: 25, hp: 70, dmg: 9, rate: 0.9, range: 52, speed: 62, h: 70 },
     { cost: 40, hp: 45, dmg: 11, rate: 1.1, range: 200, speed: 52, h: 72, ranged: true },
-    { cost: 75, hp: 270, dmg: 15, rate: 1.1, range: 36, speed: 44, h: 86 },
+    { cost: 75, hp: 270, dmg: 15, rate: 1.1, range: 54, speed: 44, h: 86 },
     { cost: 120, hp: 90, dmg: 30, rate: 1.6, range: 220, speed: 40, h: 84, ranged: true, splash: 55 },
-    { cost: 190, hp: 420, dmg: 28, rate: 1.0, range: 38, speed: 42, h: 96, heal: 12 },
-    { cost: 320, hp: 950, dmg: 70, rate: 1.3, range: 60, speed: 46, h: 118, splash: 70 }
+    { cost: 190, hp: 420, dmg: 28, rate: 1.0, range: 56, speed: 42, h: 96, heal: 12 },
+    { cost: 320, hp: 950, dmg: 70, rate: 1.3, range: 80, speed: 46, h: 118, splash: 70 }
   ];
   const FREE_TIERS = 3;
 
@@ -37,17 +39,17 @@
     if (this.gold < c) { this.h.text(160, GROUND - 120, 'Not enough gold', '#fca5a5', 14); return; }
     this.gold -= c;
     const mult = this.arms * this.h.recruitBonus(t);
-    this.units.push({ side: 1, tier: t, key: 'u' + t, x: this.keep.x + 40, y: GROUND - rand(0, 34), hp: u.hp * mult, max: u.hp * mult,
-      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, h: u.h, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3, flash: 0, lunge: 0 });
+    this.units.push({ side: 1, tier: t, key: 'u' + t, x: this.keep.x + 70, y: GROUND - rand(0, 34), hp: u.hp * mult, max: u.hp * mult,
+      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, h: u.h * UNIT_SCALE, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3, flash: 0, lunge: 0 });
     this.h.burst(this.keep.x + 40, GROUND - 40, 10, `hsl(${this.d.hue} 90% 70%)`, 160);
   };
   Battle.prototype.spawnFoe = function (kind) {
     const k = this.diff, T = this.t;
     const ramp = 1 + T * 0.006;
-    const base = kind === 'boss' ? { hp: 1300, dmg: 30, rate: 1.6, range: 70, speed: 24, h: 160, splash: 70, gold: 250 }
-      : kind === 'f1' ? { hp: 200, dmg: 19, rate: 1.1, range: 38, speed: 40, h: 96, gold: 30 }
-        : { hp: 50, dmg: 7, rate: 0.9, range: 32, speed: 52, h: 72, gold: 10 };
-    this.foes.push(Object.assign({}, base, { side: -1, key: kind, x: this.fort.x - 40, y: GROUND - rand(0, 34), hp: base.hp * k * ramp, max: base.hp * k * ramp,
+    const base = kind === 'boss' ? { hp: 1300, dmg: 30, rate: 1.6, range: 95, speed: 24, h: 160, splash: 70, gold: 250 }
+      : kind === 'f1' ? { hp: 200, dmg: 19, rate: 1.1, range: 56, speed: 40, h: 96, gold: 30 }
+        : { hp: 50, dmg: 7, rate: 0.9, range: 50, speed: 52, h: 72, gold: 10 };
+    this.foes.push(Object.assign({}, base, { h: base.h * (kind === 'boss' ? BOSS_SCALE : UNIT_SCALE), side: -1, key: kind, x: this.fort.x - 70, y: GROUND - rand(0, 34), hp: base.hp * k * ramp, max: base.hp * k * ramp,
       dmg: base.dmg * k * Math.sqrt(ramp), cd: 0.5, flash: 0, lunge: 0, boss: kind === 'boss' }));
     if (kind === 'boss') { this.h.banner(this.d.boss.toUpperCase(), 'The enemy champion takes the field!', '#ff6b6b'); this.h.shake(14); }
   };
@@ -143,7 +145,7 @@
       let tgt = null, best = 1e9;
       for (const e of enemies) { const dx = (e.x - u.x) * u.side; if (dx > -20 && dx < best) { best = dx; tgt = e; } }
       const base = u.side === 1 ? this.fort : this.keep;
-      const baseDist = Math.abs(base.x - u.x) - 30;
+      const baseDist = Math.abs(base.x - u.x) - 55;
       if (tgt && best <= u.range) this.attack(u, tgt, dt);
       else if (baseDist <= u.range) this.attackBase(u, base);
       else u.x += u.side * u.speed * dt;
@@ -205,7 +207,7 @@
     const tgt = enemies.find((e) => Math.abs(e.x - base.x) < 190);
     if (!tgt) return;
     base.cd = 1.4;
-    this.shots.push({ x: base.x, y: GROUND - 190, tgt, dmg: base.dmg, side, color: side === 1 ? '#93c5fd' : '#fb7185' });
+    this.shots.push({ x: base.x, y: GROUND - 250, tgt, dmg: base.dmg, side, color: side === 1 ? '#93c5fd' : '#fb7185' });
   };
 
   Battle.prototype.end = function (win) {
@@ -224,6 +226,8 @@
   Battle.prototype.drawCastle = function (ctx, x, hp, max, side, col) {
     const base = GROUND + 6, w = 110, h = 190;
     ctx.save();
+    // the castle is drawn at its design size, scaled about its base to stand up against bigger units
+    ctx.translate(x, base); ctx.scale(CASTLE_SCALE, CASTLE_SCALE); ctx.translate(-x, -base);
     ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, base, 80, 14, 0, 0, Math.PI * 2); ctx.fill();
     const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
     g.addColorStop(0, `hsl(${col} 18% 22%)`); g.addColorStop(0.5, `hsl(${col} 16% 38%)`); g.addColorStop(1, `hsl(${col} 18% 20%)`);
@@ -260,7 +264,7 @@
     const all = this.units.concat(this.foes).sort((a, b) => a.y - b.y);
     for (const u of all) {
       const bob = Math.sin(this.t * 8 + u.x * 0.05) * (u.cd > 0 ? 0 : 1.5);
-      h.sprite(u.key, u.x + u.lunge * 10 * u.side, u.y + bob, u.h, { flash: u.flash, glow: u.boss ? 'rgba(255,60,60,.8)' : null, glowSize: 30 });
+      h.sprite(u.key, u.x + u.lunge * 10 * u.side, u.y + bob, u.h, { flash: u.flash, glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 });
       if (u.hp < u.max) h.bar(u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
     }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
