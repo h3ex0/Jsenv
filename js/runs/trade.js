@@ -254,7 +254,7 @@
       for (let i = 0; i < this.ports.length; i++) for (let j = i + 1; j < this.ports.length; j++) { const a = this.ports[i], b = this.ports[j]; if (Math.hypot(a.x - b.x, a.y - b.y) < 420) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); } }
       ctx.setLineDash([]);
     } else {
-      ctx.fillStyle = 'rgba(8,47,73,.45)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = /\/stage\//.test(h.bgSrc()) ? 'rgba(8,47,73,.12)' : 'rgba(8,47,73,.45)'; ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(186,230,253,.12)'; ctx.lineWidth = 2;
       for (let y = 40; y < H; y += 46) { ctx.beginPath(); for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y + Math.sin(x * 0.03 + this.t * 1.5 + y) * 5); ctx.stroke(); }
     }
