@@ -1,7 +1,7 @@
 name: Deploy to GitHub Pages
 on:
   push:
-    branches: [main, master]
+    branches: [claude/great-rubin-z0y2hc]
   workflow_dispatch:
 permissions:
   contents: read

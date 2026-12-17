@@ -59,4 +59,7 @@ No build step, no dependencies → deploys straight to GitHub Pages.
 | 30 | Chrono Wardens | Time Magic | Chronons | season |
 
 ## Deploy
-Repo Settings → Pages → Source: **GitHub Actions**. Push to the default branch; `pages.yml` publishes.
+Deploys from branch `claude/great-rubin-z0y2hc` (the only branch used).
+1. Repo Settings → Pages → Source: **GitHub Actions**.
+2. Repo Settings → Environments → `github-pages` → allow branch `claude/great-rubin-z0y2hc`.
+3. Every push to that branch publishes; or run the workflow manually from the Actions tab.
