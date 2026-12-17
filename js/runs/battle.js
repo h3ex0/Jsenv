@@ -7,7 +7,7 @@
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
      2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
-  const GATE = 2, PRESS = 150; // units that may wait at a gate; a full gate refuses new orders (no gold spent)
+  const GATE = 2, PRESS = 150, GROW = 1.15, MIN_LEAD = 2; // MIN_LEAD: px a unit must keep from its own castle // units that may wait at a gate; a full gate refuses new orders (no gold spent)
   const CASTLE_SCALE = 1, CASTLE_HALF = 69 * CASTLE_SCALE, BOSS_SCALE = 1.6;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
@@ -40,8 +40,10 @@
   Battle.prototype.sizes = function () {
     const sum = [0, 1, 2, 3, 4, 5].reduce((a, t) => a + this.h.aspect('u' + t), 0);
     const space = W / 2 - (this.keep.x + CASTLE_HALF);
-    const uh = space / (2 * sum);
-    return { uh, gap: uh * sum / 6 };
+    const base = space / (2 * sum), gap = base * sum / 6;
+    // 15% larger with the same gaps fits if the rear unit may stand close to (never against) the keep
+    const big = base * GROW, lead = space - (big * sum + 5 * gap);
+    return lead >= MIN_LEAD ? { uh: big, gap, lead } : { uh: base, gap, lead: gap };
   };
   Battle.prototype.unlocked = function (t) { return t < FREE_TIERS || this.h.owned(t) > 0; };
   Battle.prototype.costOf = function (t) { return UNITS[t].cost; };
@@ -58,13 +60,13 @@
   };
   /** Units march out of the gate one at a time, only when there is a body width of room. */
   Battle.prototype.release = function () {
-    const { uh, gap } = this.sizes();
+    const { uh, gap, lead } = this.sizes();
     for (const [list, wait, side] of [[this.units, this.pending, 1], [this.foes, this.foeWait, -1]]) {
       while (wait.length) {
         const u = wait[0];
         u.h = uh * (u.boss ? BOSS_SCALE : 1); u.w = u.h * this.h.aspect(u.key); u.y = GROUND;
         const gate = side === 1 ? this.keep.x + CASTLE_HALF : this.fort.x - CASTLE_HALF;
-        u.x = gate + side * (gap + u.w / 2);
+        u.x = gate + side * (lead + u.w / 2);
         if (list.some((o) => (o.x - o.w / 2 * side - u.x - u.w / 2 * side) * side < gap)) break;
         list.push(wait.shift());
         this.h.burst(u.x, GROUND - u.h / 2, 10, side === 1 ? `hsl(${this.d.hue} 90% 70%)` : '#fca5a5', 160);
