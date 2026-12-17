@@ -14,7 +14,10 @@
     { key: 'u0', cost: 50, dmg: 7, rate: 0.35, range: 125, kind: 'bolt', role: 'Rapid fire' },
     { key: 'u1', cost: 100, dmg: 50, rate: 1.6, range: 240, kind: 'rail', role: 'Sniper' },
     { key: 'u2', cost: 80, dmg: 3, rate: 0.7, range: 130, kind: 'cryo', slow: 0.45, role: 'Slows enemies' },
-    { key: 'u3', cost: 140, dmg: 26, rate: 1.4, range: 165, kind: 'mortar', splash: 65, role: 'Splash damage', tier: 3 }
+    { key: 'u3', cost: 140, dmg: 26, rate: 1.4, range: 165, kind: 'mortar', splash: 65, role: 'Splash damage', tier: 3 },
+    // the fifth and sixth units join the defence as the waves get harder
+    { key: 'u4', cost: 220, dmg: 22, rate: 1.1, range: 170, kind: 'chain', chains: 4, role: 'Chain lightning', wave: 6 },
+    { key: 'u5', cost: 260, dmg: 0, rate: 0, range: 135, kind: 'aura', boost: 0.3, role: '+30% damage to towers in range', wave: 10 }
   ];
 
   function buildPath() {
@@ -53,7 +56,13 @@
     this.place = null; this.sel = null; this.over = false;
   }
 
-  TD.prototype.unlocked = function (i) { return !TOWERS[i].tier || this.h.owned(TOWERS[i].tier) > 0; };
+  TD.prototype.unlocked = function (i) { const d = TOWERS[i]; return (!d.tier || this.h.owned(d.tier) > 0) && (!d.wave || this.wave >= d.wave); };
+  TD.prototype.lockText = function (i) {
+    const d = TOWERS[i];
+    if (d.tier && !(this.h.owned(d.tier) > 0)) return '🔒 Recruit 1 ' + this.d.gens[d.tier].name;
+    if (d.wave && this.wave < d.wave) return '🔒 From wave ' + d.wave;
+    return '';
+  };
   TD.prototype.startWave = function () {
     if (this.wave >= WAVES || this.queue.length) return;
     if (this.breakT > 0 && this.wave > 0) { const bonus = Math.round(this.breakT * 3); this.gold += bonus; this.h.text(W / 2, 90, `Early call +${bonus} gold`, '#fde68a', 16); }
@@ -95,7 +104,7 @@
   };
   TD.prototype.key = function (e) {
     const n = +e.key;
-    if (n >= 1 && n <= 4) { if (this.unlocked(n - 1)) { this.place = n - 1; this.sel = null; } }
+    if (n >= 1 && n <= TOWERS.length) { if (this.unlocked(n - 1)) { this.place = n - 1; this.sel = null; } }
     else if (e.code === 'KeyN' || e.code === 'Space') this.startWave();
     else if (e.code === 'KeyU' && this.sel) this.upgrade();
     else if (e.code === 'KeyS' && this.sel) this.sell();
@@ -120,7 +129,7 @@
       <button class="tb-card" data-tool="t${i}" title="${esc(d.gens[+tw.key[1]].name)}: ${tw.role}">
         <span class="tb-key">${i + 1}</span><img src="assets/sprites/${d.id}/${tw.key}.webp" alt="" onerror="this.replaceWith('${d.gens[+tw.key[1]].icon}')">
         <b>${esc(d.gens[+tw.key[1]].name)}</b><small>${tw.role}</small><span class="tb-cost">💠 ${tw.cost}</span>
-        ${this.unlocked(i) ? '' : `<span class="tb-lock">🔒 Recruit 1 ${esc(d.gens[tw.tier].name)}</span>`}
+        <span class="tb-lock" data-lock></span>
       </button>`).join('')}</div>
       <div class="tb-group">
         <div class="tb-sel" data-sel></div>
@@ -134,7 +143,8 @@
     if (t === 'sell') this.sell();
   };
   TD.prototype.toolbarUpdate = function (tb) {
-    tb.querySelectorAll('[data-tool^="t"]').forEach((b) => { const i = +b.dataset.tool[1]; b.disabled = !this.unlocked(i) || this.gold < TOWERS[i].cost; b.classList.toggle('aiming', this.place === i); });
+    tb.querySelectorAll('[data-tool^="t"]').forEach((b) => { const i = +b.dataset.tool[1]; b.disabled = !this.unlocked(i) || this.gold < TOWERS[i].cost; b.classList.toggle('aiming', this.place === i);
+      const lk = b.querySelector('[data-lock]'), txt = this.lockText(i); if (lk.textContent !== txt) { lk.textContent = txt; lk.hidden = !txt; } });
     const wv = tb.querySelector('[data-tool="wave"]');
     wv.disabled = this.queue.length > 0 || this.wave >= WAVES;
     wv.querySelector('[data-wv]').textContent = this.wave >= WAVES ? 'Final wave reached' : this.queue.length ? 'Wave in progress' : this.wave === 0 ? 'Start the first wave' : `Auto in ${Math.ceil(this.breakT)}s · early bonus`;
@@ -155,8 +165,13 @@
   /* ---------- simulation ---------- */
   TD.prototype.stats = function (t) {
     const d = TOWERS[t.type], k = Math.pow(1.6, t.lv - 1);
-    return { dmg: d.dmg * k * this.dmgMul * this.h.recruitBonus(+d.key[1]), rate: d.rate, range: d.range * (1 + 0.1 * (t.lv - 1)), kind: d.kind, slow: d.slow, splash: d.splash };
+    // support towers in range add their boost (each upgrade level adds half again)
+    let boost = 1;
+    for (const a of this.towers) if (a !== t && TOWERS[a.type].kind === 'aura' && Math.hypot(a.x - t.x, a.y - t.y) <= this.auraRange(a)) boost += TOWERS[a.type].boost * (1 + 0.5 * (a.lv - 1));
+    return { dmg: d.dmg * k * this.dmgMul * this.h.recruitBonus(+d.key[1]) * boost, rate: d.rate, range: d.kind === 'aura' ? this.auraRange(t) : d.range * (1 + 0.1 * (t.lv - 1)),
+      kind: d.kind, slow: d.slow, splash: d.splash, chains: d.chains, boost: boost > 1 };
   };
+  TD.prototype.auraRange = function (a) { return TOWERS[a.type].range * (1 + 0.1 * (a.lv - 1)); };
   TD.prototype.update = function (dt) {
     if (this.over) return;
     this.t += dt;
@@ -178,12 +193,22 @@
     for (const t of this.towers) {
       const s = this.stats(t);
       t.cd -= dt; t.kick = Math.max(0, t.kick - dt * 5);
+      if (s.kind === 'aura') { t.pulse = (t.pulse || 0) + dt; continue; } // support only: it never fires
       let tgt = null, best = -1;
       for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - t.x, f.y - t.y) <= s.range && f.dist > best) { best = f.dist; tgt = f; }
       if (tgt) t.ang = Math.atan2(tgt.y - t.y, tgt.x - t.x);
       if (tgt && t.cd <= 0) {
         t.cd = s.rate; t.kick = 1;
         if (s.kind === 'rail') { this.hit(tgt, s.dmg); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
+        else if (s.kind === 'chain') {
+          const pts = [[t.x, t.y - 22]], hit = new Set(); let cur = tgt, dmg = s.dmg;
+          for (let j = 0; j <= s.chains && cur; j++) {
+            hit.add(cur); this.hit(cur, dmg); pts.push([cur.x, cur.y]); dmg *= 0.8;
+            let nx = null, nd = 120; for (const f of this.foes) if (!hit.has(f) && f.hp > 0) { const dd = Math.hypot(f.x - cur.x, f.y - cur.y); if (dd < nd) { nd = dd; nx = f; } }
+            cur = nx;
+          }
+          this.fx.push({ k: 'zap', pts, life: 0.2 });
+        }
         else if (s.kind === 'cryo') { for (const f of this.foes) if (Math.hypot(f.x - t.x, f.y - t.y) <= s.range) { f.slow = 1.5; this.hit(f, s.dmg, true); } this.fx.push({ k: 'ring', x: t.x, y: t.y, r: s.range, life: 0.35 }); }
         else this.shots.push({ x: t.x, y: t.y - 22, tgt, dmg: s.dmg, splash: s.splash, kind: s.kind, sx: t.x, sy: t.y - 22, p: 0 });
       }
@@ -258,9 +283,16 @@
       ctx.fillStyle = `hsla(${hue},50%,20%,.9)`; ctx.strokeStyle = `hsl(${hue} 80% ${45 + t.lv * 8}%)`; ctx.lineWidth = 2 + t.lv;
       ctx.beginPath(); ctx.arc(t.x, t.y + 14, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       if (this.sel === t) { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(t.x, t.y, s.range, 0, Math.PI * 2); ctx.stroke(); }
-      ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.x, t.y - 4);
-      ctx.lineTo(t.x + Math.cos(t.ang) * (22 - t.kick * 6), t.y - 4 + Math.sin(t.ang) * (22 - t.kick * 6)); ctx.stroke();
+      if (s.kind === 'aura') { // a slow pulse shows the area it empowers
+        const k = (t.pulse || 0) % 2 / 2; ctx.strokeStyle = `hsla(${hue},90%,70%,${0.45 * (1 - k)})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(t.x, t.y, s.range * k, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([4, 8]); ctx.strokeStyle = `hsla(${hue},90%,70%,.25)`; ctx.beginPath(); ctx.arc(t.x, t.y, s.range, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      } else {
+        ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.x, t.y - 4);
+        ctx.lineTo(t.x + Math.cos(t.ang) * (22 - t.kick * 6), t.y - 4 + Math.sin(t.ang) * (22 - t.kick * 6)); ctx.stroke();
+      }
       h.sprite(TOWERS[t.type].key, t.x, t.y + 24, 56, { shadow: false });
+      if (s.boost) { ctx.fillStyle = `hsl(${hue} 95% 70%)`; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('▲', t.x + 20, t.y - 22); }
       for (let i = 0; i < t.lv; i++) { ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(t.x - 10 + i * 10, t.y + 36, 3, 0, Math.PI * 2); ctx.fill(); }
     }
     // enemies
@@ -274,6 +306,7 @@
     for (const x of this.fx) {
       ctx.globalAlpha = x.life / 0.35;
       if (x.k === 'beam') { ctx.strokeStyle = '#a5f3fc'; ctx.lineWidth = 4 * x.life / 0.15; ctx.beginPath(); ctx.moveTo(x.x1, x.y1); ctx.lineTo(x.x2, x.y2); ctx.stroke(); }
+      if (x.k === 'zap') { ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 3; ctx.beginPath(); x.pts.forEach(([a, b], i) => (i ? ctx.lineTo(a + rand(-4, 4), b + rand(-4, 4)) : ctx.moveTo(a, b))); ctx.stroke(); }
       if (x.k === 'ring') { ctx.strokeStyle = x.c || '#7dd3fc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x.x, x.y, x.r * (1.1 - x.life), 0, Math.PI * 2); ctx.stroke(); }
     }
     ctx.restore(); ctx.globalAlpha = 1;
@@ -289,7 +322,7 @@
   window.RunEngines.td = {
     label: 'Tower Defense', icon: '🗼',
     goal: (d) => `Hold the line for 15 waves. Build and upgrade towers along the route and stop ${d.boss} in the final wave.`,
-    controls: ['<kbd>1</kbd>–<kbd>4</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell', '<kbd>N</kbd> call next wave early', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>1</kbd>–<kbd>6</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell', '<kbd>N</kbd> call next wave early', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: 10 },
       { k: 'dmg', name: 'Overcharge ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 200, max: 15 },
