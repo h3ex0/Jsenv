@@ -29,7 +29,7 @@
     this.incLv = 0; this.drillLv = 0;
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     this.fort = { hp: 2000 * this.diff, max: 2000 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
-    this.units = []; this.foes = []; this.shots = []; this.pending = []; this.foeWait = []; this.surge = 0;
+    this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
     this.abilCd = 0; this.abilMax = 35 / (1 + 0.08 * m('tactics')); this.aiming = false;
     this.over = false;
@@ -54,8 +54,8 @@
     if (this.pending.length >= GATE) { this.h.text(160, GROUND - 120, 'The gate is full', '#fca5a5', 14); return; }
     this.gold -= c;
     const mult = this.arms * this.h.recruitBonus(t) * Math.pow(1.12, this.drillLv);
-    this.pending.push({ side: 1, tier: t, key: 'u' + t, hp: u.hp * mult, max: u.hp * mult,
-      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3, flash: 0, lunge: 0 });
+    this.pending.push({ side: 1, tier: t, key: 'u' + t, style: window.RunAnim.styleFor(this.d.gens[t].name), hp: u.hp * mult, max: u.hp * mult,
+      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3 });
     this.release();
   };
   /** Units march out of the gate one at a time, only when there is a body width of room. */
@@ -82,8 +82,8 @@
     // reinforcements that cannot get through a full gate are not lost: they harden the next ones out
     if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += kind === 'f1' ? 0.06 : 0.025; return; }
     const sg = 1 + this.surge; this.surge = 0;
-    const f = Object.assign({}, base, { side: -1, key: kind, hp: base.hp * k * ramp * sg, max: base.hp * k * ramp * sg,
-      dmg: base.dmg * k * Math.sqrt(ramp) * Math.sqrt(sg), cd: 0.5, flash: 0, lunge: 0, boss: kind === 'boss' });
+    const f = Object.assign({}, base, { side: -1, key: kind, style: kind === 'boss' ? 'fireball' : 'orb', hp: base.hp * k * ramp * sg, max: base.hp * k * ramp * sg,
+      dmg: base.dmg * k * Math.sqrt(ramp) * Math.sqrt(sg), cd: 0.5, boss: kind === 'boss' });
     // the champion cuts in at the head of the queue
     if (f.boss) this.foeWait.unshift(f); else this.foeWait.push(f);
     this.release();
@@ -104,11 +104,12 @@
     for (let i = 0; i < 6; i++) this.h.burst(x + rand(-120, 120), GROUND - rand(10, 60), 25, '#f0abfc', 380);
   };
 
-  Battle.prototype.hurt = function (u, dmg, big) {
-    u.hp -= dmg; u.flash = 0.1;
-    if (u.side === -1) this.dealt += 0;
-    this.h.text(u.x + rand(-12, 12), u.y - u.h - 8, Math.round(dmg).toString(), u.side === 1 ? '#fca5a5' : big ? '#fde68a' : '#fff', big ? 20 : 13, 0.7);
+  /** from: the attacker (for recoil direction); crit and big hits read larger and shake the screen. */
+  Battle.prototype.hurt = function (u, dmg, big, from, crit) {
+    u.hp -= dmg;
+    this.h.anim.hit(u, from ? from.x : u.x - u.side * 10, u.y, dmg, { crit, big: big || (from && from.boss), color: u.side === 1 ? '#fca5a5' : '#fff', size: 13 });
   };
+  Battle.prototype.roll = function (u) { const crit = Math.random() < 0.08; return { dmg: u.dmg * rand(0.9, 1.1) * (crit ? 1.5 : 1), crit }; };
 
   /* ---------- toolbar ---------- */
   Battle.prototype.toolbarHTML = function () {
@@ -194,7 +195,7 @@
     for (const list of [this.units, this.foes]) list.sort((a, b) => (b.x - a.x) * b.side); // front of each army first
     const all = this.units.concat(this.foes);
     for (const u of all) {
-      u.flash = Math.max(0, u.flash - dt); u.lunge = Math.max(0, u.lunge - dt * 4); u.cd -= dt;
+      u.cd -= dt;
       const enemies = u.side === 1 ? this.foes : this.units, friends = u.side === 1 ? this.units : this.foes;
       // nearest enemy ahead, measured edge to edge
       let tgt = null, best = 1e9;
@@ -229,22 +230,14 @@
     // base turrets
     this.turret(this.keep, this.foes, 1, dt);
     this.turret(this.fort, this.units, -1, dt);
-    // projectiles
-    for (const s of this.shots) {
-      const tx = s.tgt.x, ty = s.tgt.y - (s.tgt.h || 60) * 0.55;
-      const dx = tx - s.x, dy = ty - s.y, dist = Math.hypot(dx, dy), step = 520 * dt;
-      if (dist < step + 6 || s.tgt.hp <= 0) { s.done = true; if (s.tgt.hp > 0) this.impact(s, tx, ty); }
-      else { s.t = (s.t || 0) + dt; s.x += dx / dist * step; s.y += dy / dist * step - Math.sin(s.t * 6) * 0.5; }
-    }
-    this.shots = this.shots.filter((s) => !s.done);
     // deaths
     for (const f of this.foes) if (f.hp <= 0) {
       this.kills++; this.gold += f.gold;
       this.h.text(f.x, f.y - f.h - 20, '+' + f.gold + ' 🪙', '#fde68a', 14);
-      this.h.burst(f.x, f.y - f.h / 2, f.boss ? 80 : 16, '#fca5a5', f.boss ? 420 : 220);
+      this.h.anim.die(f, f.key, f.h, { fromX: f.x - 10, boss: f.boss, color: '#fca5a5' });
       if (f.boss) { this.h.banner('CHAMPION SLAIN', '+' + f.gold + ' gold', '#fde68a'); this.h.shake(18); }
     }
-    for (const u of this.units) if (u.hp <= 0) this.h.burst(u.x, u.y - u.h / 2, 12, `hsl(${this.d.hue} 80% 70%)`, 180);
+    for (const u of this.units) if (u.hp <= 0) this.h.anim.die(u, u.key, u.h, { fromX: u.x + 10, color: `hsl(${this.d.hue} 80% 70%)` });
     this.foes = this.foes.filter((f) => f.hp > 0);
     this.units = this.units.filter((u) => u.hp > 0);
 
@@ -265,13 +258,23 @@
   };
   Battle.prototype.attack = function (u, tgt) {
     if (u.cd > 0) return;
-    u.cd = u.rate; u.lunge = 1;
-    if (u.ranged) this.shots.push({ x: u.x + u.side * 20, y: u.y - u.h * 0.7, tgt, dmg: u.dmg, splash: u.splash, side: u.side, color: u.side === 1 ? `hsl(${this.d.hue} 95% 70%)` : '#f87171' });
-    else { this.hurt(tgt, u.dmg * rand(0.9, 1.1)); if (u.splash) this.splash(tgt, u.dmg * 0.6, u.splash, u.side); this.h.burst(tgt.x - u.side * 10, tgt.y - tgt.h * 0.5, 4, '#fff', 120); }
+    u.cd = u.rate;
+    const { dmg, crit } = this.roll(u);
+    if (u.ranged) {
+      // a short draw-and-release toward the target, then the missile travels
+      this.h.anim.lunge(u, tgt.x, u.y, u.h * 0.07);
+      const color = u.side === 1 ? `hsl(${this.d.hue} 95% 70%)` : '#f87171';
+      this.h.anim.shoot({ x: u.x + u.side * u.w * 0.35, y: u.y - u.h * 0.62, tgt, style: u.style, color, size: u.splash ? 1.4 : 1, splash: u.splash, speed: u.style === 'arrow' ? 640 : 520,
+        onHit: () => { if (tgt.hp > 0) { this.hurt(tgt, dmg, false, u, crit); if (u.splash) this.splash(tgt, dmg * 0.6, u.splash, u.side, u); } } });
+    } else {
+      this.h.anim.lunge(u, tgt.x, u.y, Math.min(u.h * 0.2, 22));
+      this.hurt(tgt, dmg, false, u, crit); if (u.splash) this.splash(tgt, dmg * 0.6, u.splash, u.side, u);
+      this.h.burst(tgt.x - u.side * tgt.w * 0.3, tgt.y - tgt.h * 0.5, crit ? 10 : 5, '#fff', crit ? 200 : 120);
+    }
   };
   Battle.prototype.attackBase = function (u, base) {
     if (u.cd > 0) return;
-    u.cd = u.rate; u.lunge = 1;
+    u.cd = u.rate; this.h.anim.lunge(u, base.x, u.y, Math.min(u.h * 0.2, 22));
     const dmg = u.dmg * (u.boss ? 2 : 1);
     base.hp -= dmg;
     if (u.side === 1) this.dealt += dmg;
@@ -279,13 +282,8 @@
     this.h.burst(base.x - u.side * 30, GROUND - 90, 6, '#fbbf24', 160);
     if (u.side === -1) this.h.shake(3);
   };
-  Battle.prototype.impact = function (s, x, y) {
-    this.hurt(s.tgt, s.dmg * rand(0.9, 1.1));
-    if (s.splash) { this.splash(s.tgt, s.dmg * 0.6, s.splash, s.side); this.h.burst(x, y, 18, s.color, 220); }
-    else this.h.burst(x, y, 5, s.color, 120);
-  };
-  Battle.prototype.splash = function (center, dmg, r, side) {
-    for (const e of (side === 1 ? this.foes : this.units)) if (e !== center && Math.abs(e.x - center.x) < r) this.hurt(e, dmg);
+  Battle.prototype.splash = function (center, dmg, r, side, from) {
+    for (const e of (side === 1 ? this.foes : this.units)) if (e !== center && Math.abs(e.x - center.x) < r) this.hurt(e, dmg, false, from);
   };
   /** Attackers whose front is within PRESS of the enemy gate batter the walls with part of their strength. */
   Battle.prototype.press = function (base, attackers, side, dt) {
@@ -306,7 +304,8 @@
     const tgt = enemies.find((e) => Math.abs(e.x - base.x) < 230);
     if (!tgt) return;
     base.cd = 1.4;
-    this.shots.push({ x: base.x, y: GROUND - 160, tgt, dmg: base.dmg, side, color: side === 1 ? '#93c5fd' : '#fb7185' });
+    this.h.anim.shoot({ x: base.x, y: GROUND - 160, tgt, style: 'arrow', color: side === 1 ? '#93c5fd' : '#fb7185', speed: 620,
+      onHit: () => { if (tgt.hp > 0) this.hurt(tgt, base.dmg, false, base); } });
   };
 
   Battle.prototype.end = function (win) {
@@ -366,20 +365,12 @@
     }
     const all = this.units.concat(this.foes).sort((a, b) => a.y - b.y);
     for (const u of all) {
-      const bob = Math.sin(this.t * 8 + u.x * 0.05) * (u.cd > 0 ? 0 : 1.5);
-      h.sprite(u.key, u.x + u.lunge * 10 * u.side, u.y + bob, u.h, { flash: u.flash, glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 });
-      if (u.hp < u.max) h.bar(u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
+      h.anim.sprite(u.key, u, u.x, u.y, u.h, { glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 });
+      if (u.hp < u.max) h.anim.bar(u, u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
     }
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const s of this.shots) {
-      const gr = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.splash ? 14 : 8);
-      gr.addColorStop(0, '#fff'); gr.addColorStop(0.35, s.color); gr.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(s.x, s.y, s.splash ? 14 : 8, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
     // HUD
-    h.bar(20, 16, 300, 18, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))}`);
-    h.bar(W - 440, 16, 300, 18, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
+    h.anim.bar(this.keep, 20, 16, 300, 18, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))}`);
+    h.anim.bar(this.fort, W - 440, 16, 300, 18, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
     let x = 20;
     x += h.pill(`🪙 ${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, 44, '#fde68a') + 8;
     x += h.pill(`⚔️ ${this.kills} slain`, x, 44) + 8;

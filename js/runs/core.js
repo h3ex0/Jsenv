@@ -51,7 +51,7 @@
     this.state = 'menu'; this.inst = null; this.t = 0;
     this.speed = SPEEDS.includes(+localStorage.getItem(SPEED_KEY)) ? +localStorage.getItem(SPEED_KEY) : 1;
     this.showSpeed();
-    this.fx = { parts: [], texts: [], shake: 0, flash: 0, banner: null };
+    this.fx = { parts: [], texts: [], shake: 0, flash: 0, banner: null }; this.anim = new window.RunAnim(this);
     this.preload();
     this.bindInput();
     this.menu();
@@ -158,7 +158,7 @@
 
   Host.prototype.start = function () {
     const r = this.run();
-    this.fx = { parts: [], texts: [], shake: 0, flash: 0, banner: null };
+    this.fx = { parts: [], texts: [], shake: 0, flash: 0, banner: null }; this.anim = new window.RunAnim(this);
     if (this.eng.endless) r.level = 1;
     this.level = r.level;
     this.diff = Math.pow(1.35, r.level - 1);
@@ -229,6 +229,7 @@
     ctx.save();
     if (this.fx.shake > 0) ctx.translate(rand(-1, 1) * this.fx.shake * 0.5, rand(-1, 1) * this.fx.shake * 0.5);
     if (this.inst) this.inst.draw(ctx); else this.drawBg(0.6);
+    this.anim.draw(ctx);
     this.drawFx(ctx);
     ctx.restore();
     if (this.fx.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${this.fx.flash})`; ctx.fillRect(0, 0, W, H); }
@@ -336,6 +337,7 @@
   Host.prototype.banner = function (title, sub, color) { this.fx.banner = { title, sub, color, life: 2.2 }; };
   Host.prototype.updateFx = function (dt) {
     const f = this.fx;
+    this.anim.update(dt);
     for (const p of f.parts) { p.life -= dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     f.parts = f.parts.filter((p) => p.life > 0);
     for (const t of f.texts) { t.life -= dt; t.y += t.vy * dt; t.vy *= 0.96; }
@@ -350,7 +352,8 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const t of this.fx.texts) {
       ctx.globalAlpha = Math.min(1, (t.life / t.max) * 2);
-      ctx.font = `900 ${t.size}px system-ui`; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.85)';
+      const pop = 1 + 0.7 * Math.max(0, 1 - (t.max - t.life) / 0.12);
+      ctx.font = `900 ${Math.round(t.size * pop)}px system-ui`; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.85)';
       ctx.strokeText(t.s, t.x, t.y); ctx.fillStyle = t.color; ctx.fillText(t.s, t.x, t.y);
     }
     ctx.globalAlpha = 1;
