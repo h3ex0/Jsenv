@@ -9,9 +9,13 @@
   const { W, rand, esc, rs } = window.RunHost;
   const E = window.Engine;
   const T = 60, COLS = 16, ROWS = 9, ASCEND_AT = 10;
-  const LANES = [[[-1, 2], [4, 2], [4, 5]], [[-1, 8], [4, 8], [4, 5]]];
-  const TRUNK = [[4, 5], [8, 5], [8, 2], [12, 2], [12, 7], [14, 7]];
-  const CORE = { c: 14, r: 7 };
+  /* Map layouts: two lanes that merge into one road ending at the core. */
+  const LAYOUTS = [
+    { lanes: [[[-1, 2], [4, 2], [4, 5]], [[-1, 8], [4, 8], [4, 5]]], trunk: [[4, 5], [8, 5], [8, 2], [12, 2], [12, 7], [14, 7]], core: { c: 14, r: 7 } },
+    { lanes: [[[-1, 7], [4, 7], [4, 4]], [[-1, 1], [4, 1], [4, 4]]], trunk: [[4, 4], [8, 4], [8, 7], [12, 7], [12, 2], [14, 2]], core: { c: 14, r: 2 } },
+    { lanes: [[[-1, 3], [3, 3], [3, 6], [7, 6]], [[7, 0], [7, 6]]], trunk: [[7, 6], [10, 6], [10, 2], [13, 2], [13, 5], [14, 5]], core: { c: 14, r: 5 } }
+  ];
+  let LANES, TRUNK, CORE, PATHS, BLOCKED;
   const TOWERS = [
     { key: 'u0', cost: 50, dmg: 8, rate: 0.4, range: 130, kind: 'bolt', role: 'Rapid bolts' },
     { key: 'u1', cost: 110, dmg: 55, rate: 1.7, range: 250, kind: 'rail', role: 'Pierces armor' },
@@ -57,14 +61,19 @@
     for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); seg.push(l); len += l; }
     return { nodes, pts, seg, len };
   }
-  const PATHS = LANES.map(buildPath);
-  const BLOCKED = new Set();
-  for (const p of PATHS) for (let i = 0; i < p.nodes.length - 1; i++) {
-    let [c, r] = p.nodes[i]; const [c2, r2] = p.nodes[i + 1];
-    while (c !== c2 || r !== r2) { BLOCKED.add(c + ',' + r); c += Math.sign(c2 - c); r += Math.sign(r2 - r); }
-    BLOCKED.add(c2 + ',' + r2);
+  function setLayout(i) {
+    const L = LAYOUTS[i] || LAYOUTS[0];
+    LANES = L.lanes; TRUNK = L.trunk; CORE = L.core;
+    PATHS = LANES.map(buildPath);
+    BLOCKED = new Set();
+    for (const p of PATHS) for (let k = 0; k < p.nodes.length - 1; k++) {
+      let [c, r] = p.nodes[k]; const [c2, r2] = p.nodes[k + 1];
+      while (c !== c2 || r !== r2) { BLOCKED.add(c + ',' + r); c += Math.sign(c2 - c); r += Math.sign(r2 - r); }
+      BLOCKED.add(c2 + ',' + r2);
+    }
+    for (let c = 13; c < 16; c++) for (let r = CORE.r - 1; r <= CORE.r + 1; r++) BLOCKED.add(c + ',' + r);
   }
-  for (let c = 13; c < 16; c++) for (let r = 6; r < 9; r++) BLOCKED.add(c + ',' + r);
+  setLayout(0);
   function posAt(P, dist) {
     for (let i = 0; i < P.seg.length; i++) {
       if (dist <= P.seg[i]) { const k = dist / P.seg[i], a = P.pts[i], b = P.pts[i + 1]; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; }
@@ -78,6 +87,7 @@
     const m = (k) => host.metaLv(k), A = asc(host), a = (k) => A.lv[k] || 0;
     this.A = A;
     const th = window.runTheme(this.d.id, 'siege');
+    setLayout(th.layout || 0);
     this.core = th.core || 'the ' + this.d.gens[5].name;
     this.rnames = RESEARCH.map((n, i) => (th.research || [])[i] || n.name);
     this.dmgMul = (1 + 0.08 * m('dmg')) * (1 + 0.15 * a('might')) * (1 + 0.05 * A.count) * host.prestigeBonus();
@@ -344,8 +354,8 @@
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const road = (P) => { ctx.beginPath(); P.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); };
     ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = T * 0.86; PATHS.forEach(road);
-    ctx.strokeStyle = 'hsla(25,45%,32%,.55)'; ctx.lineWidth = T * 0.7; PATHS.forEach(road);
-    ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = 'rgba(253,186,116,.55)'; ctx.lineWidth = 3; PATHS.forEach(road);
+    ctx.strokeStyle = `hsla(${hue},45%,32%,.55)`; ctx.lineWidth = T * 0.7; PATHS.forEach(road);
+    ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${hue},90%,75%,.55)`; ctx.lineWidth = 3; PATHS.forEach(road);
     ctx.restore();
     // core: the forge heart, pulsing, with an HP bar
     const cx = CORE.c * T + T, cy = CORE.r * T + T / 2, pulse = 1 + 0.05 * Math.sin(this.t * 3);
@@ -355,7 +365,7 @@
     h.sprite('u5', cx, cy + 40, 110 * pulse, { glow: 'rgba(255,140,40,.9)', glowSize: 30 });
     h.bar(cx - 50, cy - 86, 100, 10, this.lives / this.maxLives, '#dc2626', '#f97316', `${Math.max(0, this.lives)} / ${this.maxLives}`);
     // lane gates
-    for (const L of LANES) { const [c, r] = L[0]; ctx.fillStyle = 'rgba(248,113,113,.3)'; ctx.fillRect(0, r * T, 8, T); }
+    for (const L of LANES) { const [c, r] = L[0]; ctx.fillStyle = 'rgba(248,113,113,.3)'; if (c < 0) ctx.fillRect(0, r * T, 8, T); else ctx.fillRect(c * T, 0, T, 8); }
     // placement preview
     const p = h.pointer, [pc, pr] = this.cell(p.x, p.y);
     if (this.place != null) {

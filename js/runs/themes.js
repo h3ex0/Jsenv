@@ -56,8 +56,8 @@
 
     /* ---------- endless siege ---------- */
     ironforge: { siege: { core: 'the Forge', research: ['Hotter forge', 'Bellows', 'Vault'] } },
-    feralwilds: { siege: { core: 'the World Tree', research: ['Wild Growth', 'Quickening', 'Seed Bank'] } },
-    chronowardens: { siege: { core: 'the Paradox Engine', research: ['Time Dilation', 'Haste', 'Temporal Interest'] } }
+    feralwilds: { siege: { layout: 1, core: 'the World Tree', research: ['Wild Growth', 'Quickening', 'Seed Bank'] } },
+    chronowardens: { siege: { layout: 2, core: 'the Paradox Engine', research: ['Time Dilation', 'Haste', 'Temporal Interest'] } }
   };
   /** Theme section for a world, e.g. theme('merchant', 'trade'); always returns an object. */
   window.runTheme = (id, section) => ((window.RUN_THEMES[id] || {})[section]) || {};
