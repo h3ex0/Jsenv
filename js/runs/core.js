@@ -28,6 +28,8 @@
   }
   function metaCost(m, lvl) { return Math.ceil(m.base * Math.pow(2.1, lvl)); }
 
+  /** Game speed: the simulation runs this many fixed steps per frame. */
+  const SPEEDS = [1, 2, 5], SPEED_KEY = 'realmhub.speed';
   function Host(root, def, hooks) {
     this.d = def; this.id = def.id; this.hooks = hooks || {};
     this.eng = window.RunEngines[def.engine];
@@ -36,7 +38,7 @@
       <div class="run-stage">
         <canvas width="${W}" height="${H}"></canvas>
         <div class="run-overlay"></div>
-        <div class="run-hud-btns"><button class="btn tiny" data-act="pause" title="Pause (P)">⏸ Pause</button></div>
+        <div class="run-hud-btns"><button class="btn tiny speed" data-act="speed" title="Game speed (F)"></button><button class="btn tiny" data-act="pause" title="Pause (P)">⏸ Pause</button></div>
       </div>
       <div class="run-toolbar"></div>`;
     this.root = root;
@@ -45,6 +47,8 @@
     this.overlay = root.querySelector('.run-overlay');
     this.toolbar = root.querySelector('.run-toolbar');
     this.state = 'menu'; this.inst = null; this.t = 0;
+    this.speed = SPEEDS.includes(+localStorage.getItem(SPEED_KEY)) ? +localStorage.getItem(SPEED_KEY) : 1;
+    this.showSpeed();
     this.fx = { parts: [], texts: [], shake: 0, flash: 0, banner: null };
     this.preload();
     this.bindInput();
@@ -68,6 +72,15 @@
     window.removeEventListener('keydown', this._key); window.removeEventListener('keyup', this._keyup);
   };
   Host.prototype.save = () => rs;
+  Host.prototype.cycleSpeed = function () {
+    this.speed = SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length];
+    try { localStorage.setItem(SPEED_KEY, this.speed); } catch (e) { /* private mode */ }
+    this.showSpeed();
+  };
+  Host.prototype.showSpeed = function () {
+    const b = this.root.querySelector('[data-act="speed"]');
+    b.textContent = '⏩ ' + this.speed + '×'; b.classList.toggle('on', this.speed > 1);
+  };
   Host.prototype.run = function () { return rs(this.id); };
   Host.prototype.metaLv = function (k) { return this.run().meta[k] || 0; };
   Host.prototype.owned = function (tier) { return E.st(this.id).gens[tier] || 0; };
@@ -99,6 +112,7 @@
       if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
       if (!this.root.isConnected) return;
       this.keys[e.code] = true;
+      if (e.code === 'KeyF' && (this.state === 'play' || this.state === 'paused' || this.state === 'menu')) { this.cycleSpeed(); e.preventDefault(); return; }
       if (this.state === 'play') {
         if (e.code === 'KeyP' || e.code === 'Escape') { this.pause(); e.preventDefault(); return; }
         if (this.inst.key && this.inst.key(e) !== false && /Arrow|Space/.test(e.code)) e.preventDefault();
@@ -107,6 +121,7 @@
     this._keyup = (e) => { this.keys[e.code] = false; };
     window.addEventListener('keydown', this._key);
     window.addEventListener('keyup', this._keyup);
+    this.root.querySelector('[data-act="speed"]').onclick = () => this.cycleSpeed();
     this.root.querySelector('[data-act="pause"]').onclick = () => (this.state === 'play' ? this.pause() : this.state === 'paused' && this.resume());
     this.toolbar.addEventListener('click', (e) => {
       const b = e.target.closest('[data-tool]');
@@ -126,7 +141,7 @@
         <div class="run-kicker">${eng.icon} ${esc(eng.label)}</div>
         <h2>${esc(d.name)}</h2>
         <p class="run-goal">${esc(eng.goal(d, this.G))}</p>
-        <div class="run-controls">${eng.controls.map((c) => `<span>${c}</span>`).join('')}</div>
+        <div class="run-controls">${eng.controls.map((c) => `<span>${c}</span>`).join('')}<span><kbd>F</kbd> game speed 1× / 2× / 5×</span></div>
         <div class="run-meta">
           <span>🏆 Best <b>${E.fmt(r.best)}</b></span><span>⚔️ Runs <b>${r.plays}</b></span><span>👑 Wins <b>${r.wins}</b></span>
         </div>
@@ -203,7 +218,10 @@
   /* ---------- frame ---------- */
   Host.prototype.frame = function (dt) {
     const ctx = this.ctx;
-    if (this.state === 'play') { this.t += dt; this.inst.update(dt); this.updateFx(dt); if (this.inst.toolbarUpdate) this.inst.toolbarUpdate(this.toolbar); }
+    if (this.state === 'play') {
+      for (let i = 0; i < this.speed && this.state === 'play'; i++) { this.t += dt; this.inst.update(dt); this.updateFx(dt); }
+      if (this.state === 'play' && this.inst.toolbarUpdate) this.inst.toolbarUpdate(this.toolbar);
+    }
     else if (this.state === 'end' || this.state === 'paused') this.updateFx(dt * (this.state === 'paused' ? 0 : 1));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.save();
@@ -217,16 +235,17 @@
 
   /* ---------- drawing helpers ---------- */
   /** Worlds with a dedicated run-stage backdrop (assets/stage/<id>.webp); others use their key art. */
-  const STAGES = new Set(['celestial', 'feralwilds', 'clockwork', 'abyssal', 'frostbite', 'emberfall']);
+  const STAGES = new Set(['eldoria', 'celestial', 'feralwilds', 'clockwork', 'abyssal', 'frostbite', 'emberfall']);
   Host.prototype.bgSrc = function () { return STAGES.has(this.id) ? `assets/stage/${this.id}.webp` : `assets/art/${this.id}.webp`; };
   Host.prototype.drawBg = function (dark, pan, blur) {
     const ctx = this.ctx, stage = STAGES.has(this.id), bg = img(this.bgSrc()) || (stage ? img(`assets/art/${this.id}.webp`) : null);
     // a dedicated backdrop is painted for the stage, so keep it sharper than blurred key art
     if (stage && blur) blur = Math.min(blur, 1.2);
-    if (stage && dark) dark *= 0.6;
+    if (stage && dark) dark *= 0.45;
     if (bg) {
       const sc = Math.max(W / bg.width, H / bg.height) * 1.08, bw = bg.width * sc, bh = bg.height * sc;
-      const t = pan === false ? 0 : this.t;
+      // painted stage backdrops are composed for a fixed frame, so they do not pan
+      const t = pan === false || stage ? 0 : this.t;
       if (blur) ctx.filter = `blur(${blur}px) saturate(0.85)`;
       ctx.drawImage(bg, (W - bw) / 2 + Math.sin(t * 0.05) * (bw - W) * 0.4, (H - bh) / 2, bw, bh);
       ctx.filter = 'none';

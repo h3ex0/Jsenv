@@ -250,7 +250,9 @@
     const h = this.h;
     h.drawBg(0.5, true, 2.5);
     const g = ctx.createLinearGradient(0, GROUND - 60, 0, H);
-    g.addColorStop(0, 'rgba(10,12,20,0)'); g.addColorStop(0.4, 'rgba(10,12,20,.55)'); g.addColorStop(1, 'rgba(10,12,20,.9)');
+    // a painted stage already has its own ground, so only shade it lightly for contrast
+    const k = /\/stage\//.test(h.bgSrc()) ? 0.45 : 1;
+    g.addColorStop(0, 'rgba(10,12,20,0)'); g.addColorStop(0.4, `rgba(10,12,20,${0.55 * k})`); g.addColorStop(1, `rgba(10,12,20,${0.9 * k})`);
     ctx.fillStyle = g; ctx.fillRect(0, GROUND - 60, W, H);
     ctx.fillStyle = `hsla(${this.d.hue}, 30%, 35%, .35)`; ctx.fillRect(0, GROUND + 4, W, 3);
     this.drawCastle(ctx, this.keep.x, this.keep.hp, this.keep.max, 1, this.d.hue);
@@ -270,7 +272,7 @@
     ctx.restore();
     // HUD
     h.bar(20, 16, 300, 18, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))}`);
-    h.bar(W - 320, 16, 300, 18, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
+    h.bar(W - 440, 16, 300, 18, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
     let x = 20;
     x += h.pill(`🪙 ${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, 44, '#fde68a') + 8;
     x += h.pill(`⚔️ ${this.kills} slain`, x, 44) + 8;
