@@ -260,6 +260,11 @@
   };
   const FALLBACK = { f0: '👺', f1: '👹', boss: '💀' };
   /** Draw a sprite bottom-centred at (x, y) with height h. */
+  /** Width-to-height ratio of a sprite once loaded (an estimate until then). */
+  Host.prototype.aspect = function (key) {
+    const im = img(`assets/sprites/${this.id}/${key}.webp`);
+    return im ? im.width / im.height : 0.8;
+  };
   Host.prototype.sprite = function (key, x, y, h, o) {
     o = o || {};
     const ctx = this.ctx;

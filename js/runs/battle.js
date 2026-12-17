@@ -3,8 +3,12 @@
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
   const GROUND = 470;
-  /* Drawn size of units against the stage: characters are a real presence on the ground line. */
-  const UNIT_SCALE = 1.7, BOSS_SCALE = 1.4, CASTLE_SCALE = 1.35;
+  /* Unit size is worked out per game from its sprites: six units, one of each type, standing
+     on the ground line with one average body width between them (and between the first and
+     the keep) must fit between the keep and the middle of the field. That is
+     2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
+  const GATE = 2, PRESS = 150; // units that may wait at a gate; a full gate refuses new orders (no gold spent)
+  const CASTLE_SCALE = 1, CASTLE_HALF = 69 * CASTLE_SCALE, BOSS_SCALE = 1.6;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
     { cost: 25, hp: 70, dmg: 9, rate: 0.9, range: 52, speed: 62, h: 70 },
@@ -22,26 +26,50 @@
     this.arms = (1 + 0.08 * m('arms')) * host.prestigeBonus();
     this.gold = 120 + 40 * m('gold');
     this.income = 10 * (1 + 0.1 * m('tactics'));
-    this.incLv = 0;
+    this.incLv = 0; this.drillLv = 0;
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     this.fort = { hp: 2000 * this.diff, max: 2000 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
-    this.units = []; this.foes = []; this.shots = [];
+    this.units = []; this.foes = []; this.shots = []; this.pending = []; this.foeWait = []; this.surge = 0;
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
     this.abilCd = 0; this.abilMax = 35 / (1 + 0.08 * m('tactics')); this.aiming = false;
     this.over = false;
+    for (const k of ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'f0', 'f1', 'boss']) host.aspect(k); // start loading, so sizes use real widths
   }
 
+  /** Largest unit height at which six units on one side do not touch (see top of file). */
+  Battle.prototype.sizes = function () {
+    const sum = [0, 1, 2, 3, 4, 5].reduce((a, t) => a + this.h.aspect('u' + t), 0);
+    const space = W / 2 - (this.keep.x + CASTLE_HALF);
+    const uh = space / (2 * sum);
+    return { uh, gap: uh * sum / 6 };
+  };
   Battle.prototype.unlocked = function (t) { return t < FREE_TIERS || this.h.owned(t) > 0; };
   Battle.prototype.costOf = function (t) { return UNITS[t].cost; };
   Battle.prototype.deploy = function (t) {
     if (this.over || !this.unlocked(t)) return;
     const u = UNITS[t], c = this.costOf(t);
     if (this.gold < c) { this.h.text(160, GROUND - 120, 'Not enough gold', '#fca5a5', 14); return; }
+    if (this.pending.length >= GATE) { this.h.text(160, GROUND - 120, 'The gate is full', '#fca5a5', 14); return; }
     this.gold -= c;
-    const mult = this.arms * this.h.recruitBonus(t);
-    this.units.push({ side: 1, tier: t, key: 'u' + t, x: this.keep.x + 70, y: GROUND - rand(0, 34), hp: u.hp * mult, max: u.hp * mult,
-      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, h: u.h * UNIT_SCALE, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3, flash: 0, lunge: 0 });
-    this.h.burst(this.keep.x + 40, GROUND - 40, 10, `hsl(${this.d.hue} 90% 70%)`, 160);
+    const mult = this.arms * this.h.recruitBonus(t) * Math.pow(1.12, this.drillLv);
+    this.pending.push({ side: 1, tier: t, key: 'u' + t, hp: u.hp * mult, max: u.hp * mult,
+      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3, flash: 0, lunge: 0 });
+    this.release();
+  };
+  /** Units march out of the gate one at a time, only when there is a body width of room. */
+  Battle.prototype.release = function () {
+    const { uh, gap } = this.sizes();
+    for (const [list, wait, side] of [[this.units, this.pending, 1], [this.foes, this.foeWait, -1]]) {
+      while (wait.length) {
+        const u = wait[0];
+        u.h = uh * (u.boss ? BOSS_SCALE : 1); u.w = u.h * this.h.aspect(u.key); u.y = GROUND;
+        const gate = side === 1 ? this.keep.x + CASTLE_HALF : this.fort.x - CASTLE_HALF;
+        u.x = gate + side * (gap + u.w / 2);
+        if (list.some((o) => (o.x - o.w / 2 * side - u.x - u.w / 2 * side) * side < gap)) break;
+        list.push(wait.shift());
+        this.h.burst(u.x, GROUND - u.h / 2, 10, side === 1 ? `hsl(${this.d.hue} 90% 70%)` : '#fca5a5', 160);
+      }
+    }
   };
   Battle.prototype.spawnFoe = function (kind) {
     const k = this.diff, T = this.t;
@@ -49,8 +77,14 @@
     const base = kind === 'boss' ? { hp: 1300, dmg: 30, rate: 1.6, range: 95, speed: 24, h: 160, splash: 70, gold: 250 }
       : kind === 'f1' ? { hp: 200, dmg: 19, rate: 1.1, range: 56, speed: 40, h: 96, gold: 30 }
         : { hp: 50, dmg: 7, rate: 0.9, range: 50, speed: 52, h: 72, gold: 10 };
-    this.foes.push(Object.assign({}, base, { h: base.h * (kind === 'boss' ? BOSS_SCALE : UNIT_SCALE), side: -1, key: kind, x: this.fort.x - 70, y: GROUND - rand(0, 34), hp: base.hp * k * ramp, max: base.hp * k * ramp,
-      dmg: base.dmg * k * Math.sqrt(ramp), cd: 0.5, flash: 0, lunge: 0, boss: kind === 'boss' }));
+    // reinforcements that cannot get through a full gate are not lost: they harden the next ones out
+    if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += kind === 'f1' ? 0.06 : 0.025; return; }
+    const sg = 1 + this.surge; this.surge = 0;
+    const f = Object.assign({}, base, { side: -1, key: kind, hp: base.hp * k * ramp * sg, max: base.hp * k * ramp * sg,
+      dmg: base.dmg * k * Math.sqrt(ramp) * Math.sqrt(sg), cd: 0.5, flash: 0, lunge: 0, boss: kind === 'boss' });
+    // the champion cuts in at the head of the queue
+    if (f.boss) this.foeWait.unshift(f); else this.foeWait.push(f);
+    this.release();
     if (kind === 'boss') { this.h.banner(this.d.boss.toUpperCase(), 'The enemy champion takes the field!', '#ff6b6b'); this.h.shake(14); }
   };
 
@@ -85,14 +119,25 @@
         ${this.unlocked(t) ? '' : `<span class="tb-lock">🔒 Recruit 1 in Camp</span>`}
       </button>`).join('')}</div>
       <div class="tb-group">
+        <button class="tb-card wide" data-tool="drill"><span class="tb-key">D</span><b>🛡️ Drill troops</b><small data-drill></small><span class="tb-cost" data-drillcost></span></button>
         <button class="tb-card wide" data-tool="income"><span class="tb-key">I</span><b>📈 Raise income</b><small data-inc></small><span class="tb-cost" data-inccost></span></button>
         <button class="tb-card wide ult" data-tool="ability"><span class="tb-key">Q</span><b>🌟 ${esc(this.G[11])}</b><small>Click the lane to strike</small><i class="tb-cd"></i></button>
       </div>`;
+  };
+  /* Drill: the lane only holds so many bodies, so spare gold makes every unit tougher instead. */
+  Battle.prototype.drillCost = function () { return Math.round(150 * Math.pow(1.45, this.drillLv)); };
+  Battle.prototype.drill = function () {
+    const c = this.drillCost();
+    if (this.over || this.gold < c) return;
+    this.gold -= c; this.drillLv++;
+    for (const u of this.units.concat(this.pending)) { u.dmg *= 1.12; u.hp *= 1.12; u.max *= 1.12; }
+    this.h.text(160, GROUND - 150, 'Troops drilled: +12%', '#93c5fd', 16);
   };
   Battle.prototype.incCost = function () { return Math.round(90 * Math.pow(1.6, this.incLv)); };
   Battle.prototype.tool = function (t) {
     if (t[0] === 'u') this.deploy(+t[1]);
     if (t === 'income') this.raiseIncome();
+    else if (t === 'drill') this.drill();
     if (t === 'ability' && this.abilCd <= 0) this.aiming = !this.aiming;
   };
   Battle.prototype.raiseIncome = function () {
@@ -103,6 +148,10 @@
   };
   Battle.prototype.toolbarUpdate = function (tb) {
     tb.querySelectorAll('[data-tool^="u"]').forEach((b) => { const t = +b.dataset.tool[1]; b.disabled = !this.unlocked(t) || this.gold < this.costOf(t); });
+    const dr = tb.querySelector('[data-tool="drill"]');
+    dr.disabled = this.gold < this.drillCost();
+    dr.querySelector('[data-drill]').textContent = `+12% all units (level ${this.drillLv})`;
+    dr.querySelector('[data-drillcost]').textContent = '🪙 ' + this.drillCost();
     const inc = tb.querySelector('[data-tool="income"]');
     inc.disabled = this.gold < this.incCost();
     inc.querySelector('[data-inc]').textContent = `+4/s (now ${Math.round(this.income)}/s)`;
@@ -115,6 +164,7 @@
     const n = +e.key;
     if (n >= 1 && n <= 6) this.deploy(n - 1);
     else if (e.code === 'KeyI') this.raiseIncome();
+    else if (e.code === 'KeyD') this.drill();
     else if (e.code === 'KeyQ') { if (this.abilCd <= 0) this.aiming = !this.aiming; }
     else return false;
   };
@@ -137,21 +187,43 @@
     }
     if (!this.bossOut && (this.t > 120 || this.fort.hp < this.fort.max * 0.5)) { this.bossOut = true; this.spawnFoe('boss'); }
 
+    this.release();
+    const { gap } = this.sizes();
+    for (const list of [this.units, this.foes]) list.sort((a, b) => (b.x - a.x) * b.side); // front of each army first
     const all = this.units.concat(this.foes);
     for (const u of all) {
       u.flash = Math.max(0, u.flash - dt); u.lunge = Math.max(0, u.lunge - dt * 4); u.cd -= dt;
-      const enemies = u.side === 1 ? this.foes : this.units;
-      // nearest enemy ahead
+      const enemies = u.side === 1 ? this.foes : this.units, friends = u.side === 1 ? this.units : this.foes;
+      // nearest enemy ahead, measured edge to edge
       let tgt = null, best = 1e9;
-      for (const e of enemies) { const dx = (e.x - u.x) * u.side; if (dx > -20 && dx < best) { best = dx; tgt = e; } }
+      for (const e of enemies) { const dx = (e.x - u.x) * u.side - (e.w + u.w) / 2; if (dx > -u.w && dx < best) { best = dx; tgt = e; } }
       const base = u.side === 1 ? this.fort : this.keep;
-      const baseDist = Math.abs(base.x - u.x) - 55;
-      if (tgt && best <= u.range) this.attack(u, tgt, dt);
-      else if (baseDist <= u.range) this.attackBase(u, base);
-      else u.x += u.side * u.speed * dt;
+      const baseDist = (base.x - u.x) * u.side - CASTLE_HALF - u.w / 2;
+      const reach = u.ranged ? u.range : 6 + (u.splash ? 8 : 0);
+      if (tgt && best <= reach) this.attack(u, tgt, dt);
+      else if (baseDist <= reach) this.attackBase(u, base);
+      else {
+        // the nearest friend ahead: keep one body width of space, or swap a melee unit past a ranged one that holds position
+        let ahead = null, room = 1e9;
+        for (const f of friends) { if (f === u) continue; const r = (f.x - u.x) * u.side - (f.w + u.w) / 2; if (r > -1 && r < room) { room = r; ahead = f; } }
+        const step = Math.min(u.speed * dt, Math.max(0, room - gap));
+        if (step > 0) u.x += u.side * step;
+        else if (ahead && !u.ranged && ahead.ranged && ahead.cd > -0.5) this.leapfrog(u, ahead, friends, gap);
+      }
       // healers mend nearby friends
       if (u.heal) for (const f of (u.side === 1 ? this.units : this.foes)) if (f !== u && Math.abs(f.x - u.x) < 90 && f.hp < f.max) f.hp = Math.min(f.max, f.hp + u.heal * dt);
     }
+    // front-line pressure: an army pushed back to its own gate cannot stop the attackers battering its walls
+    this.press(this.keep, this.foes, -1, dt); this.press(this.fort, this.units, 1, dt);
+    // tug of war: the side holding the line past the middle of the field bleeds the far castle,
+    // harder the further it has pushed and the longer the battle runs
+    if (this.units.length && this.foes.length) {
+      const ours = Math.max(...this.units.map((u) => u.x)), theirs = Math.min(...this.foes.map((u) => u.x));
+      const line = (ours + theirs) / 2, push = (line - W / 2) / (W / 2 - CASTLE_HALF - this.keep.x);
+      const bleed = Math.abs(push) * 14 * (1 + this.t / 90) * dt;
+      if (push > 0.08) { this.fort.hp -= bleed; this.dealt += bleed; } else if (push < -0.08) this.keep.hp -= bleed;
+      this.line = line;
+    } else this.line = null;
     // base turrets
     this.turret(this.keep, this.foes, 1, dt);
     this.turret(this.fort, this.units, -1, dt);
@@ -177,6 +249,18 @@
     if (this.fort.hp <= 0) this.end(true);
     else if (this.keep.hp <= 0) this.end(false);
   };
+  /** A melee unit stuck behind a ranged friend trades places with it: the pair keeps its outer edges and gap. */
+  Battle.prototype.leapfrog = function (m, r, friends, gap) {
+    const s = m.side, mFront = m.x + s * m.w / 2, rBack = r.x - s * r.w / 2;
+    const nm = rBack + s * m.w / 2, nr = mFront - s * r.w / 2;
+    for (const f of friends) {
+      if (f === m || f === r) continue;
+      const d1 = Math.abs(f.x - nm) - (f.w + m.w) / 2, d2 = Math.abs(f.x - nr) - (f.w + r.w) / 2;
+      if (d1 < gap - 0.5 || d2 < gap - 0.5) return;
+    }
+    m.x = nm; r.x = nr;
+    this.h.burst(m.x, GROUND - m.h / 2, 6, '#fff', 120);
+  };
   Battle.prototype.attack = function (u, tgt) {
     if (u.cd > 0) return;
     u.cd = u.rate; u.lunge = 1;
@@ -201,13 +285,26 @@
   Battle.prototype.splash = function (center, dmg, r, side) {
     for (const e of (side === 1 ? this.foes : this.units)) if (e !== center && Math.abs(e.x - center.x) < r) this.hurt(e, dmg);
   };
+  /** Attackers whose front is within PRESS of the enemy gate batter the walls with part of their strength. */
+  Battle.prototype.press = function (base, attackers, side, dt) {
+    if (!attackers.length) return;
+    const gate = base.x - side * CASTLE_HALF;
+    const front = side === 1 ? Math.max(...attackers.map((a) => a.x + a.w / 2)) : Math.min(...attackers.map((a) => a.x - a.w / 2));
+    if ((gate - front) * side > PRESS) return;
+    const lead = attackers.slice().sort((a, b) => (b.x - a.x) * side).slice(0, 3);
+    const dps = lead.reduce((a, u) => a + u.dmg / u.rate, 0) * 0.5;
+    base.hp -= dps * dt;
+    if (side === 1) this.dealt += dps * dt;
+    base.pressT = (base.pressT || 0) - dt;
+    if (base.pressT <= 0) { base.pressT = 0.8; this.h.text(gate + rand(-10, 10) - side * 20, GROUND - 120, Math.round(dps * 0.8).toString(), side === 1 ? '#fde68a' : '#f87171', 13, 0.7); if (side === -1) this.h.shake(2); }
+  };
   Battle.prototype.turret = function (base, enemies, side, dt) {
     base.cd -= dt;
     if (base.cd > 0) return;
-    const tgt = enemies.find((e) => Math.abs(e.x - base.x) < 190);
+    const tgt = enemies.find((e) => Math.abs(e.x - base.x) < 230);
     if (!tgt) return;
     base.cd = 1.4;
-    this.shots.push({ x: base.x, y: GROUND - 250, tgt, dmg: base.dmg, side, color: side === 1 ? '#93c5fd' : '#fb7185' });
+    this.shots.push({ x: base.x, y: GROUND - 160, tgt, dmg: base.dmg, side, color: side === 1 ? '#93c5fd' : '#fb7185' });
   };
 
   Battle.prototype.end = function (win) {
@@ -261,6 +358,10 @@
     ctx.fillStyle = `hsla(${this.d.hue}, 30%, 35%, .35)`; ctx.fillRect(0, GROUND + 4, W, 3);
     this.drawCastle(ctx, this.keep.x, this.keep.hp, this.keep.max, 1, this.d.hue);
     this.drawCastle(ctx, this.fort.x, this.fort.hp, this.fort.max, -1, 0);
+    if (this.line != null) { // where the armies meet, with the half of the field it favours tinted
+      ctx.fillStyle = this.line > W / 2 ? 'rgba(250,204,21,.55)' : 'rgba(248,113,113,.55)';
+      ctx.beginPath(); ctx.moveTo(this.line, GROUND + 10); ctx.lineTo(this.line - 7, GROUND + 22); ctx.lineTo(this.line + 7, GROUND + 22); ctx.fill();
+    }
     const all = this.units.concat(this.foes).sort((a, b) => a.y - b.y);
     for (const u of all) {
       const bob = Math.sin(this.t * 8 + u.x * 0.05) * (u.cd > 0 ? 0 : 1.5);
@@ -287,13 +388,14 @@
       ctx.strokeRect(p.x - 150, GROUND - 150, 300, 170); ctx.setLineDash([]);
       h.label('Click to cast ' + this.G[11], p.x, GROUND - 165, 14, '#f0abfc', 'center');
     }
+    if (this.pending.length) h.label(`+${this.pending.length} waiting at the gate${this.pending.length >= GATE ? ' (full)' : ''}`, this.keep.x + CASTLE_HALF + 6, GROUND + 26, 13, '#e5e7eb');
     if (this.t < 6) h.label('Deploy units with the cards below (keys 1–6) →', 200, 110, 15, '#e5e7eb');
   };
 
   window.RunEngines.battle = {
     label: 'Lane Battle', icon: '⚔️',
     goal: (d) => `Deploy your army down the lane and destroy the enemy fortress before ${d.boss}'s forces break your keep.`,
-    controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>I</kbd> raise income', '<kbd>Q</kbd> ultimate, then click to aim', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>I</kbd> raise income', '<kbd>D</kbd> drill troops', '<kbd>Q</kbd> ultimate, then click to aim', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'War Chest', icon: '💰', desc: '+40 starting gold', base: 120, max: 10 },
       { k: 'arms', name: 'Forge ' + G[1] + 's', icon: G[2], desc: '+8% unit damage and HP', base: 200, max: 15 },
