@@ -3,7 +3,13 @@
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
   const T = 60, COLS = 16, ROWS = 9, WAVES = 15;
-  const PATH = [[-1, 2], [3, 2], [3, 7], [7, 7], [7, 3], [11, 3], [11, 7], [14, 7], [14, 4], [16, 4]];
+  const LAYOUTS = [
+    [[-1, 2], [3, 2], [3, 7], [7, 7], [7, 3], [11, 3], [11, 7], [14, 7], [14, 4], [16, 4]],
+    [[-1, 7], [2, 7], [2, 2], [6, 2], [6, 6], [9, 6], [9, 2], [13, 2], [13, 7], [16, 7]],
+    [[5, 0], [5, 3], [1, 3], [1, 7], [8, 7], [8, 2], [12, 2], [12, 6], [14, 6], [14, 3], [16, 3]],
+    [[-1, 4], [4, 4], [4, 1], [8, 1], [8, 8], [11, 8], [11, 4], [16, 4]]
+  ];
+  let PATH = LAYOUTS[0];
   const TOWERS = [
     { key: 'u0', cost: 50, dmg: 7, rate: 0.35, range: 125, kind: 'bolt', role: 'Rapid fire' },
     { key: 'u1', cost: 100, dmg: 50, rate: 1.6, range: 240, kind: 'rail', role: 'Sniper' },
@@ -12,6 +18,7 @@
   ];
 
   function buildPath() {
+    PATH = LAYOUTS[TD_LAYOUT] || LAYOUTS[0];
     const pts = PATH.map(([c, r]) => [c * T + T / 2, r * T + T / 2]);
     const cells = new Set();
     for (let i = 0; i < PATH.length - 1; i++) {
@@ -23,7 +30,7 @@
     for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); seg.push(l); len += l; }
     return { pts, cells, seg, len };
   }
-  const P = buildPath();
+  let TD_LAYOUT = 0, P = buildPath();
   function posAt(dist) {
     for (let i = 0; i < P.seg.length; i++) {
       if (dist <= P.seg[i]) { const k = dist / P.seg[i], a = P.pts[i], b = P.pts[i + 1]; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; }
@@ -34,6 +41,8 @@
 
   function TD(host, o) {
     this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
+    this.th = window.runTheme(this.d.id, 'td');
+    TD_LAYOUT = this.th.path || 0; P = buildPath();
     const m = (k) => host.metaLv(k);
     this.dmgMul = (1 + 0.08 * m('dmg')) * host.prestigeBonus();
     this.goldMul = 1 + 0.1 * m('salvage');
@@ -56,7 +65,7 @@
   };
   TD.prototype.spawn = function (kind) {
     const w = this.wave, s = Math.pow(1.18, w - 1) * this.diff;
-    const b = kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 20 } : kind === 'f1' ? { hp: 95, speed: 42, h: 58, gold: 12 + w, leak: 2, armor: 3 } : { hp: 26, speed: 62, h: 44, gold: 4 + Math.floor(w / 2), leak: 1 };
+    const b = kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12 } : kind === 'f1' ? { hp: 95, speed: 42, h: 58, gold: 12 + w, leak: 2, armor: 3 } : { hp: 26, speed: 62, h: 44, gold: 4 + Math.floor(w / 2), leak: 1 };
     this.foes.push(Object.assign({}, b, { kind, dist: -20, hp: b.hp * s, max: b.hp * s, slow: 0, flash: 0, armor: (b.armor || 0) * Math.sqrt(s) }));
   };
 
@@ -212,7 +221,7 @@
   TD.prototype.end = function (win) {
     this.over = true;
     const score = win ? 1500 * this.lvl + this.lives * 60 + this.kills * 6 + Math.round(this.gold * 0.5) : this.wave * 120 + this.kills * 6;
-    this.h.banner(win ? 'SECTOR DEFENDED' : 'DEFENSES BREACHED', '', win ? '#fde68a' : '#f87171');
+    this.h.banner(win ? (this.th.won || 'DEFENSES HELD') : 'DEFENSES BREACHED', '', win ? '#fde68a' : '#f87171');
     setTimeout(() => this.h.finish({ win, score, sub: win ? 'All 15 waves repelled.' : `Overrun on wave ${this.wave}.`,
       lines: [['Waves', this.wave + ' / ' + WAVES], ['Lives left', Math.max(0, this.lives) + ' / ' + this.maxLives], ['Enemies destroyed', this.kills], ['Towers built', this.towers.length], ['Gold left', Math.floor(this.gold)]] }), 1400);
   };
@@ -234,7 +243,7 @@
     ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${hue},90%,75%,.5)`; ctx.lineWidth = 3; ctx.stroke();
     ctx.restore();
     // exit gate
-    ctx.fillStyle = 'rgba(248,113,113,.25)'; ctx.fillRect(W - 8, 4 * T, 8, T);
+    const ex = P.pts[P.pts.length - 1]; ctx.fillStyle = 'rgba(248,113,113,.3)'; ctx.fillRect(ex[0] - 8, ex[1] - T / 2, 16, T);
     // hover placement
     const p = h.pointer, [pc, pr] = this.cell(p.x, p.y);
     if (this.place != null) {
@@ -284,9 +293,10 @@
     meta: (G) => [
       { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: 10 },
       { k: 'dmg', name: 'Overcharge ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 200, max: 15 },
-      { k: 'shield', name: 'Hull Shields', icon: G[4], desc: '+2 lives', base: 150, max: 10 },
+      { k: 'shield', name: 'Reinforced Walls', icon: G[4], desc: '+2 lives', base: 150, max: 10 },
       { k: 'salvage', name: G[7] + ' Salvage', icon: G[8], desc: '+10% gold per kill', base: 220, max: 8 }
     ],
+    metaNames: (id) => ({ shield: window.runTheme(id, 'td').lives }),
     create: (host, o) => new TD(host, o)
   };
 })();

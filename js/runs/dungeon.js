@@ -11,7 +11,7 @@
     { id: 'leech', icon: '🩸', name: 'Bloodthirst', desc: 'Heal 20% of damage dealt', apply: (p) => { p.leech += 0.2; } },
     { id: 'potion', icon: '🧪', name: 'Alchemist Kit', desc: '+2 potions', apply: (p) => { p.potions += 2; } },
     { id: 'dodge', icon: '💨', name: 'Evasion', desc: '+15% chance to dodge attacks', apply: (p) => { p.dodge += 0.15; } },
-    { id: 'gold', icon: '💰', name: 'Fence Contacts', desc: '+50% gold found', apply: (p) => { p.goldMul += 0.5; } },
+    { id: 'gold', icon: '💰', name: 'Treasure Sense', desc: '+50% gold found', apply: (p) => { p.goldMul += 0.5; } },
     { id: 'armor', icon: '🛡️', name: 'Padded Armor', desc: '+2 defense', apply: (p) => { p.def += 2; } },
     { id: 'crit', icon: '🎯', name: 'Vital Strikes', desc: '+15% critical hit chance', apply: (p) => { p.crit += 0.15; } }
   ];
@@ -195,7 +195,8 @@
 
   Dungeon.prototype.choosePerk = function (msg, after) {
     this.choosing = true;
-    const pool = PERKS.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    const th = window.runTheme(this.d.id, 'dungeon');
+    const pool = PERKS.slice().sort(() => Math.random() - 0.5).slice(0, 3).map((k) => Object.assign({}, k, k.id === 'gold' && th.goldPerk ? { name: th.goldPerk } : {}));
     const ov = this.h.overlay;
     ov.className = 'run-overlay show dim';
     ov.innerHTML = `<div class="run-card"><div class="run-kicker">Choose one</div><h2>${esc(msg)}</h2>
@@ -356,7 +357,7 @@
 
   window.RunEngines.dungeon = {
     label: 'Dungeon Crawl', icon: '🗝️',
-    goal: (d) => `Descend ${FLOORS} floors of the vault. Sneak past or ambush guards, grab loot and boons, and defeat ${d.boss} on the last floor.`,
+    goal: (d) => `Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
     controls: ['<kbd>WASD</kbd>/arrows or click to move', 'Bump an enemy to attack', '<kbd>Space</kbd> wait · <kbd>Q</kbd> potion', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: 'Thick Skin', icon: '❤️', desc: '+5 starting HP', base: 120, max: 10 },

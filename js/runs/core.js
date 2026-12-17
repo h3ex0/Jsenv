@@ -60,7 +60,7 @@
   }
 
   Host.prototype.preload = function () {
-    img(`assets/art/${this.id}.webp`);
+    img(this.bgSrc()); img(`assets/art/${this.id}.webp`);
     ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'f0', 'f1', 'boss', 'hero', 'weapon', 'armor', 'trinket'].forEach((k) => img(`assets/sprites/${this.id}/${k}.webp`));
   };
   Host.prototype.destroy = function () {
@@ -216,8 +216,14 @@
   };
 
   /* ---------- drawing helpers ---------- */
+  /** Worlds with a dedicated run-stage backdrop (assets/stage/<id>.webp); others use their key art. */
+  const STAGES = new Set(['celestial', 'feralwilds', 'clockwork', 'abyssal', 'frostbite', 'emberfall']);
+  Host.prototype.bgSrc = function () { return STAGES.has(this.id) ? `assets/stage/${this.id}.webp` : `assets/art/${this.id}.webp`; };
   Host.prototype.drawBg = function (dark, pan, blur) {
-    const ctx = this.ctx, bg = img(`assets/art/${this.id}.webp`);
+    const ctx = this.ctx, stage = STAGES.has(this.id), bg = img(this.bgSrc()) || (stage ? img(`assets/art/${this.id}.webp`) : null);
+    // a dedicated backdrop is painted for the stage, so keep it sharper than blurred key art
+    if (stage && blur) blur = Math.min(blur, 1.2);
+    if (stage && dark) dark *= 0.6;
     if (bg) {
       const sc = Math.max(W / bg.width, H / bg.height) * 1.08, bw = bg.width * sc, bh = bg.height * sc;
       const t = pan === false ? 0 : this.t;

@@ -1,0 +1,64 @@
+/* Per-world flavour for the run engines: words, layouts and goods that make the same
+ * engine read and play differently in each world. Anything missing falls back to the
+ * engine's own neutral default.
+ */
+(function () {
+  'use strict';
+  const good = (n, i, p) => ({ n, i, p });
+  window.RUN_THEMES = {
+    /* ---------- lane battle ---------- */
+    eldoria: {}, necropolis: {}, samurai: {}, gladiator: {}, mechalegion: {}, olympus: {},
+
+    /* ---------- tower defense: route layouts ---------- */
+    voidwalkers: { td: { path: 0, won: 'SECTOR DEFENDED', lives: 'Hull Shields' } },
+    starforge: { td: { path: 1, won: 'COLONY SECURED', lives: 'Dome Shielding' } },
+    clockwork: { td: { path: 2, won: 'THE CITY STILL TICKS', lives: 'Brass Bulkheads' } },
+    elvencanopy: { td: { path: 3, won: 'THE CANOPY STANDS', lives: 'Thornwall' } },
+    frostbite: { td: { path: 1, won: 'THE HALL HOLDS', lives: 'Ice Ramparts' } },
+
+    /* ---------- dungeon crawl ---------- */
+    shadowguild: { dungeon: { place: 'the vault', foes: 'guards', goldPerk: 'Fence Contacts' } },
+    dungeondelvers: { dungeon: { place: 'the dungeon', foes: 'monsters', goldPerk: 'Treasure Map' } },
+    moonlitcoven: { dungeon: { place: 'the witch hunters\u2019 catacombs', foes: 'hunters', goldPerk: 'Scrying Coins' } },
+    jadedragon: { dungeon: { place: 'the demon sect\u2019s tomb', foes: 'cultists', goldPerk: 'Spirit Jade Sense' } },
+    abyssal: { dungeon: { place: 'the sunken trench', foes: 'deep things', goldPerk: 'Pearl Diver' } },
+
+    /* ---------- arena survival ---------- */
+    dragonspire: { arena: { dmg: 'Hotter Flames', speed: 'Swift Wings', hp: 'Thick Scales', orb: 'Orbiting Flame', magnet: 'Hoard Sense', nova: 'Fire Nova', train: 'Wing Training' } },
+    emberfall: { arena: { dmg: 'Stoke the Fire', orb: 'Circling Embers', nova: 'Eruption', train: 'Ashwalking' } },
+    pixelpaladins: { arena: { dmg: 'Power-Up', speed: 'Turbo Boots', hp: 'Extra Heart', orb: 'Orbiting Pixel', magnet: 'Coin Magnet', nova: 'Smart Bomb', train: 'Speedrun Practice' } },
+    neonsyndicate: { arena: { dmg: 'Overclock', speed: 'Reflex Boost', hp: 'Subdermal Armor', orb: 'Drone Escort', magnet: 'Data Siphon', nova: 'EMP Burst', train: 'Sprint Implants' } },
+    elementalnexus: { arena: { dmg: 'Elemental Surge', orb: 'Orbiting Shard', nova: 'Nexus Pulse', train: 'Windstep' } },
+    celestial: { arena: { dmg: 'Holy Fervor', speed: 'Swift Wings', hp: 'Blessed Plate', orb: 'Halo', magnet: 'Grace', nova: 'Divine Light', train: 'Wing Training' } },
+
+    /* ---------- trade runs ---------- */
+    tidebound: {},
+    merchant: { trade: {
+      goods: [good('Grain', '🌾', 14), good('Cloth', '🧶', 40), good('Spices', '🌶️', 75), good('Salt', '🧂', 22), good('Jewels', '💎', 110)],
+      ports: ['Amberfield', 'Silkmarket', 'Saltmere', 'Highgate', 'Riverbend', 'Goldspire'],
+      vehicle: 'caravan', raider: 'Bandits', raiderIcon: '🗡️', hazard: ['🌪 SANDSTORM', 'A sandstorm tore at the wagons'], find: ['🪙 LOST CART', 'You found an abandoned cart'],
+      hull: 'Wagons', gun: 'guard', crew: 'drovers', land: true } },
+    wildwest: { trade: {
+      goods: [good('Cattle', '🐄', 30), good('Whiskey', '🥃', 24), good('Gold dust', '✨', 90), good('Rifles', '🔫', 65), good('Lumber', '🪵', 12)],
+      ports: ['Dusty Gulch', 'Silver Creek', 'Tombstone Flats', 'Redrock', 'Fort Laramie', 'Deadwood'],
+      vehicle: 'caravan', raider: 'Outlaws', raiderIcon: '🤠', hazard: ['🌵 DUST STORM', 'A dust storm battered the wagon train'], find: ['💰 LOST STRONGBOX', 'You found a dropped strongbox'],
+      hull: 'Wagons', gun: 'gunslinger', crew: 'hands', land: true } },
+    wasteland: { trade: {
+      goods: [good('Water', '💧', 18), good('Scrap', '🔩', 12), good('Fuel', '⛽', 45), good('Meds', '💊', 80), good('Ammo', '🧨', 55)],
+      ports: ['Rust Haven', 'Oasis Nine', 'Scrapyard', 'Vault City', 'Dustbowl', 'Neon Ruins'],
+      vehicle: 'caravan', raider: 'Raiders', raiderIcon: '💀', hazard: ['☢ RAD STORM', 'A radiation storm scoured the convoy'], find: ['📦 SUPPLY CACHE', 'You dug up a pre-war cache'],
+      hull: 'Armor', gun: 'turret', crew: 'scavs', land: true } },
+    beastmaster: { trade: {
+      goods: [good('Eggs', '🥚', 10), good('Feed', '🌾', 16), good('Wool', '🧶', 30), good('Griffin feathers', '🪶', 70), good('Unicorn hair', '🦄', 115)],
+      ports: ['Meadowfold', 'Griffin Roost', 'Stablewick', 'Raptor Ridge', 'Moonpasture', 'Dragonhold'],
+      vehicle: 'caravan', raider: 'Poachers', raiderIcon: '🏹', hazard: ['⛈ STAMPEDE', 'A stampede scattered the herd'], find: ['🐣 STRAY BEAST', 'A stray beast joined the herd'],
+      hull: 'Herd', gun: 'hound', crew: 'tamers', land: true } },
+
+    /* ---------- endless siege ---------- */
+    ironforge: { siege: { core: 'the Forge', research: ['Hotter forge', 'Bellows', 'Vault'] } },
+    feralwilds: { siege: { core: 'the World Tree', research: ['Wild Growth', 'Quickening', 'Seed Bank'] } },
+    chronowardens: { siege: { core: 'the Paradox Engine', research: ['Time Dilation', 'Haste', 'Temporal Interest'] } }
+  };
+  /** Theme section for a world, e.g. theme('merchant', 'trade'); always returns an object. */
+  window.runTheme = (id, section) => ((window.RUN_THEMES[id] || {})[section]) || {};
+})();

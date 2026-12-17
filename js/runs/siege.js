@@ -20,9 +20,9 @@
     { key: 'u4', cost: 260, dmg: 24, rate: 1.1, range: 175, kind: 'chain', chains: 4, role: 'Chain lightning', wave: 16 }
   ];
   const RESEARCH = [
-    { k: 'dmg', key: 'Z', icon: '🔥', name: 'Hotter forge', desc: '+12% damage', base: 120, g: 1.55 },
-    { k: 'rate', key: 'X', icon: '💨', name: 'Bellows', desc: '+6% fire rate', base: 150, g: 1.6 },
-    { k: 'vault', key: 'C', icon: '🏦', name: 'Vault', desc: '+2% interest per wave', base: 100, g: 1.7 }
+    { k: 'dmg', key: 'Z', icon: '🔥', name: 'Sharpen', desc: '+12% damage', base: 120, g: 1.55 },
+    { k: 'rate', key: 'X', icon: '💨', name: 'Drill', desc: '+6% fire rate', base: 150, g: 1.6 },
+    { k: 'vault', key: 'C', icon: '🏦', name: 'Treasury', desc: '+2% interest per wave', base: 100, g: 1.7 }
   ];
   const AFFIXES = [
     { k: 'shield', name: 'Shielded', desc: 'Armored hides' },
@@ -77,6 +77,9 @@
     this.h = host; this.d = host.d; this.G = host.G;
     const m = (k) => host.metaLv(k), A = asc(host), a = (k) => A.lv[k] || 0;
     this.A = A;
+    const th = window.runTheme(this.d.id, 'siege');
+    this.core = th.core || 'the ' + this.d.gens[5].name;
+    this.rnames = RESEARCH.map((n, i) => (th.research || [])[i] || n.name);
     this.dmgMul = (1 + 0.08 * m('dmg')) * (1 + 0.15 * a('might')) * (1 + 0.05 * A.count) * host.prestigeBonus();
     this.rateMul = 1 + 0.05 * a('haste');
     this.goldMul = (1 + 0.08 * m('salvage')) * (1 + 0.1 * a('bounty'));
@@ -174,7 +177,7 @@
     const n = RESEARCH.find((x) => x.k === k), c = resCost(n, this.res[k]);
     if (this.gold < c) return;
     this.gold -= c; this.res[k]++;
-    this.h.text(W / 2, 140, `${n.icon} ${n.name} → ${this.res[k]}`, '#fde68a', 17);
+    this.h.text(W / 2, 140, `${n.icon} ${this.rnames[RESEARCH.indexOf(n)]} → ${this.res[k]}`, '#fde68a', 17);
   };
   Siege.prototype.ascend = function () { if (this.canAscend()) this.end(true); };
 
@@ -188,7 +191,7 @@
       </button>`).join('')}</div>
       <div class="tb-group">
         <div class="tb-sel" data-sel></div>
-        <div class="tb-research">${RESEARCH.map((n) => `<button class="btn tiny" data-tool="r-${n.k}" title="${esc(n.desc)}"><span class="tb-key">${n.key}</span>${n.icon} ${esc(n.name)} <b data-rl></b><small data-rc></small></button>`).join('')}</div>
+        <div class="tb-research">${RESEARCH.map((n, i) => `<button class="btn tiny" data-tool="r-${n.k}" title="${esc(n.desc)}"><span class="tb-key">${n.key}</span>${n.icon} ${esc(this.rnames[i])} <b data-rl></b><small data-rc></small></button>`).join('')}</div>
         <button class="tb-card wide" data-tool="wave"><span class="tb-key">N</span><b>⏩ Next wave</b><small data-wv></small></button>
         <button class="tb-card wide ult" data-tool="ascend"><span class="tb-key">A</span><b>✨ Ascend</b><small data-as></small></button>
       </div>`;
@@ -321,7 +324,7 @@
     const newBest = this.wave > A.bestWave; if (newBest) A.bestWave = this.wave;
     E.save();
     const score = Math.round(Math.pow(this.wave, 1.5) * 40 + this.kills * 4);
-    this.h.banner(ascended ? 'ASCENDED' : 'THE FORGE HAS FALLEN', ascended ? `+${shards} Ascension shards` : '', ascended ? '#fde68a' : '#f87171');
+    this.h.banner(ascended ? 'ASCENDED' : (this.core + ' has fallen').toUpperCase(), ascended ? `+${shards} Ascension shards` : '', ascended ? '#fde68a' : '#f87171');
     setTimeout(() => this.h.finish({ win: ascended, title: ascended ? 'ASCENDED' : 'DEFEAT', score,
       sub: ascended ? `You ascended at wave ${this.wave}. The siege will be waiting.` : `Overrun on wave ${this.wave}.${newBest ? ' New highest wave!' : ''}`,
       extra: `+${shards} ✨ Ascension shards${ascended ? '' : ' (half, because the forge fell)'} · spend them in the tree on the menu`,
@@ -403,12 +406,12 @@
   /* ---------- engine registration + ascension tree on the menu ---------- */
   window.RunEngines.siege = {
     label: 'Endless Siege', icon: '♾️', endless: true,
-    goal: (d) => `The siege never ends. Hold your forge against ${d.boss}'s waves for as long as you can. Towers and research have no level cap. From wave ${ASCEND_AT} you can Ascend to cash the run in for shards that make every later run stronger.`,
+    goal: (d) => `The siege never ends. Hold ${window.runTheme(d.id, 'siege').core || 'the ' + d.gens[5].name} against ${d.boss}'s waves for as long as you can. Towers and research have no level cap. From wave ${ASCEND_AT} you can Ascend to cash the run in for shards that make every later run stronger.`,
     controls: ['<kbd>1</kbd>–<kbd>5</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade (no cap), <kbd>S</kbd> sell', '<kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd> research', '<kbd>N</kbd> next wave · <kbd>A</kbd> ascend · <kbd>P</kbd> pause'],
     meta: (G) => [
-      { k: 'gold', name: 'Supply Wagon', icon: '📦', desc: '+40 starting gold', base: 100, max: Infinity },
+      { k: 'gold', name: 'Supply Cache', icon: '📦', desc: '+40 starting gold', base: 100, max: Infinity },
       { k: 'dmg', name: 'Temper ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 180, max: Infinity },
-      { k: 'shield', name: 'Stone Ramparts', icon: G[4], desc: '+2 core HP', base: 140, max: Infinity },
+      { k: 'shield', name: 'Ramparts', icon: G[4], desc: '+2 core HP', base: 140, max: Infinity },
       { k: 'salvage', name: G[7] + ' Salvage', icon: G[8], desc: '+8% gold per kill', base: 200, max: Infinity }
     ],
     menuExtra: (host) => {

@@ -281,6 +281,19 @@ window.GAME_GEAR = {
 
 /* Which worlds have a full playable run engine (more are converted over time). */
 (function () {
-  const ENGINES = { eldoria: 'battle', voidwalkers: 'td', shadowguild: 'dungeon', dragonspire: 'arena', tidebound: 'trade', ironforge: 'siege' };
+  const ENGINES = {
+    // lane battle
+    eldoria: 'battle', necropolis: 'battle', samurai: 'battle', gladiator: 'battle', mechalegion: 'battle', olympus: 'battle',
+    // tower defense (each with its own route)
+    voidwalkers: 'td', starforge: 'td', clockwork: 'td', elvencanopy: 'td', frostbite: 'td',
+    // dungeon crawl
+    shadowguild: 'dungeon', dungeondelvers: 'dungeon', moonlitcoven: 'dungeon', jadedragon: 'dungeon', abyssal: 'dungeon',
+    // arena survival
+    dragonspire: 'arena', emberfall: 'arena', pixelpaladins: 'arena', neonsyndicate: 'arena', elementalnexus: 'arena', celestial: 'arena',
+    // trade runs (sea and overland)
+    tidebound: 'trade', merchant: 'trade', wildwest: 'trade', wasteland: 'trade', beastmaster: 'trade',
+    // endless siege with ascension
+    ironforge: 'siege', feralwilds: 'siege', chronowardens: 'siege'
+  };
   window.GAMES.forEach((g) => { if (ENGINES[g.id]) g.engine = ENGINES[g.id]; });
 })();

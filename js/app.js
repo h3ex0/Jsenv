@@ -595,6 +595,7 @@
   function updateArmory() {
     const { d } = current, id = d.id, s = E.st(id), r = window.RunHost.rs(id), eng = window.RunEngines[d.engine];
     const metas = eng.meta(C.gear(id));
+    if (eng.metaNames) { const nm = eng.metaNames(id); metas.forEach((m) => { if (nm[m.k]) m.name = nm[m.k]; }); }
     const sig = metas.map((m) => (r.meta[m.k] || 0) + ':' + (s.cur >= window.RunHost.metaCost(m, r.meta[m.k] || 0))).join();
     if (sig === current.armSig) return;
     current.armSig = sig;

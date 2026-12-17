@@ -4,16 +4,16 @@
   const { W, H, rand, esc } = window.RunHost;
   const TOP = 50, BOSS_AT = 150;
   const UPS = [
-    { id: 'dmg', icon: '🔥', name: 'Hotter Flames', desc: '+25% damage', f: (p) => { p.dmg *= 1.25; } },
+    { id: 'dmg', icon: '🔥', name: 'Power Surge', desc: '+25% damage', f: (p) => { p.dmg *= 1.25; } },
     { id: 'rate', icon: '⚡', name: 'Rapid Fire', desc: '+18% attack speed', f: (p) => { p.rate *= 0.85; } },
     { id: 'multi', icon: '🔱', name: 'Split Shot', desc: '+1 projectile', f: (p) => { p.multi++; } },
     { id: 'pierce', icon: '🏹', name: 'Piercing', desc: 'Shots pass through +1 enemy', f: (p) => { p.pierce++; } },
-    { id: 'speed', icon: '💨', name: 'Swift Wings', desc: '+12% move speed', f: (p) => { p.speed *= 1.12; } },
-    { id: 'hp', icon: '❤️', name: 'Thick Scales', desc: '+25 max HP, heal 25', f: (p) => { p.max += 25; p.hp += 25; } },
-    { id: 'orb', icon: '🌀', name: 'Orbiting Flame', desc: '+1 flame circling you', f: (p) => { p.orbs++; } },
-    { id: 'magnet', icon: '🧲', name: 'Hoard Sense', desc: '+50% pickup range', f: (p) => { p.magnet *= 1.5; } },
+    { id: 'speed', icon: '💨', name: 'Swiftness', desc: '+12% move speed', f: (p) => { p.speed *= 1.12; } },
+    { id: 'hp', icon: '❤️', name: 'Toughness', desc: '+25 max HP, heal 25', f: (p) => { p.max += 25; p.hp += 25; } },
+    { id: 'orb', icon: '🌀', name: 'Orbiting Blade', desc: '+1 orb circling you', f: (p) => { p.orbs++; } },
+    { id: 'magnet', icon: '🧲', name: 'Magnetism', desc: '+50% pickup range', f: (p) => { p.magnet *= 1.5; } },
     { id: 'regen', icon: '💚', name: 'Regeneration', desc: '+1.5 HP per second', f: (p) => { p.regen += 1.5; } },
-    { id: 'nova', icon: '💥', name: 'Fire Nova', desc: 'Periodic blast around you', f: (p) => { p.nova++; } }
+    { id: 'nova', icon: '💥', name: 'Nova', desc: 'Periodic blast around you', f: (p) => { p.nova++; } }
   ];
 
   function Arena(host, o) {
@@ -29,10 +29,10 @@
   Arena.prototype.spawn = function (kind) {
     const side = Math.floor(rand(0, 4));
     const x = side === 0 ? -30 : side === 1 ? W + 30 : rand(0, W), y = side === 2 ? TOP - 20 : side === 3 ? H + 30 : rand(TOP, H);
-    const k = this.diff * (1 + this.t / 90);
+    const k = this.diff * (1 + this.t / 120);
     const b = kind === 'boss' ? { hp: 2600 * this.diff, speed: 48, h: 140, dmg: 25, r: 46, xp: 40 }
-      : kind === 'f1' ? { hp: 55 * k, speed: 62, h: 58, dmg: 14, r: 20, xp: 4, shooter: this.t > 50 && Math.random() < 0.5 }
-        : { hp: 16 * k, speed: 80 + rand(-10, 10), h: 44, dmg: 6, r: 15, xp: 1 };
+      : kind === 'f1' ? { hp: 55 * k, speed: 62, h: 58, dmg: 11, r: 20, xp: 4, shooter: this.t > 50 && Math.random() < 0.5 }
+        : { hp: 16 * k, speed: 80 + rand(-10, 10), h: 44, dmg: 5, r: 15, xp: 1 };
     const f = Object.assign({ kind, x, y, max: b.hp, flash: 0, shootT: rand(1.5, 3) }, b);
     this.foes.push(f);
     if (kind === 'boss') { this.boss = f; this.h.banner(this.d.boss.toUpperCase(), 'Defeat it to win!', '#ff6b6b'); this.h.shake(16); }
@@ -55,7 +55,7 @@
     // spawning
     this.spawnT -= dt;
     if (this.spawnT <= 0 && !this.bossDead) {
-      this.spawnT = Math.max(0.2, 1.3 - this.t * 0.0065) * (this.boss ? 2 : 1);
+      this.spawnT = Math.max(0.28, 1.4 - this.t * 0.0055) * (this.boss ? 2 : 1);
       if (this.foes.length < 140) this.spawn(Math.random() < 0.1 + this.t * 0.0015 ? 'f1' : 'f0');
     }
     if (!this.boss && !this.bossDead && this.t >= BOSS_AT) this.spawn('boss');
@@ -146,7 +146,8 @@
   };
   Arena.prototype.levelUp = function () {
     this.choosing = true;
-    const pool = UPS.slice().sort(() => Math.random() - 0.5).slice(0, 3);
+    const th = window.runTheme(this.d.id, 'arena');
+    const pool = UPS.slice().sort(() => Math.random() - 0.5).slice(0, 3).map((u) => Object.assign({}, u, { name: th[u.id] || u.name }));
     const ov = this.h.overlay;
     ov.className = 'run-overlay show dim';
     ov.innerHTML = `<div class="run-card"><div class="run-kicker">Level ${this.p.level}</div><h2>Choose an upgrade</h2>
@@ -220,9 +221,10 @@
     meta: (G) => [
       { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: 12 },
       { k: 'dmg', name: 'Temper ' + G[1], icon: G[2], desc: '+10% damage', base: 180, max: 15 },
-      { k: 'speed', name: 'Wing Training', icon: '💨', desc: '+5% move speed', base: 150, max: 8 },
+      { k: 'speed', name: 'Footwork', icon: '💨', desc: '+5% move speed', base: 150, max: 8 },
       { k: 'xp', name: G[5], icon: G[6], desc: '+10% XP from gems', base: 200, max: 10 }
     ],
+    metaNames: (id) => ({ speed: window.runTheme(id, 'arena').train }),
     create: (host, o) => new Arena(host, o)
   };
 })();
