@@ -16,6 +16,16 @@
     { id: 'nova', icon: '💥', name: 'Nova', desc: 'Periodic blast around you', f: (p) => { p.nova++; } }
   ];
 
+  /* Allies: the other five units fight beside the hero once at least one is recruited in camp. */
+  const ALLIES = [
+    { t: 1, role: 'Bolts', hp: 60, dmg: 0.7, rate: 0.7, range: 300, kind: 'shot' },
+    { t: 2, role: 'Tank: draws enemies', hp: 220, dmg: 0.5, rate: 0.6, range: 60, kind: 'melee' },
+    { t: 3, role: 'Splash', hp: 70, dmg: 1.2, rate: 1.5, range: 280, kind: 'lob', splash: 70 },
+    { t: 4, role: 'Heals the party', hp: 90, dmg: 0, rate: 0, range: 0, kind: 'heal', heal: 2.5 },
+    { t: 5, role: 'Heavy blows', hp: 300, dmg: 2.2, rate: 1.4, range: 75, kind: 'melee', splash: 60 }
+  ];
+  const ALLY_H = 56, RESPAWN = 15;
+
   function Arena(host, o) {
     this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
     const m = (k) => host.metaLv(k), pb = host.prestigeBonus();
@@ -23,6 +33,11 @@
       rate: 0.55, cd: 0, multi: 1, pierce: 0, orbs: 0, magnet: 70, regen: 0, nova: 0, novaT: 4, inv: 0, face: 1, xp: 0, need: 5, level: 1, xpMul: 1 + 0.1 * m('xp'), picks: [] };
     this.p.hp = this.p.max;
     this.foes = []; this.shots = []; this.bullets = []; this.gems = []; this.rings = [];
+    this.allies = ALLIES.filter((a) => host.owned(a.t) > 0).map((a, i, all) => {
+      const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
+      return Object.assign({}, a, { key: 'u' + a.t, slot: i * Math.PI * 2 / all.length, x: this.p.x, y: this.p.y, hp, max: hp, mult, cd: rand(0, 1), inv: 0, down: 0, face: 1 });
+    });
+    this.lobs = [];
     this.t = 0; this.spawnT = 1; this.kills = 0; this.boss = null; this.bossDead = false; this.choosing = false; this.over = false;
   }
 
@@ -79,21 +94,27 @@
       for (const f of this.foes) if ((f.x - ox) ** 2 + (f.y - f.h * 0.4 - oy) ** 2 < (f.r + 14) ** 2 && (!f.orbT || f.orbT < this.t)) { f.orbT = this.t + 0.4; this.hurt(f, p.dmg * 0.8); }
     }
     if (p.nova) { p.novaT -= dt; if (p.novaT <= 0) { p.novaT = Math.max(1.5, 5 - p.nova * 0.6); const r = 110 + p.nova * 25; this.rings.push({ x: p.x, y: p.y - 20, r, life: 0.4 }); for (const f of this.foes) if (Math.hypot(f.x - p.x, f.y - p.y) < r) this.hurt(f, p.dmg * (1 + p.nova * 0.5)); } }
+    this.updateAllies(dt);
     // shots
     for (const s of this.shots) {
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
       for (const f of this.foes) {
         if (s.life <= 0 || s.hit.has(f) || f.hp <= 0) continue;
-        if ((f.x - s.x) ** 2 + (f.y - f.h * 0.45 - s.y) ** 2 < (f.r + 8) ** 2) { s.hit.add(f); this.hurt(f, p.dmg); if (s.pierce-- <= 0) s.life = 0; }
+        if ((f.x - s.x) ** 2 + (f.y - f.h * 0.45 - s.y) ** 2 < (f.r + 8) ** 2) { s.hit.add(f); this.hurt(f, s.ally ? s.dmg : p.dmg); if (s.pierce-- <= 0) s.life = 0; }
       }
     }
     this.shots = this.shots.filter((s) => s.life > 0 && s.x > -20 && s.x < W + 20 && s.y > 0 && s.y < H + 20);
     // foes chase, push apart, shoot
     for (const f of this.foes) {
       f.flash = Math.max(0, f.flash - dt);
+      // chase whoever is nearest: the hero or a standing ally (the tank pulls harder)
+      let tx = p.x, ty = p.y, tb = Math.hypot(p.x - f.x, p.y - f.y), ta = null;
+      if (f.kind !== 'boss') for (const a of this.allies) { if (a.down > 0) continue; const d = Math.hypot(a.x - f.x, a.y - f.y) * (a.t === 2 ? 0.6 : 1); if (d < tb) { tb = d; tx = a.x; ty = a.y; ta = a; } }
+      const ddx = tx - f.x, ddy = ty - f.y, dl = Math.hypot(ddx, ddy) || 1;
+      f.x += ddx / dl * f.speed * dt; f.y += ddy / dl * f.speed * dt;
       const dx = p.x - f.x, dy = p.y - f.y, dd = Math.hypot(dx, dy) || 1;
-      f.x += dx / dd * f.speed * dt; f.y += dy / dd * f.speed * dt;
       if (dd < f.r + 18 && p.inv <= 0) this.ouch(f.dmg * Math.sqrt(this.diff));
+      for (const a of this.allies) if (a.down <= 0 && a.inv <= 0 && Math.hypot(a.x - f.x, a.y - f.y) < f.r + 16) this.allyHurt(a, f.dmg * Math.sqrt(this.diff));
       if (f.shooter || f.kind === 'boss') {
         f.shootT -= dt;
         if (f.shootT <= 0) {
@@ -128,6 +149,45 @@
     if (this.gems.length > 200) this.gems.splice(0, this.gems.length - 200);
     for (const r of this.rings) r.life -= dt;
     this.rings = this.rings.filter((r) => r.life > 0);
+  };
+  Arena.prototype.updateAllies = function (dt) {
+    const p = this.p, n = this.allies.length;
+    for (const a of this.allies) {
+      if (a.down > 0) { a.down -= dt; if (a.down <= 0) { a.hp = a.max; a.x = p.x; a.y = p.y; a.inv = 1.5; this.h.text(p.x, p.y - 90, this.d.gens[a.t].name + ' returns', '#86efac', 14); } continue; }
+      a.inv = Math.max(0, a.inv - dt); a.cd -= dt;
+      // hold a place in a ring around the hero, turning slowly; the tank and heavy step out towards nearby enemies
+      const ang = a.slot + this.t * 0.4, rr = 95 + (n > 3 ? 15 : 0);
+      let gx = p.x + Math.cos(ang) * rr, gy = p.y + Math.sin(ang) * rr * 0.7;
+      let tgt = null, best = 1e9;
+      for (const f of this.foes) { const d = Math.hypot(f.x - a.x, f.y - a.y); if (d < best) { best = d; tgt = f; } }
+      if (a.kind === 'melee' && tgt && best < 170 && Math.hypot(tgt.x - p.x, tgt.y - p.y) < 260) { gx = tgt.x; gy = tgt.y; }
+      const dx = gx - a.x, dy = gy - a.y, dl = Math.hypot(dx, dy), sp = p.speed * 1.05 * dt;
+      if (dl > 2) { const k = Math.min(1, sp / dl); a.x += dx * k; a.y += dy * k; if (Math.abs(dx) > 1) a.face = Math.sign(dx); }
+      a.x = Math.max(20, Math.min(W - 20, a.x)); a.y = Math.max(TOP + 30, Math.min(H - 10, a.y));
+      if (a.kind === 'heal') { // mends the hero and the others nearby
+        if (Math.hypot(p.x - a.x, p.y - a.y) < 220) p.hp = Math.min(p.max, p.hp + a.heal * a.mult * dt);
+        for (const o of this.allies) if (o !== a && o.down <= 0 && Math.hypot(o.x - a.x, o.y - a.y) < 220) o.hp = Math.min(o.max, o.hp + a.heal * 2 * a.mult * dt);
+        a.glowT = (a.glowT || 0) + dt; continue;
+      }
+      if (!tgt || best > a.range || a.cd > 0) continue;
+      a.cd = a.rate;
+      const dmg = p.dmg * a.dmg * a.mult;
+      if (a.kind === 'shot') { const an = Math.atan2(tgt.y - tgt.h * 0.45 - (a.y - 30), tgt.x - a.x); this.shots.push({ x: a.x, y: a.y - 30, vx: Math.cos(an) * 480, vy: Math.sin(an) * 480, life: 1, pierce: 0, hit: new Set(), ally: true, dmg }); }
+      else if (a.kind === 'lob') this.lobs.push({ sx: a.x, sy: a.y - 40, tx: tgt.x, ty: tgt.y - 10, p: 0, dmg, r: a.splash });
+      else { // melee: strike, with a sweep for the heavy
+        this.hurt(tgt, dmg); this.h.burst(tgt.x, tgt.y - tgt.h * 0.5, 5, '#fff', 120);
+        if (a.splash) for (const f of this.foes) if (f !== tgt && Math.hypot(f.x - tgt.x, f.y - tgt.y) < a.splash) this.hurt(f, dmg * 0.6);
+      }
+    }
+    for (const l of this.lobs) {
+      l.p += dt / 0.6;
+      if (l.p >= 1) { l.done = true; for (const f of this.foes) if (Math.hypot(f.x - l.tx, f.y - l.ty) < l.r) this.hurt(f, l.dmg); this.rings.push({ x: l.tx, y: l.ty, r: l.r, life: 0.4 }); }
+    }
+    this.lobs = this.lobs.filter((l) => !l.done);
+  };
+  Arena.prototype.allyHurt = function (a, dmg) {
+    a.hp -= dmg; a.inv = 0.5;
+    if (a.hp <= 0) { a.down = RESPAWN; this.h.burst(a.x, a.y - 30, 18, '#94a3b8', 200); this.h.text(a.x, a.y - 70, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); }
   };
   Arena.prototype.hurt = function (f, dmg) {
     const d = dmg * rand(0.9, 1.1); f.hp -= d; f.flash = 0.08;
@@ -176,9 +236,15 @@
   Arena.prototype.toolbarHTML = function () {
     return `<div class="tb-group"><div class="tb-sel"><b>Move</b> <small>WASD / arrows, or hold the mouse on the arena</small></div>
       <div class="tb-sel"><b>Attack</b> <small>Automatic: aims at the nearest enemy</small></div></div>
+      <div class="tb-group">${ALLIES.map((a) => { const on = this.allies.some((x) => x.t === a.t); return `
+        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${a.t}" title="${esc(this.d.gens[a.t].name)}: ${a.role}">
+          <img src="assets/sprites/${this.d.id}/u${a.t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[a.t].icon}')">
+          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
+        </div>`; }).join('')}</div>
       <div class="tb-group"><div class="tb-sel" data-picks></div></div>`;
   };
   Arena.prototype.toolbarUpdate = function (tb) {
+    for (const a of this.allies) { const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`), txt = a.down > 0 ? `Back in ${Math.ceil(a.down)}s` : a.role; if (el && el.textContent !== txt) el.textContent = txt; }
     const el = tb.querySelector('[data-picks]'), sig = this.p.picks.join('');
     if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.innerHTML = sig ? `<b>Upgrades</b> <span class="perk-icons">${sig}</span>` : '<small class="muted">Level up by collecting gems to choose upgrades.</small>'; }
   };
@@ -190,12 +256,19 @@
     for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, TOP); ctx.lineTo(x, H); ctx.stroke(); }
     for (let y = TOP; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
     for (const g of this.gems) { ctx.fillStyle = g.v > 3 ? '#f0abfc' : '#67e8f9'; ctx.beginPath(); ctx.moveTo(g.x, g.y - 6); ctx.lineTo(g.x + 5, g.y); ctx.lineTo(g.x, g.y + 6); ctx.lineTo(g.x - 5, g.y); ctx.fill(); }
-    const actors = this.foes.map((f) => ({ y: f.y, f })).concat([{ y: p.y, me: true }]).sort((a, b) => a.y - b.y);
+    const actors = this.foes.map((f) => ({ y: f.y, f })).concat([{ y: p.y, me: true }], this.allies.filter((a) => a.down <= 0).map((a) => ({ y: a.y, ally: a }))).sort((a, b) => a.y - b.y);
     for (const a of actors) {
-      if (a.me) h.sprite('hero', p.x, p.y, 74, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)` });
+      if (a.ally) {
+        const al = a.ally;
+        if (al.kind === 'heal') { const k = (al.glowT || 0) % 1.6 / 1.6; ctx.strokeStyle = `rgba(134,239,172,${0.35 * (1 - k)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(al.x, al.y, 220 * k, 220 * k * 0.7, 0, 0, Math.PI * 2); ctx.stroke(); }
+        h.sprite(al.key, al.x, al.y, ALLY_H, { flip: al.face < 0, alpha: al.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.5 : 1, glow: 'rgba(0,0,0,.85)', glowSize: 8 });
+        if (al.hp < al.max) h.bar(al.x - 16, al.y - ALLY_H - 8, 32, 4, al.hp / al.max, '#16a34a', '#4ade80');
+      }
+      else if (a.me) h.sprite('u0', p.x, p.y, 74, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)` });
       else { const f = a.f; h.sprite(f.kind, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.shooter ? 'rgba(250,204,21,.6)' : null, glowSize: f.kind === 'boss' ? 40 : 12 }); }
     }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const l of this.lobs) { const x = l.sx + (l.tx - l.sx) * l.p, y = l.sy + (l.ty - l.sy) * l.p - Math.sin(Math.PI * l.p) * 80; ctx.fillStyle = `hsl(${this.d.hue} 95% 65%)`; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill(); }
     for (const s of this.shots) { const gr = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 10); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, '#fb923c'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(s.x, s.y, 10, 0, Math.PI * 2); ctx.fill(); }
     for (let i = 0; i < p.orbs; i++) { const a = this.t * 3 + i * Math.PI * 2 / p.orbs, ox = p.x + Math.cos(a) * 70, oy = p.y - 25 + Math.sin(a) * 70; const gr = ctx.createRadialGradient(ox, oy, 0, ox, oy, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, '#f97316'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ox, oy, 16, 0, Math.PI * 2); ctx.fill(); }
     for (const b of this.bullets) { ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill(); }
@@ -216,7 +289,7 @@
 
   window.RunEngines.arena = {
     label: 'Arena Survival', icon: '🏟️',
-    goal: (d) => `Survive the swarm. Your attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
+    goal: (d) => `Survive the swarm as the ${d.gens[0].name}, with every unit you have recruited in camp fighting beside you. Attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
     controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: 12 },

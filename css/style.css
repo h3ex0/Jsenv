@@ -369,6 +369,8 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
   font-size: 12px; text-align: center; transition: transform .08s;
 }
 .tb-card.wide { width: 170px; justify-content: center; }
+.tb-card.ally { cursor: default; position: relative; }
+.tb-card.ally.off img { filter: grayscale(1); opacity: .5; }
 .tb-card img { height: 54px; max-width: 90px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
 .tb-card b { line-height: 1.15; }
 .tb-card small { color: var(--muted); font-size: 11px; }
