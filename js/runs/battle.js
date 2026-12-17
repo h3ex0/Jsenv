@@ -381,7 +381,6 @@
       ctx.strokeRect(p.x - 150, GROUND - 150, 300, 170); ctx.setLineDash([]);
       h.label('Click to cast ' + this.G[11], p.x, GROUND - 165, 14, '#f0abfc', 'center');
     }
-    if (this.pending.length) h.label(`+${this.pending.length} waiting at the gate${this.pending.length >= GATE ? ' (full)' : ''}`, this.keep.x + CASTLE_HALF + 6, GROUND + 26, 13, '#e5e7eb');
     if (this.t < 6) h.label('Deploy units with the cards below (keys 1–6) →', 200, 110, 15, '#e5e7eb');
   };
 
