@@ -32,7 +32,10 @@
     this.p = { x: 0, y: 0, dx: 0, dy: 0, hp: 0, max: Math.round((30 + 5 * m('hp')) * pb), atk: (5 + m('atk')) * pb, def: 0, vision: 4, stealth: 0.1 * m('stealth'),
       leech: 0, dodge: 0, crit: 0.1, goldMul: 1, potions: 2 + Math.floor(m('potion') / 2), flash: 0, perks: [] };
     this.p.hp = this.p.max;
-    this.party = PARTY.filter((a) => host.owned(a.t) > 0).map((a) => {
+    // the steered hero is one unit; the other five fill the party roles in order
+    this.hero = host.heroTier();
+    this.tiers = [0, 1, 2, 3, 4, 5].filter((t) => t !== this.hero);
+    this.party = PARTY.map((a, i) => Object.assign({}, a, { t: this.tiers[i] })).filter((a) => host.owned(a.t) > 0).map((a) => {
       const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
       return Object.assign({}, a, { key: 'u' + a.t, hp, max: hp, mult, x: 0, y: 0, dx: 0, dy: 0, down: false, flash: 0, cd: 0 });
     });
@@ -307,10 +310,10 @@
       <button class="tb-card wide" data-tool="wait"><span class="tb-key">␣</span><b>⏳ Wait a turn</b><small>Let enemies come to you</small></button>
       <button class="tb-card wide" data-tool="potion"><span class="tb-key">Q</span><b>🧪 Drink potion</b><small data-pot></small></button>
       </div>
-      <div class="tb-group">${PARTY.map((a) => { const on = this.party.some((x) => x.t === a.t); return `
-        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${a.t}" title="${esc(this.d.gens[a.t].name)}: ${a.role}">
-          <img src="assets/sprites/${this.d.id}/u${a.t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[a.t].icon}')">
-          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
+      <div class="tb-group">${PARTY.map((a, i) => { const t = this.tiers[i], on = this.party.some((x) => x.t === t); return `
+        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${t}" title="${esc(this.d.gens[t].name)}: ${a.role}">
+          <img src="assets/sprites/${this.d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[t].icon}')">
+          <b>${esc(this.d.gens[t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
         </div>`; }).join('')}</div>
       <div class="tb-group"><div class="tb-sel" data-perks></div></div>`;
   };
@@ -448,7 +451,7 @@
       ctx.beginPath(); ctx.moveTo(this.sx(z.x0), this.sy(z.y0) - 18); ctx.lineTo(this.sx(z.x1), this.sy(z.y1) - 18); ctx.stroke(); ctx.globalAlpha = 1;
     }
     const p = this.p;
-    h.sprite('u0', p.dx * TS + TS / 2, OY + p.dy * TS + TS - 2, 56, { flash: p.flash > 0.1 ? 0.1 : 0, glow: `hsla(${hue},90%,60%,.7)`, glowSize: 14 });
+    h.sprite('u' + this.hero, p.dx * TS + TS / 2, OY + p.dy * TS + TS - 2, 56, { flash: p.flash > 0.1 ? 0.1 : 0, glow: `hsla(${hue},90%,60%,.7)`, glowSize: 14 });
     // light around the player
     const lg = ctx.createRadialGradient(this.sx(p.dx), this.sy(p.dy), 20, this.sx(p.dx), this.sy(p.dy), p.vision * TS * 1.1);
     lg.addColorStop(0, 'rgba(255,200,120,.16)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -467,7 +470,7 @@
 
   window.RunEngines.dungeon = {
     label: 'Dungeon Crawl', icon: '🗝️',
-    goal: (d) => `Lead your party as the ${d.gens[0].name}: every unit recruited in camp follows and fights beside you. Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
+    goal: (d) => `Lead your party as the ${d.gens[window.RunHost.heroTier(d.id)].name}: every unit recruited in camp follows and fights beside you. Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
     controls: ['<kbd>WASD</kbd>/arrows or click to move', 'Bump an enemy to attack', '<kbd>Space</kbd> wait · <kbd>Q</kbd> potion', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: 'Thick Skin', icon: '❤️', desc: '+5 starting HP', base: 120, max: 10 },
