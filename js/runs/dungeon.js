@@ -16,12 +16,27 @@
     { id: 'crit', icon: '🎯', name: 'Vital Strikes', desc: '+15% critical hit chance', apply: (p) => { p.crit += 0.15; } }
   ];
 
+  /* Party: every other unit recruited in camp follows the hero in single file and fights on its own. */
+  const PARTY = [
+    { t: 1, role: 'Shoots 4 tiles', hp: 16, atk: 2.5, range: 4, kind: 'shot' },
+    { t: 2, role: 'Tank: enemies hit it first', hp: 34, atk: 1.5, range: 1, kind: 'melee', def: 2, taunt: true },
+    { t: 3, role: 'Splash, 3 tiles', hp: 16, atk: 2, range: 3, kind: 'lob' },
+    { t: 4, role: 'Heals the party', hp: 18, atk: 0, range: 4, kind: 'heal', heal: 3, every: 3 },
+    { t: 5, role: 'Heavy blows', hp: 30, atk: 5, range: 1, kind: 'melee', cleave: true }
+  ];
+  const ALLY_H = 46;
+
   function Dungeon(host, o) {
     this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
     const m = (k) => host.metaLv(k), pb = host.prestigeBonus();
     this.p = { x: 0, y: 0, dx: 0, dy: 0, hp: 0, max: Math.round((30 + 5 * m('hp')) * pb), atk: (5 + m('atk')) * pb, def: 0, vision: 4, stealth: 0.1 * m('stealth'),
       leech: 0, dodge: 0, crit: 0.1, goldMul: 1, potions: 2 + Math.floor(m('potion') / 2), flash: 0, perks: [] };
     this.p.hp = this.p.max;
+    this.party = PARTY.filter((a) => host.owned(a.t) > 0).map((a) => {
+      const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
+      return Object.assign({}, a, { key: 'u' + a.t, hp, max: hp, mult, x: 0, y: 0, dx: 0, dy: 0, down: false, flash: 0, cd: 0 });
+    });
+    this.zaps = [];
     this.floor = 0; this.gold = 0; this.kills = 0; this.turns = 0; this.route = []; this.routeT = 0; this.choosing = false; this.over = false; this.t = 0;
     this.log = [];
     this.next();
@@ -53,6 +68,7 @@
     this.p.x = this.p.dx = start.cx; this.p.y = this.p.dy = start.cy;
     this.stairs = this.floor < FLOORS ? { x: end.cx, y: end.cy } : null;
     this.foes = []; this.items = [];
+    this.placeParty(start);
     const f = this.floor, k = this.diff;
     const free = () => {
       for (let t = 0; t < 100; t++) {
@@ -78,7 +94,19 @@
     this.computeFov();
     if (f > 1) this.h.banner('FLOOR ' + f, f === FLOORS ? `${this.d.boss} waits below…` : 'Deeper into the dark', f === FLOORS ? '#ff6b6b' : '#c4b5fd');
   };
-  Dungeon.prototype.occupied = function (x, y) { return this.foes.some((e) => e.x === x && e.y === y) || (this.p.x === x && this.p.y === y); };
+  Dungeon.prototype.occupied = function (x, y) { return this.foes.some((e) => e.x === x && e.y === y) || (this.p.x === x && this.p.y === y) || !!this.allyAt(x, y); };
+  Dungeon.prototype.allyAt = function (x, y) { return this.party.find((a) => !a.down && a.x === x && a.y === y); };
+  Dungeon.prototype.placeParty = function (room) {
+    // fallen members rejoin at half HP on each new floor; the rest catch their breath like the hero
+    const tiles = [];
+    for (let r = 1; r < 6 && tiles.length < this.party.length; r++)
+      for (let y = room.cy - r; y <= room.cy + r; y++) for (let x = room.cx - r; x <= room.cx + r; x++)
+        if (Math.abs(x - room.cx) + Math.abs(y - room.cy) === r && !this.wall(x, y) && !tiles.some((t) => t[0] === x && t[1] === y)) tiles.push([x, y]);
+    this.party.forEach((a, i) => {
+      if (a.down) { a.down = false; a.hp = Math.round(a.max / 2); } else if (this.floor > 1) a.hp = Math.min(a.max, a.hp + Math.round(a.max * 0.25));
+      const t = tiles[i] || [room.cx, room.cy]; a.x = a.dx = t[0]; a.y = a.dy = t[1];
+    });
+  };
   Dungeon.prototype.wall = function (x, y) { return x < 0 || y < 0 || x >= COLS || y >= ROWS || this.map[y][x] === 1; };
 
   Dungeon.prototype.los = function (x0, y0, x1, y1) {
@@ -104,12 +132,15 @@
     if (this.over || this.choosing) return;
     const p = this.p, nx = p.x + dx, ny = p.y + dy;
     if (dx || dy) {
-      const foe = this.foes.find((e) => e.x === nx && e.y === ny);
+      const foe = this.foes.find((e) => e.x === nx && e.y === ny), mate = this.allyAt(nx, ny);
       if (foe) this.attack(foe);
-      else if (!this.wall(nx, ny)) { p.x = nx; p.y = ny; this.pickup(); }
+      else if (mate) { mate.x = p.x; mate.y = p.y; p.x = nx; p.y = ny; this.pickup(); }
+      else if (!this.wall(nx, ny)) { const ox = p.x, oy = p.y; p.x = nx; p.y = ny; this.follow(ox, oy); this.pickup(); }
       else return;
     }
     this.turns++;
+    this.partyTurn();
+    if (this.over) return;
     this.enemyTurn();
     this.computeFov();
     if (this.stairs && p.x === this.stairs.x && p.y === this.stairs.y && !this.over) this.choosePerk('You found the way down. Choose a boon before descending.', () => this.next());
@@ -120,12 +151,17 @@
     if (foe.asleep) { dmg *= 3; label = 'SNEAK ATTACK '; foe.asleep = false; }
     else if (Math.random() < p.crit) { dmg *= 2; label = 'CRIT '; }
     dmg = Math.round(dmg);
-    foe.hp -= dmg; foe.flash = 0.15;
-    this.h.text(this.sx(foe.x), this.sy(foe.y) - 34, label + dmg, label ? '#fde68a' : '#fff', label ? 18 : 16);
-    this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, 8, '#fca5a5', 160);
     if (p.leech) p.hp = Math.min(p.max, p.hp + dmg * p.leech);
+    this.damage(foe, dmg, label);
+  };
+  Dungeon.prototype.damage = function (foe, dmg, label, color) {
+    const p = this.p;
+    dmg = Math.max(1, Math.round(dmg));
+    foe.hp -= dmg; foe.flash = 0.15;
+    this.h.text(this.sx(foe.x), this.sy(foe.y) - 34, (label || '') + dmg, label ? '#fde68a' : color || '#fff', label ? 18 : 16);
+    this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, 8, '#fca5a5', 160);
     this.alert(foe.x, foe.y, 3);
-    if (foe.hp <= 0) {
+    if (foe.hp <= 0 && this.foes.includes(foe)) {
       this.kills++;
       this.foes.splice(this.foes.indexOf(foe), 1);
       const g = Math.round((foe.boss ? 300 : foe.kind === 'f1' ? 25 : 8) * this.floor * p.goldMul);
@@ -133,6 +169,38 @@
       this.h.text(this.sx(foe.x), this.sy(foe.y) - 54, '+' + g + ' gold', '#fde68a', 14);
       this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, foe.boss ? 90 : 20, '#c4b5fd', foe.boss ? 420 : 200);
       if (foe.boss) this.end(true);
+    }
+  };
+  // single file: each member steps into the tile the one ahead of it just left
+  Dungeon.prototype.follow = function (ox, oy) {
+    let px = ox, py = oy;
+    for (const a of this.party) {
+      if (a.down) continue;
+      if (Math.abs(a.x - this.p.x) + Math.abs(a.y - this.p.y) === 1 && this.foes.some((e) => !e.asleep && Math.abs(e.x - a.x) + Math.abs(e.y - a.y) === 1)) continue; // holding the line
+      if (this.foes.some((e) => e.x === px && e.y === py) || (a.x === px && a.y === py)) continue;
+      const nx = a.x, ny = a.y; a.x = px; a.y = py; px = nx; py = ny;
+    }
+  };
+  Dungeon.prototype.partyTurn = function () {
+    const p = this.p, awake = this.foes.filter((e) => !e.asleep && this.vis[e.y][e.x]);
+    for (const a of this.party) {
+      if (a.down || this.over) continue;
+      if (a.kind === 'heal') {
+        if (--a.cd > 0) continue;
+        const pool = [{ u: p, x: p.x, y: p.y }].concat(this.party.filter((m) => !m.down).map((m) => ({ u: m, x: m.x, y: m.y })))
+          .filter((m) => m.u.hp < m.u.max && Math.abs(m.x - a.x) + Math.abs(m.y - a.y) <= a.range).sort((m, n) => m.u.hp / m.u.max - n.u.hp / n.u.max);
+        if (!pool.length) continue;
+        const m = pool[0], v = Math.round(a.heal * a.mult); m.u.hp = Math.min(m.u.max, m.u.hp + v); a.cd = a.every;
+        this.h.text(this.sx(m.x), this.sy(m.y) - 46, '+' + v, '#86efac', 15); this.zaps.push({ x0: a.x, y0: a.y, x1: m.x, y1: m.y, c: '#86efac', life: 0.3 });
+        continue;
+      }
+      const near = awake.filter((e) => this.foes.includes(e) && Math.abs(e.x - a.x) + Math.abs(e.y - a.y) <= a.range && (a.range === 1 || this.los(a.x, a.y, e.x, e.y)))
+        .sort((e, f) => (Math.abs(e.x - a.x) + Math.abs(e.y - a.y)) - (Math.abs(f.x - a.x) + Math.abs(f.y - a.y)) || e.hp - f.hp);
+      const tgt = near[0]; if (!tgt) continue;
+      const dmg = a.atk * a.mult * rand(0.85, 1.15);
+      if (a.range > 1) this.zaps.push({ x0: a.x, y0: a.y, x1: tgt.x, y1: tgt.y, c: a.kind === 'lob' ? '#fb923c' : '#93c5fd', life: 0.25 });
+      const hit = a.kind === 'lob' || a.cleave ? this.foes.filter((e) => e === tgt || (!e.asleep && Math.abs(e.x - tgt.x) + Math.abs(e.y - tgt.y) === 1 && (a.kind === 'lob' || Math.abs(e.x - a.x) + Math.abs(e.y - a.y) === 1))) : [tgt];
+      for (const e of hit) this.damage(e, e === tgt ? dmg : dmg * 0.6, '', '#bfdbfe');
     }
   };
   Dungeon.prototype.alert = function (x, y, r) { for (const e of this.foes) if (Math.abs(e.x - x) + Math.abs(e.y - y) <= r) e.asleep = false; };
@@ -144,7 +212,11 @@
         if (dist <= 3 && this.vis[e.y][e.x] && Math.random() < Math.max(0.05, 0.35 - p.stealth)) { e.asleep = false; this.h.text(this.sx(e.x), this.sy(e.y) - 50, '!', '#fde047', 24); }
         continue;
       }
+      const adj = this.party.filter((a) => !a.down && Math.abs(a.x - e.x) + Math.abs(a.y - e.y) === 1);
+      const tank = adj.find((a) => a.taunt);
+      if (tank && !e.boss) { this.foeHitAlly(e, tank); continue; }
       if (dist === 1) { this.foeAttack(e); continue; }
+      if (adj.length) { this.foeHitAlly(e, adj[0]); continue; }
       if (dist > 9) continue;
       const step = this.stepToward(e.x, e.y, p.x, p.y);
       if (step) { e.x = step[0]; e.y = step[1]; }
@@ -158,6 +230,12 @@
     this.h.text(this.sx(p.x), this.sy(p.y) - 40, '-' + dmg, '#f87171', 17);
     this.h.shake(e.boss ? 10 : 5);
     if (p.hp <= 0) this.end(false, e);
+  };
+  Dungeon.prototype.foeHitAlly = function (e, a) {
+    const dmg = Math.max(1, Math.round(e.atk * rand(0.8, 1.2) - (a.def || 0)));
+    a.hp -= dmg; a.flash = 0.2;
+    this.h.text(this.sx(a.x), this.sy(a.y) - 40, '-' + dmg, '#f87171', 15);
+    if (a.hp <= 0) { a.down = true; a.hp = 0; this.h.text(this.sx(a.x), this.sy(a.y) - 58, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); this.h.burst(this.sx(a.x), this.sy(a.y) - 20, 16, '#9ca3af', 160); }
   };
   Dungeon.prototype.stepToward = function (sx, sy, tx, ty) {
     // BFS from target so each enemy finds the next tile on a shortest route
@@ -190,7 +268,7 @@
     p.potions--; const heal = Math.round(p.max * 0.5); p.hp = Math.min(p.max, p.hp + heal);
     this.h.text(this.sx(p.x), this.sy(p.y) - 44, '+' + heal + ' HP', '#86efac', 17);
     this.h.burst(this.sx(p.x), this.sy(p.y) - 20, 20, '#86efac', 160);
-    this.turns++; this.enemyTurn(); this.computeFov();
+    this.turns++; this.partyTurn(); this.enemyTurn(); this.computeFov();
   };
 
   Dungeon.prototype.choosePerk = function (msg, after) {
@@ -228,11 +306,18 @@
     return `<div class="tb-group">
       <button class="tb-card wide" data-tool="wait"><span class="tb-key">␣</span><b>⏳ Wait a turn</b><small>Let enemies come to you</small></button>
       <button class="tb-card wide" data-tool="potion"><span class="tb-key">Q</span><b>🧪 Drink potion</b><small data-pot></small></button>
-      </div><div class="tb-group"><div class="tb-sel" data-perks></div></div>`;
+      </div>
+      <div class="tb-group">${PARTY.map((a) => { const on = this.party.some((x) => x.t === a.t); return `
+        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${a.t}" title="${esc(this.d.gens[a.t].name)}: ${a.role}">
+          <img src="assets/sprites/${this.d.id}/u${a.t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[a.t].icon}')">
+          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
+        </div>`; }).join('')}</div>
+      <div class="tb-group"><div class="tb-sel" data-perks></div></div>`;
   };
   Dungeon.prototype.tool = function (t) { if (t === 'wait') this.act(0, 0); if (t === 'potion') this.drink(); };
   Dungeon.prototype.toolbarUpdate = function (tb) {
     const p = this.p;
+    for (const a of this.party) { const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`), txt = a.down ? 'Fallen: rejoins next floor' : `${Math.ceil(a.hp)} / ${a.max} HP`; if (el && el.textContent !== txt) el.textContent = txt; }
     tb.querySelector('[data-pot]').textContent = `${p.potions} left · heals 50%`;
     tb.querySelector('[data-tool="potion"]').disabled = !p.potions || p.hp >= p.max;
     const pk = tb.querySelector('[data-perks]'), sig = p.perks.join('');
@@ -244,6 +329,8 @@
     const p = this.p;
     p.dx += (p.x - p.dx) * Math.min(1, dt * 18); p.dy += (p.y - p.dy) * Math.min(1, dt * 18);
     p.flash = Math.max(0, p.flash - dt);
+    for (const a of this.party) { a.dx += (a.x - a.dx) * Math.min(1, dt * 16); a.dy += (a.y - a.dy) * Math.min(1, dt * 16); a.flash = Math.max(0, a.flash - dt); }
+    for (const z of this.zaps) z.life -= dt; this.zaps = this.zaps.filter((z) => z.life > 0);
     for (const e of this.foes) { e.dx += (e.x - e.dx) * Math.min(1, dt * 14); e.dy += (e.y - e.dy) * Math.min(1, dt * 14); e.flash = Math.max(0, e.flash - dt); }
     if (this.route.length && !this.over && !this.choosing) {
       this.routeT -= dt;
@@ -350,8 +437,18 @@
       if (e.asleep) h.label('z', bx + 16, by - 50 - Math.sin(this.t * 2 + e.x) * 4, 14, '#c7d2fe');
       if (e.hp < e.max) h.bar(bx - 18, by - (e.boss ? 84 : 56), 36, 4, e.hp / e.max, '#ef4444');
     }
+    for (const a of this.party) {
+      if (a.down) continue;
+      const bx = a.dx * TS + TS / 2, by = OY + a.dy * TS + TS - 2;
+      h.sprite(a.key, bx, by, ALLY_H, { flash: a.flash > 0.1 ? 0.1 : 0, glow: 'rgba(0,0,0,.85)', glowSize: 8 });
+      if (a.hp < a.max) h.bar(bx - 16, by - ALLY_H - 6, 32, 4, a.hp / a.max, '#16a34a', '#4ade80');
+    }
+    for (const z of this.zaps) {
+      ctx.globalAlpha = Math.min(1, z.life * 4); ctx.strokeStyle = z.c; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(this.sx(z.x0), this.sy(z.y0) - 18); ctx.lineTo(this.sx(z.x1), this.sy(z.y1) - 18); ctx.stroke(); ctx.globalAlpha = 1;
+    }
     const p = this.p;
-    h.sprite('hero', p.dx * TS + TS / 2, OY + p.dy * TS + TS - 2, 56, { flash: p.flash > 0.1 ? 0.1 : 0, glow: `hsla(${hue},90%,60%,.7)`, glowSize: 14 });
+    h.sprite('u0', p.dx * TS + TS / 2, OY + p.dy * TS + TS - 2, 56, { flash: p.flash > 0.1 ? 0.1 : 0, glow: `hsla(${hue},90%,60%,.7)`, glowSize: 14 });
     // light around the player
     const lg = ctx.createRadialGradient(this.sx(p.dx), this.sy(p.dy), 20, this.sx(p.dx), this.sy(p.dy), p.vision * TS * 1.1);
     lg.addColorStop(0, 'rgba(255,200,120,.16)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -370,7 +467,7 @@
 
   window.RunEngines.dungeon = {
     label: 'Dungeon Crawl', icon: '🗝️',
-    goal: (d) => `Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
+    goal: (d) => `Lead your party as the ${d.gens[0].name}: every unit recruited in camp follows and fights beside you. Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
     controls: ['<kbd>WASD</kbd>/arrows or click to move', 'Bump an enemy to attack', '<kbd>Space</kbd> wait · <kbd>Q</kbd> potion', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: 'Thick Skin', icon: '❤️', desc: '+5 starting HP', base: 120, max: 10 },
