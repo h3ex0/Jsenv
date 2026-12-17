@@ -9,8 +9,9 @@ import sys
 from collections import deque
 from PIL import Image, ImageFilter
 
-CAPTION = 52      # px of caption strip removed from the bottom
-TOL = 22          # colour distance from the background that still counts as background
+import os
+CAPTION = int(os.environ.get('CAPTION', 52))  # px of caption strip removed from the bottom (CAPTION=0 for none)
+TOL = int(os.environ.get('TOL', 22))          # colour distance from the background that still counts as background
 MAX_H = 480
 
 
