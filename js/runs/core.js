@@ -265,6 +265,9 @@
     const im = img(`assets/sprites/${this.id}/${key}.webp`);
     return im ? im.width / im.height : 0.8;
   };
+  // which unit the player steers in arena and dungeon runs (default: the first)
+  const HERO_TIER = { emberfall: 3 };
+  Host.prototype.heroTier = function () { return HERO_TIER[this.id] || 0; };
   Host.prototype.sprite = function (key, x, y, h, o) {
     o = o || {};
     const ctx = this.ctx;
@@ -272,7 +275,12 @@
     if (!im && key === 'hero' && failed(src)) im = img(`assets/sprites/${this.id}/u2.webp`);
     ctx.save();
     ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
-    if (o.shadow !== false) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, h * 0.24, h * 0.06, 0, 0, TAU); ctx.fill(); }
+    if (o.shadow === 'soft') {
+      // a wide soft pool of shade so a unit stands out from a busy painting
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.3);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, h * 0.46); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(0.6, 'rgba(0,0,0,.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, h * 0.46, 0, TAU); ctx.fill(); ctx.restore();
+    } else if (o.shadow !== false) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, h * 0.24, h * 0.06, 0, 0, TAU); ctx.fill(); }
     if (o.glow) { ctx.shadowColor = o.glow; ctx.shadowBlur = o.glowSize || 18; }
     if (o.flash > 0) ctx.filter = 'brightness(2.6) saturate(0.3)';
     else if (o.tint) ctx.filter = o.tint;
@@ -362,5 +370,5 @@
   };
 
   window.RunEngines = window.RunEngines || {};
-  window.RunHost = { Host, W, H, img, rs, metaCost, rand, TAU, esc };
+  window.RunHost = { Host, W, H, img, rs, metaCost, rand, TAU, esc, heroTier: (id) => HERO_TIER[id] || 0 };
 })();

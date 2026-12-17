@@ -24,7 +24,8 @@
     { t: 4, role: 'Heals the party', hp: 90, dmg: 0, rate: 0, range: 0, kind: 'heal', heal: 2.5 },
     { t: 5, role: 'Heavy blows', hp: 300, dmg: 2.2, rate: 1.4, range: 75, kind: 'melee', splash: 60 }
   ];
-  const ALLY_H = 56, RESPAWN = 15;
+  // drawn sizes: big enough to read as characters on a painted stage
+  const HERO_H = 108, ALLY_H = 84, RESPAWN = 15, SPACE = 78;
 
   function Arena(host, o) {
     this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
@@ -33,7 +34,10 @@
       rate: 0.55, cd: 0, multi: 1, pierce: 0, orbs: 0, magnet: 70, regen: 0, nova: 0, novaT: 4, inv: 0, face: 1, xp: 0, need: 5, level: 1, xpMul: 1 + 0.1 * m('xp'), picks: [] };
     this.p.hp = this.p.max;
     this.foes = []; this.shots = []; this.bullets = []; this.gems = []; this.rings = [];
-    this.allies = ALLIES.filter((a) => host.owned(a.t) > 0).map((a, i, all) => {
+    // the steered hero is one unit; the other five fill the ally roles in order
+    this.hero = host.heroTier();
+    this.tiers = [0, 1, 2, 3, 4, 5].filter((t) => t !== this.hero);
+    this.allies = ALLIES.map((a, i) => Object.assign({}, a, { t: this.tiers[i] })).filter((a) => host.owned(a.t) > 0).map((a, i, all) => {
       const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
       return Object.assign({}, a, { key: 'u' + a.t, slot: i * Math.PI * 2 / all.length, x: this.p.x, y: this.p.y, hp, max: hp, mult, cd: rand(0, 1), inv: 0, down: 0, face: 1 });
     });
@@ -45,9 +49,9 @@
     const side = Math.floor(rand(0, 4));
     const x = side === 0 ? -30 : side === 1 ? W + 30 : rand(0, W), y = side === 2 ? TOP - 20 : side === 3 ? H + 30 : rand(TOP, H);
     const k = this.diff * (1 + this.t / 120);
-    const b = kind === 'boss' ? { hp: 2600 * this.diff, speed: 48, h: 140, dmg: 25, r: 46, xp: 40 }
-      : kind === 'f1' ? { hp: 55 * k, speed: 62, h: 58, dmg: 11, r: 20, xp: 4, shooter: this.t > 50 && Math.random() < 0.5 }
-        : { hp: 16 * k, speed: 80 + rand(-10, 10), h: 44, dmg: 5, r: 15, xp: 1 };
+    const b = kind === 'boss' ? { hp: 1500 * this.diff, speed: 48, h: 190, dmg: 25, r: 50, xp: 40 }
+      : kind === 'f1' ? { hp: 55 * k, speed: 62, h: 80, dmg: 11, r: 20, xp: 4, shooter: this.t > 50 && Math.random() < 0.5 }
+        : { hp: 16 * k, speed: 80 + rand(-10, 10), h: 62, dmg: 5, r: 15, xp: 1 };
     const f = Object.assign({ kind, x, y, max: b.hp, flash: 0, shootT: rand(1.5, 3) }, b);
     this.foes.push(f);
     if (kind === 'boss') { this.boss = f; this.h.banner(this.d.boss.toUpperCase(), 'Defeat it to win!', '#ff6b6b'); this.h.shake(16); }
@@ -64,13 +68,13 @@
     if (!mx && !my && this.h.pointer.down) { const dx = this.h.pointer.x - p.x, dy = this.h.pointer.y - p.y, dd = Math.hypot(dx, dy); if (dd > 12) { mx = dx / dd; my = dy / dd; } }
     const ml = Math.hypot(mx, my) || 1;
     p.x = Math.max(24, Math.min(W - 24, p.x + mx / ml * p.speed * dt));
-    p.y = Math.max(TOP + 30, Math.min(H - 10, p.y + my / ml * p.speed * dt));
+    p.y = Math.max(TOP + 80, Math.min(H - 10, p.y + my / ml * p.speed * dt));
     if (mx) p.face = Math.sign(mx);
     p.inv = Math.max(0, p.inv - dt); p.hp = Math.min(p.max, p.hp + p.regen * dt);
     // spawning
     this.spawnT -= dt;
     if (this.spawnT <= 0 && !this.bossDead) {
-      this.spawnT = Math.max(0.28, 1.4 - this.t * 0.0055) * (this.boss ? 2 : 1);
+      this.spawnT = Math.max(0.28, 1.4 - this.t * 0.0055) * (this.boss ? 3 : 1);
       if (this.foes.length < 140) this.spawn(Math.random() < 0.1 + this.t * 0.0015 ? 'f1' : 'f0');
     }
     if (!this.boss && !this.bossDead && this.t >= BOSS_AT) this.spawn('boss');
@@ -84,7 +88,7 @@
         const a0 = Math.atan2(tgt.y - p.y, tgt.x - p.x);
         for (let i = 0; i < p.multi; i++) {
           const a = a0 + (i - (p.multi - 1) / 2) * 0.18;
-          this.shots.push({ x: p.x, y: p.y - 30, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 1.2, pierce: p.pierce, hit: new Set() });
+          this.shots.push({ x: p.x, y: p.y - 46, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 1.2, pierce: p.pierce, hit: new Set() });
         }
       }
     }
@@ -129,7 +133,7 @@
     }
     for (const b of this.bullets) {
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-      if ((b.x - p.x) ** 2 + (b.y - (p.y - 30)) ** 2 < 22 * 22 && p.inv <= 0) { this.ouch(b.dmg * Math.sqrt(this.diff)); b.life = 0; }
+      if ((b.x - p.x) ** 2 + (b.y - (p.y - 44)) ** 2 < 22 * 22 && p.inv <= 0) { this.ouch(b.dmg * Math.sqrt(this.diff)); b.life = 0; }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0);
     // deaths + xp
@@ -153,17 +157,25 @@
   Arena.prototype.updateAllies = function (dt) {
     const p = this.p, n = this.allies.length;
     for (const a of this.allies) {
-      if (a.down > 0) { a.down -= dt; if (a.down <= 0) { a.hp = a.max; a.x = p.x; a.y = p.y; a.inv = 1.5; this.h.text(p.x, p.y - 90, this.d.gens[a.t].name + ' returns', '#86efac', 14); } continue; }
+      if (a.down > 0) { a.down -= dt; if (a.down <= 0) { a.hp = a.max; a.x = p.x + rand(-60, 60); a.y = p.y + 40; a.inv = 1.5; this.h.text(p.x, p.y - 120, this.d.gens[a.t].name + ' returns', '#86efac', 14); } continue; }
       a.inv = Math.max(0, a.inv - dt); a.cd -= dt;
       // hold a place in a ring around the hero, turning slowly; the tank and heavy step out towards nearby enemies
-      const ang = a.slot + this.t * 0.4, rr = 95 + (n > 3 ? 15 : 0);
-      let gx = p.x + Math.cos(ang) * rr, gy = p.y + Math.sin(ang) * rr * 0.7;
+      const ang = a.slot + this.t * 0.4, rr = n > 3 ? 150 : 125;
+      let gx = p.x + Math.cos(ang) * rr, gy = p.y + Math.sin(ang) * rr * 0.68;
       let tgt = null, best = 1e9;
       for (const f of this.foes) { const d = Math.hypot(f.x - a.x, f.y - a.y); if (d < best) { best = d; tgt = f; } }
       if (a.kind === 'melee' && tgt && best < 170 && Math.hypot(tgt.x - p.x, tgt.y - p.y) < 260) { gx = tgt.x; gy = tgt.y; }
       const dx = gx - a.x, dy = gy - a.y, dl = Math.hypot(dx, dy), sp = p.speed * 1.05 * dt;
       if (dl > 2) { const k = Math.min(1, sp / dl); a.x += dx * k; a.y += dy * k; if (Math.abs(dx) > 1) a.face = Math.sign(dx); }
       a.x = Math.max(20, Math.min(W - 20, a.x)); a.y = Math.max(TOP + 30, Math.min(H - 10, a.y));
+      // keep a body's width between party members (and off the hero)
+      for (const o of this.allies) {
+        if (o === a || o.down > 0) continue;
+        const ox = a.x - o.x, oy = (a.y - o.y) * 1.4, od = Math.hypot(ox, oy);
+        if (od < SPACE && od > 0.01) { const k = (SPACE - od) / od * 0.5; a.x += ox * k; a.y += oy / 1.4 * k; }
+      }
+      { const ox = a.x - p.x, oy = (a.y - p.y) * 1.4, od = Math.hypot(ox, oy) || 0.01; if (od < SPACE + 8) { const k = (SPACE + 8 - od) / od; a.x += ox * k; a.y += oy / 1.4 * k; } }
+      a.x = Math.max(20, Math.min(W - 20, a.x)); a.y = Math.max(TOP + 70, Math.min(H - 10, a.y));
       if (a.kind === 'heal') { // mends the hero and the others nearby
         if (Math.hypot(p.x - a.x, p.y - a.y) < 220) p.hp = Math.min(p.max, p.hp + a.heal * a.mult * dt);
         for (const o of this.allies) if (o !== a && o.down <= 0 && Math.hypot(o.x - a.x, o.y - a.y) < 220) o.hp = Math.min(o.max, o.hp + a.heal * 2 * a.mult * dt);
@@ -172,8 +184,8 @@
       if (!tgt || best > a.range || a.cd > 0) continue;
       a.cd = a.rate;
       const dmg = p.dmg * a.dmg * a.mult;
-      if (a.kind === 'shot') { const an = Math.atan2(tgt.y - tgt.h * 0.45 - (a.y - 30), tgt.x - a.x); this.shots.push({ x: a.x, y: a.y - 30, vx: Math.cos(an) * 480, vy: Math.sin(an) * 480, life: 1, pierce: 0, hit: new Set(), ally: true, dmg }); }
-      else if (a.kind === 'lob') this.lobs.push({ sx: a.x, sy: a.y - 40, tx: tgt.x, ty: tgt.y - 10, p: 0, dmg, r: a.splash });
+      if (a.kind === 'shot') { const an = Math.atan2(tgt.y - tgt.h * 0.45 - (a.y - 44), tgt.x - a.x); this.shots.push({ x: a.x, y: a.y - 44, vx: Math.cos(an) * 480, vy: Math.sin(an) * 480, life: 1, pierce: 0, hit: new Set(), ally: true, dmg }); }
+      else if (a.kind === 'lob') this.lobs.push({ sx: a.x, sy: a.y - 60, tx: tgt.x, ty: tgt.y - 10, p: 0, dmg, r: a.splash });
       else { // melee: strike, with a sweep for the heavy
         this.hurt(tgt, dmg); this.h.burst(tgt.x, tgt.y - tgt.h * 0.5, 5, '#fff', 120);
         if (a.splash) for (const f of this.foes) if (f !== tgt && Math.hypot(f.x - tgt.x, f.y - tgt.y) < a.splash) this.hurt(f, dmg * 0.6);
@@ -236,10 +248,10 @@
   Arena.prototype.toolbarHTML = function () {
     return `<div class="tb-group"><div class="tb-sel"><b>Move</b> <small>WASD / arrows, or hold the mouse on the arena</small></div>
       <div class="tb-sel"><b>Attack</b> <small>Automatic: aims at the nearest enemy</small></div></div>
-      <div class="tb-group">${ALLIES.map((a) => { const on = this.allies.some((x) => x.t === a.t); return `
-        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${a.t}" title="${esc(this.d.gens[a.t].name)}: ${a.role}">
-          <img src="assets/sprites/${this.d.id}/u${a.t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[a.t].icon}')">
-          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
+      <div class="tb-group">${ALLIES.map((a, i) => { const t = this.tiers[i], on = this.allies.some((x) => x.t === t); return `
+        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${t}" title="${esc(this.d.gens[t].name)}: ${a.role}">
+          <img src="assets/sprites/${this.d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[t].icon}')">
+          <b>${esc(this.d.gens[t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
         </div>`; }).join('')}</div>
       <div class="tb-group"><div class="tb-sel" data-picks></div></div>`;
   };
@@ -252,6 +264,10 @@
   Arena.prototype.draw = function (ctx) {
     const h = this.h, p = this.p;
     h.drawBg(0.58, false, 3);
+    // a soft dark vignette at the edges so the fight reads over a busy painting; the centre stays untouched
+    const vg = ctx.createRadialGradient(W / 2, (H + TOP) / 2, H * 0.32, W / 2, (H + TOP) / 2, W * 0.62);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)');
+    ctx.fillStyle = vg; ctx.fillRect(0, TOP, W, H - TOP);
     ctx.strokeStyle = `hsla(${this.d.hue},80%,60%,.15)`; ctx.lineWidth = 1;
     for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, TOP); ctx.lineTo(x, H); ctx.stroke(); }
     for (let y = TOP; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
@@ -261,11 +277,11 @@
       if (a.ally) {
         const al = a.ally;
         if (al.kind === 'heal') { const k = (al.glowT || 0) % 1.6 / 1.6; ctx.strokeStyle = `rgba(134,239,172,${0.35 * (1 - k)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(al.x, al.y, 220 * k, 220 * k * 0.7, 0, 0, Math.PI * 2); ctx.stroke(); }
-        h.sprite(al.key, al.x, al.y, ALLY_H, { flip: al.face < 0, alpha: al.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.5 : 1, glow: 'rgba(0,0,0,.85)', glowSize: 8 });
-        if (al.hp < al.max) h.bar(al.x - 16, al.y - ALLY_H - 8, 32, 4, al.hp / al.max, '#16a34a', '#4ade80');
+        h.sprite(al.key, al.x, al.y, ALLY_H, { flip: al.face < 0, alpha: al.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.5 : 1, glow: 'rgba(0,0,0,.85)', glowSize: 8, shadow: 'soft' });
+        if (al.hp < al.max) h.bar(al.x - 20, al.y - ALLY_H - 8, 32, 4, al.hp / al.max, '#16a34a', '#4ade80');
       }
-      else if (a.me) h.sprite('u0', p.x, p.y, 74, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)` });
-      else { const f = a.f; h.sprite(f.kind, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.shooter ? 'rgba(250,204,21,.6)' : null, glowSize: f.kind === 'boss' ? 40 : 12 }); }
+      else if (a.me) h.sprite('u' + this.hero, p.x, p.y, HERO_H, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)`, shadow: 'soft' });
+      else { const f = a.f; h.sprite(f.kind, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.shooter ? 'rgba(250,204,21,.6)' : 'rgba(0,0,0,.6)', glowSize: f.kind === 'boss' ? 40 : 8, shadow: 'soft' }); }
     }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const l of this.lobs) { const x = l.sx + (l.tx - l.sx) * l.p, y = l.sy + (l.ty - l.sy) * l.p - Math.sin(Math.PI * l.p) * 80; ctx.fillStyle = `hsl(${this.d.hue} 95% 65%)`; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill(); }
@@ -289,7 +305,7 @@
 
   window.RunEngines.arena = {
     label: 'Arena Survival', icon: '🏟️',
-    goal: (d) => `Survive the swarm as the ${d.gens[0].name}, with every unit you have recruited in camp fighting beside you. Attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
+    goal: (d) => `Survive the swarm as the ${d.gens[window.RunHost.heroTier(d.id)].name}, with every unit you have recruited in camp fighting beside you. Attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
     controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: 12 },
