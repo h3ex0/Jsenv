@@ -30,7 +30,7 @@
     this.event = null; this.sail = null; this.hover = -1; this.log = []; this.t = 0; this.over = false; this.choosing = false;
     this.trail = []; this.heel = 0; this.prevAng = null; this.crewPose = { x: 0, y: 0 };
     this.ship = { x: PORTS[0].x, y: PORTS[0].y, ang: 0 };
-    this.pirates = 0; this.trades = 0; this.profit = 0;
+    this.pirates = 0; this.trades = 0; this.profit = 0; this.notoriety = 0;
     this.news('Your voyage begins. Reach ' + this.target + ' gold net worth within ' + DAYS + ' days.');
   }
 
@@ -118,15 +118,20 @@
       this.news(`${this.w.find[1]} (+${g} gold).`); this.h.banner(this.w.find[0], `+${g} gold`, '#fde68a');
     }
   };
+  /* Raiders level up on you. Every encounter you survive raises your notoriety, and with it the
+     strength and the kind of the next crew: boarders, then privateers, then corsairs, then reavers. */
+  const RAIDER_RANKS = ['boarders', 'privateers', 'corsairs', 'reavers', 'the black fleet'];
   Trade.prototype.pirateEncounter = function () {
     this.choosing = true;
-    const power = Math.round((25 + this.day * 2.5) * this.diff), mine = this.cannons * 10 + this.crew * 2;
+    const rank = Math.min(RAIDER_RANKS.length, this.notoriety + 1);
+    const kind = RAIDER_RANKS[rank - 1];
+    const power = Math.round((25 + this.day * 2.5) * this.diff * (1 + 0.16 * this.notoriety)), mine = this.cannons * 10 + this.crew * 2;
     const toll = Math.round(this.gold * 0.25), flee = Math.max(0.15, Math.min(0.85, 0.75 - this.used() / this.hold * 0.35));
     const odds = Math.round(Math.max(5, Math.min(95, mine / (mine + power) * 100)));
     const ov = this.h.overlay;
     ov.className = 'run-overlay show dim';
-    ov.innerHTML = `<div class="run-card"><div class="run-kicker">${this.w.raiderIcon} ${esc(this.w.raider)}!</div><h2>${esc(this.w.raider)} in ${esc(this.d.boss)}'s pay block your way</h2>
-      <p class="run-goal">Their strength ${power} vs your ${mine} (${this.cannons} ${esc(this.w.gun)}s, ${this.crew} ${esc(this.w.crew)}).</p>
+    ov.innerHTML = `<div class="run-card"><div class="run-kicker">${this.w.raiderIcon} ${esc(kind)} · rank ${['I', 'II', 'III', 'IV', 'V'][rank - 1]}</div><h2>${esc(kind)} in ${esc(this.d.boss)}'s pay block your way</h2>
+      <p class="run-goal">Their strength ${power} vs your ${mine} (${this.cannons} ${esc(this.w.gun)}s, ${this.crew} ${esc(this.w.crew)}). You have weathered ${this.notoriety} crew${this.notoriety === 1 ? '' : 's'} so far, and each one comes better than the last.</p>
       <div class="perk-row">
         <button class="perk" data-c="fight"><span>⚔️</span><b>Fight</b><small>~${odds}% to win · loot their hold</small></button>
         <button class="perk" data-c="flee"><span>💨</span><b>Flee</b><small>${Math.round(flee * 100)}% chance · lighter loads run faster</small></button>
@@ -135,9 +140,9 @@
     ov.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
       ov.className = 'run-overlay'; ov.innerHTML = ''; this.choosing = false;
       const c = b.dataset.c;
-      if (c === 'pay') { this.gold -= toll; this.news(`Paid ${toll} gold in tribute to ${this.w.raider.toLowerCase()}.`); return; }
+      if (c === 'pay') { this.gold -= toll; this.notoriety++; this.news(`Paid ${toll} gold in tribute to the ${kind}. They grow bolder.`); return; }
       if (c === 'flee') {
-        if (Math.random() < flee) { this.news(`You outran the ${this.w.raider.toLowerCase()}!`); this.h.banner('ESCAPED', `The ${this.w.raider.toLowerCase()} fall behind`, '#86efac'); return; }
+        if (Math.random() < flee) { this.notoriety++; this.news(`You outran the ${kind}.`); this.h.banner('ESCAPED', `The ${kind} fall behind`, '#86efac'); return; }
         const lost = this.cargo.map((n) => Math.ceil(n * 0.4)); this.cargo = this.cargo.map((n, g) => n - lost[g]);
         this.hull -= 12; this.news('Caught while fleeing! They seized 40% of your cargo.'); this.h.banner('CAUGHT', `Lost 40% of cargo, -12 ${this.w.hull.toLowerCase()}`, '#f87171'); this.h.shake(10);
         if (this.hull <= 0) this.end(true);
@@ -153,9 +158,11 @@
       for (let i = 0; i < rounds; i++) setTimeout(() => { this.h.burst(this.ship.x + rand(20, 90), this.ship.y + rand(-30, 30), 20, '#fb923c', 220); this.h.shake(8); }, i * 140);
       if (this.hull <= 0) { this.end(true); return; }
       if (them <= 0) {
-        this.pirates++;
+        this.pirates++; this.notoriety++;
         const loot = Math.round(power * rand(4, 8)); this.gold += loot; this.crew = Math.max(4, this.crew - Math.floor(rand(0, 3)));
-        this.news(`Victory! Drove off the ${this.w.raider.toLowerCase()} in ${rounds} rounds (+${loot} gold, -${taken} ${this.w.hull.toLowerCase()}).`); this.h.banner(`${this.w.raider.toUpperCase()} BEATEN`, `+${loot} gold · -${taken} ${this.w.hull.toLowerCase()}`, '#fde68a');
+        const next = RAIDER_RANKS[Math.min(RAIDER_RANKS.length - 1, this.notoriety)];
+        this.news(`Victory over the ${kind} in ${rounds} rounds (+${loot} gold, -${taken} ${this.w.hull.toLowerCase()}). Word spreads: next time it is ${next}.`);
+        this.h.banner(`${kind.toUpperCase()} BEATEN`, `+${loot} gold · next: ${next}`, '#fde68a');
       } else { this.news(`The ${this.w.raider.toLowerCase()} broke off after ${rounds} rounds (-${taken} ${this.w.hull.toLowerCase()}).`); }
     });
   };
