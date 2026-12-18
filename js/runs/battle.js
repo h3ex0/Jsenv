@@ -7,7 +7,7 @@
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
      2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
-  const GATE = 2, PRESS = 150, GROW = 1.15, MIN_LEAD = 2; // MIN_LEAD: px a unit must keep from its own castle // units that may wait at a gate; a full gate refuses new orders (no gold spent)
+  const GATE = 2, PRESS = 150, GROW = 1.15, MIN_LEAD = 2; // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
   const CASTLE_SCALE = 1, CASTLE_HALF = 69 * CASTLE_SCALE, BOSS_SCALE = 1.6;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
@@ -51,12 +51,19 @@
     if (this.over || !this.unlocked(t)) return;
     const u = UNITS[t], c = this.costOf(t);
     if (this.gold < c) { this.h.text(160, GROUND - 120, 'Not enough gold', '#fca5a5', 14); return; }
-    if (this.pending.length >= GATE) { this.h.text(160, GROUND - 120, 'The gate is full', '#fca5a5', 14); return; }
     this.gold -= c;
     const mult = this.arms * this.h.recruitBonus(t) * Math.pow(1.12, this.drillLv);
-    this.pending.push({ side: 1, tier: t, key: 'u' + t, style: window.RunAnim.styleFor(this.d.gens[t].name), hp: u.hp * mult, max: u.hp * mult,
-      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3 });
-    this.release();
+    const unit = { side: 1, tier: t, key: 'u' + t, style: window.RunAnim.styleFor(this.d.gens[t].name), hp: u.hp * mult, max: u.hp * mult,
+      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3 };
+    // no gate: an order takes the field at once, stepping in behind whoever is still near the keep
+    const { uh, gap, lead } = this.sizes();
+    unit.h = uh; unit.w = uh * this.h.aspect(unit.key); unit.y = GROUND;
+    const edge = this.keep.x + CASTLE_HALF;
+    let x = edge + lead + unit.w / 2;
+    for (const o of this.units) if (o.x - o.w / 2 - gap < x + unit.w / 2) x = Math.min(x, o.x - o.w / 2 - gap - unit.w / 2);
+    unit.x = Math.max(edge, x);
+    this.units.push(unit);
+    this.h.burst(unit.x, GROUND - unit.h / 2, 10, `hsl(${this.d.hue} 90% 70%)`, 160);
   };
   /** Units march out of the gate one at a time, only when there is a body width of room. */
   Battle.prototype.release = function () {
