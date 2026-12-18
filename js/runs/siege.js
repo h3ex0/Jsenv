@@ -78,7 +78,7 @@
     this.dmgMul = (1 + 0.08 * m('dmg')) * host.prestigeBonus();
     this.rateMul = 1;
     this.goldMul = 1 + 0.08 * m('salvage');
-    this.wave = 0;
+    this.wave = 0; this.barCd = 0; this.aiming = false;
     this.gold = 180 + 40 * m('gold');
     this.lives = 20 + 2 * m('shield'); this.maxLives = this.lives;
     this.res = { dmg: 0, rate: 0, vault: 0 };
@@ -137,6 +137,7 @@
   };
   Siege.prototype.pointer = function (type, x, y, e) {
     if (type !== 'down') return;
+    if (this.aiming) { this.aiming = false; this.barrage(x, y); return; }
     if (e && e.button === 2) { this.place = null; this.sel = null; return; }
     const [c, r] = this.cell(x, y);
     const t = this.towers.find((q) => q.c === c && q.r === r);
@@ -158,6 +159,7 @@
     const n = +e.key;
     if (n >= 1 && n <= TOWERS.length) { if (this.unlocked(n - 1)) { this.place = n - 1; this.sel = null; } }
     else if (e.code === 'KeyN' || e.code === 'Space') this.startWave();
+    else if (e.code === 'KeyB' && this.barCd <= 0) this.aiming = true;
     else if (e.code === 'KeyU' && this.sel) this.upgrade();
     else if (e.code === 'KeyS' && this.sel) this.sell();
     else if (e.code === 'KeyZ') this.research('dmg');
@@ -184,6 +186,17 @@
     this.h.text(W / 2, 140, `${n.icon} ${this.rnames[RESEARCH.indexOf(n)]} → ${this.res[k]}`, '#fde68a', 17);
   };
 
+  /* Your own hand on the field: a barrage you place yourself, so a wave that slips past the towers is
+     not just watched. 45s cooldown, and it hits everything in a wide circle. */
+  Siege.prototype.barrage = function (x, y) {
+    if (this.barCd > 0) return;
+    this.barCd = 45;
+    const r = 105, dmg = 40 + 12 * this.wave;
+    for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - x, f.y - y) < r) this.hit(f, dmg, false, false, { x, y });
+    this.h.shake(10); this.h.flash(0.12);
+    for (let i = 0; i < 4; i++) setTimeout(() => this.h.burst(x + rand(-60, 60), y + rand(-40, 40), 18, '#fb923c', 240), i * 90);
+    this.h.text(x, y - 30, 'BARRAGE', '#fdba74', 18);
+  };
   Siege.prototype.toolbarHTML = function () {
     const d = this.d;
     return `<div class="tb-group">${TOWERS.map((tw, i) => `
@@ -196,6 +209,7 @@
         <div class="tb-sel" data-sel></div>
         <div class="tb-research">${RESEARCH.map((n, i) => `<button class="btn tiny" data-tool="r-${n.k}" title="${esc(n.desc)}"><span class="tb-key">${n.key}</span>${n.icon} ${esc(this.rnames[i])} <b data-rl></b><small data-rc></small></button>`).join('')}</div>
         <button class="tb-card wide" data-tool="wave"><span class="tb-key">N</span><b>⏩ Next wave</b><small data-wv></small></button>
+        <button class="tb-card wide ab" data-tool="bar"><span class="tb-key">B</span><b>💥 Barrage</b><small data-bar></small><i class="tb-cd" data-barcd></i></button>
       </div>`;
   };
   Siege.prototype.tool = function (t) {
@@ -204,6 +218,7 @@
     if (t === 'up') this.upgrade();
     if (t === 'sell') this.sell();
     if (t.startsWith('r-')) this.research(t.slice(2));
+    if (t === 'bar' && this.barCd <= 0) this.aiming = true;
   };
   Siege.prototype.toolbarUpdate = function (tb) {
     tb.querySelectorAll('[data-tool^="t"]').forEach((b) => {
@@ -215,6 +230,14 @@
       const n = RESEARCH.find((x) => 'r-' + x.k === b.dataset.tool), c = resCost(n, this.res[n.k]);
       b.disabled = this.gold < c; b.querySelector('[data-rl]').textContent = 'Lv ' + this.res[n.k]; b.querySelector('[data-rc]').textContent = '🪙 ' + E.fmt(c);
     });
+    const bar = tb.querySelector('[data-tool="bar"]');
+    if (bar) {
+      bar.disabled = this.barCd > 0;
+      bar.classList.toggle('aiming', this.aiming);
+      const b1 = bar.querySelector('[data-bar]'), txt = this.aiming ? 'click the path' : this.barCd > 0 ? 'ready in ' + Math.ceil(this.barCd) + 's' : 'blast a circle, 45s';
+      if (b1.textContent !== txt) b1.textContent = txt;
+      const cd = bar.querySelector('[data-barcd]'); if (cd) cd.style.height = (this.barCd / 45 * 100) + '%';
+    }
     const wv = tb.querySelector('[data-tool="wave"]');
     wv.disabled = this.queue.length > 0;
     wv.querySelector('[data-wv]').textContent = this.queue.length ? 'Wave in progress' : this.wave === this.startWaveNo ? 'Start the first wave' : this.foes.length ? 'Stack it now for bonus gold' : `Auto in ${Math.ceil(this.breakT)}s · early bonus`;
@@ -242,6 +265,7 @@
   Siege.prototype.update = function (dt) {
     if (this.over) return;
     this.t += dt;
+    this.barCd = Math.max(0, this.barCd - dt);
     if (!this.queue.length && !this.foes.length && this.wave > this.startWaveNo) {
       if (!this.cleared) {
         this.cleared = true;
