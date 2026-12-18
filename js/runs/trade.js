@@ -28,7 +28,7 @@
     // make sure each port has a clear specialty: one cheap good and one in demand
     this.ports.forEach((p, i) => { p.mult[i % 5] = rand(0.45, 0.6); p.mult[(i + 2) % 5] = rand(1.5, 1.8); });
     this.event = null; this.sail = null; this.hover = -1; this.log = []; this.t = 0; this.over = false; this.choosing = false;
-    this.trail = []; this.heel = 0; this.prevAng = null; this.crew = { x: 0, y: 0 };
+    this.trail = []; this.heel = 0; this.prevAng = null; this.crewPose = { x: 0, y: 0 };
     this.ship = { x: PORTS[0].x, y: PORTS[0].y, ang: 0 };
     this.pirates = 0; this.trades = 0; this.profit = 0;
     this.news('Your voyage begins. Reach ' + this.target + ' gold net worth within ' + DAYS + ' days.');
@@ -47,6 +47,7 @@
   Trade.prototype.news = function (s) { this.log.unshift({ d: this.day, s }); this.log = this.log.slice(0, 6); };
 
   Trade.prototype.buy = function (g, n) {
+    if (n < 0) return this.sell(g, -n);
     if (this.sail || this.over) return;
     const pr = this.buyPrice(g);
     n = Math.min(n, this.hold - this.used(), Math.floor(this.gold / pr));
@@ -190,15 +191,20 @@
     const here = this.ports[this.port], free = this.hold - this.used();
     el.innerHTML = `
       <div class="market">
-        <div class="mk-head"><b>${this.sail ? (this.land ? '🛞 ' : '⛵ ') + this.w.travel + '…' : (this.land ? '🏪' : '⚓') + ' Market of ' + esc(here.n)}</b><span>Hold ${this.used()}/${this.hold}</span></div>
-        <table><tr><th>Good</th><th>Buy</th><th>Sell</th><th>Hold</th><th></th></tr>
+        <div class="mk-head"><b>${this.sail ? (this.land ? '🛞 ' : '⛵ ') + this.w.travel + '…' : (this.land ? '🏪' : '⚓') + ' Market of ' + esc(here.n)}</b>
+          <span>Hold ${this.used()}/${this.hold}${this.used() ? ` · paid ${this.cargo.reduce((a, n, g) => a + n * this.paid[g], 0)}g · worth ${this.cargo.reduce((a, n, g) => a + n * this.sellPrice(g), 0)}g` : ''}</span></div>
+        <table><tr><th>Good</th><th>Buy</th><th>Sell</th><th class="mk-btns">Hold · quantity</th></tr>
         ${this.goods.map((g, i) => {
           const bp = this.buyPrice(i), sp = this.sellPrice(i), cheap = here.mult[i] < 0.75, dear = here.mult[i] > 1.3;
           const pnl = this.cargo[i] ? Math.round(sp - this.paid[i]) : null;
           return `<tr><td>${g.i} ${g.n}${cheap ? ' <span class="tag good">cheap</span>' : ''}${dear ? ' <span class="tag hot">in demand</span>' : ''}</td>
-            <td>${bp}</td><td>${sp}${pnl != null ? ` <small class="${pnl >= 0 ? 'good' : 'bad'}">(${pnl >= 0 ? '+' : ''}${pnl})</small>` : ''}</td><td>${this.cargo[i]}</td>
-            <td class="mk-btns"><button class="btn tiny" data-tool="buy:${i}:1" ${this.sail || free < 1 || this.gold < bp ? 'disabled' : ''}>+1</button>
+            <td>${bp}</td><td>${sp}${pnl != null ? ` <small class="${pnl >= 0 ? 'good' : 'bad'}">(${pnl >= 0 ? '+' : ''}${pnl})</small>` : ''}</td><td class="mk-btns">
+            <span class="mk-qty"><button class="btn tiny" data-tool="buy:${i}:-1" ${this.sail || !this.cargo[i] ? 'disabled' : ''} title="Sell one">−</button>
+            <b>${this.cargo[i]}</b>
+            <button class="btn tiny" data-tool="buy:${i}:1" ${this.sail || free < 1 || this.gold < bp ? 'disabled' : ''} title="Buy one">+</button></span>
+            <button class="btn tiny" data-tool="buy:${i}:10" ${this.sail || free < 1 || this.gold < bp ? 'disabled' : ''}>×10</button>
             <button class="btn tiny" data-tool="buy:${i}:999" ${this.sail || free < 1 || this.gold < bp ? 'disabled' : ''}>Max</button>
+            <button class="btn tiny" data-tool="sell:${i}:1" ${this.sail || !this.cargo[i] ? 'disabled' : ''}>Sell 1</button>
             <button class="btn tiny" data-tool="sell:${i}:999" ${this.sail || !this.cargo[i] ? 'disabled' : ''}>Sell all</button></td></tr>`;
         }).join('')}</table>
       </div>
@@ -338,8 +344,8 @@
     ctx.fillStyle = '#f5f0e1'; ctx.beginPath(); ctx.moveTo(-46, -26 - bob); ctx.quadraticCurveTo(-20, -66 - bob, 6, -26 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
     for (const wx of [-36, -4]) { ctx.fillStyle = '#3b2412'; ctx.beginPath(); ctx.arc(wx, -6, 9, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#a16207'; ctx.beginPath(); ctx.moveTo(wx - 8 * Math.cos(this.t * 6), -6 - 8 * Math.sin(this.t * 6)); ctx.lineTo(wx + 8 * Math.cos(this.t * 6), -6 + 8 * Math.sin(this.t * 6)); ctx.stroke(); }
     ctx.restore();
-    this.crew.x = x + dir * 32; this.crew.y = y + 2 - bob;
-    this.h.anim.sprite('u1', this.crew, this.crew.x, this.crew.y, 58, { flip: dir < 0, shadow: false });
+    this.crewPose.x = x + dir * 32; this.crewPose.y = y + 2 - bob;
+    this.h.anim.sprite('u1', this.crewPose, this.crewPose.x, this.crewPose.y, 58, { flip: dir < 0, shadow: false });
   };
   Trade.prototype.drawShip = function (ctx, x, y, dir) {
     ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate(Math.sin(this.t * 1.6) * 0.04 + this.heel);
