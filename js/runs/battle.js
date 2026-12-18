@@ -137,9 +137,31 @@
       this.h.banner(FOE_INTRO[kind][0], FOE_INTRO[kind][1], '#fca5a5');
     }
     // the champion cuts in at the head of the queue
-    if (f.boss) this.foeWait.unshift(f); else this.foeWait.push(f);
+    if (f.boss) { this.foeWait.unshift(f); this.bossRef = f; f.slamT = 8; } else this.foeWait.push(f);
     this.release();
     if (kind === 'boss') { this.h.banner(this.d.boss.toUpperCase(), 'The enemy champion takes the field!', '#ff6b6b'); this.h.shake(14); }
+  };
+
+  /* The champion is not a bigger body. It telegraphs a ground slam you can walk out of (or eat),
+     and at half health it enrages and calls two swift guards. */
+  Battle.prototype.bossAct = function (dt) {
+    const b = this.bossRef;
+    if (!b || b.hp <= 0) return;
+    if (!b.enraged && b.hp < b.max * 0.5) {
+      b.enraged = true; b.speed *= 1.4; b.dmg *= 1.3; b.slamT = 6;
+      this.h.banner('ENRAGED', 'The champion calls its guard', '#f87171');
+      this.h.shake(12);
+      this.spawnFoe('swift'); this.spawnFoe('swift');
+    }
+    b.slamT -= dt;
+    if (b.slamT <= 1.6 && b.slamT > 0) b.windup = (1.6 - b.slamT) / 1.6; else if (b.slamT > 0) b.windup = 0;
+    if (b.slamT <= 0) {
+      b.slamT = b.enraged ? 9 : 13; b.windup = 0;
+      this.h.shake(18); this.h.flash(0.22);
+      this.h.banner('SLAM', 'get out of the ring', '#f87171');
+      for (const u of this.units) if (Math.abs(u.x - b.x) < 155) this.hurt(u, u.max * 0.35, true, b);
+      for (let i = 0; i < 5; i++) this.h.burst(b.x + rand(-145, 145), GROUND - 8, 14, '#f87171', 280);
+    }
   };
 
   Battle.prototype.ready = function (i) { return this.abCd[i] <= 0 && !this.over; };
@@ -284,6 +306,7 @@
     if (!this.bossOut && (this.t > 120 || this.fort.hp < this.fort.max * 0.5)) { this.bossOut = true; this.spawnFoe('boss'); }
 
     this.release();
+    this.bossAct(dt);
     const { gap } = this.sizes();
     for (const list of [this.units, this.foes]) list.sort((a, b) => (b.x - a.x) * b.side); // front of each army first
     const all = this.units.concat(this.foes);
@@ -572,6 +595,17 @@
       }
       if (u.hp < u.max) h.anim.bar(u, u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
       if (u.tag) h.label(u.tag, u.x, u.y - u.h - 22, 13, '#e2e8f0', 'center');
+      if (u.boss && u.windup > 0) { // the slam is readable before it lands, not after
+        const r = 155, p = u.windup;
+        ctx.save();
+        ctx.fillStyle = `rgba(248,113,113,${0.18 + 0.30 * p})`;
+        ctx.beginPath(); ctx.ellipse(u.x, GROUND - 6, r, 30, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(255,240,240,${0.5 + 0.5 * p})`; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.ellipse(u.x, GROUND - 6, r * (0.35 + 0.65 * p), 30 * (0.35 + 0.65 * p), 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = `rgba(255,90,90,${0.20 + 0.25 * p})`; ctx.fillRect(u.x - r, GROUND - 70, r * 2, 64);
+        ctx.restore();
+        h.label('SLAM', u.x, GROUND - 44, 15, '#fecaca', 'center');
+      }
       if (u.shield > 0) { // the shield reads as a ring you can see the burst break
         ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.ellipse(u.x, u.y - u.h * 0.5, u.w * 0.72, u.h * 0.62, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
