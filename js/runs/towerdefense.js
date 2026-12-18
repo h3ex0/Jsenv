@@ -54,6 +54,7 @@
     this.towers = []; this.foes = []; this.shots = []; this.fx = [];
     this.wave = 0; this.queue = []; this.spawnT = 0; this.breakT = 8; this.kills = 0; this.t = 0;
     this.place = null; this.sel = null; this.over = false;
+    this.ocT = 0; this.ocCd = 0;
   }
 
   TD.prototype.unlocked = function (i) { const d = TOWERS[i]; return (!d.tier || this.h.owned(d.tier) > 0) && (!d.wave || this.wave >= d.wave); };
@@ -109,6 +110,7 @@
     else if (e.code === 'KeyU' && this.sel) this.upgrade();
     else if (e.code === 'KeyS' && this.sel) this.sell();
     else if (e.code === 'KeyT' && this.sel) this.cycleMode();
+    else if (e.code === 'KeyR') this.overcharge();
     else if (e.code === 'KeyX') { this.place = null; this.sel = null; }
     else return false;
   };
@@ -119,6 +121,14 @@
     t.mode = MODES[(i + 1) % MODES.length][0];
     this.h.text(t.x, t.y - 40, 'Target: ' + MODES[(i + 1) % MODES.length][1], '#93c5fd', 14);
     this.h.burst(t.x, t.y - 20, 6, '#93c5fd', 120);
+  };
+  /* Overcharge: one button the player times, doubling every tower's rate for six seconds. */
+  TD.prototype.overcharge = function () {
+    if (this.ocCd > 0 || this.over) return;
+    this.ocCd = 45; this.ocT = 6;
+    this.h.banner('OVERCHARGE', 'every tower fires at double rate for 6s', '#fde68a');
+    this.h.shake(8);
+    for (const t of this.towers) this.h.burst(t.x, t.y - 20, 10, '#fde68a', 200);
   };
   TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * t.lv); };
   TD.prototype.upgrade = function () {
@@ -143,6 +153,7 @@
       <div class="tb-group">
         <div class="tb-sel" data-sel></div>
         <button class="tb-card wide ult" data-tool="wave"><span class="tb-key">N</span><b>⏩ Call next wave</b><small data-wv></small></button>
+        <button class="tb-card wide" data-tool="oc"><span class="tb-key">R</span><b>⚡ Overcharge</b><small data-oc></small><i class="tb-cd" data-occd></i></button>
       </div>`;
   };
   TD.prototype.tool = function (t) {
@@ -151,6 +162,7 @@
     if (t === 'up') this.upgrade();
     if (t === 'sell') this.sell();
     if (t === 'mode') this.cycleMode();
+    if (t === 'oc') this.overcharge();
   };
   TD.prototype.toolbarUpdate = function (tb) {
     tb.querySelectorAll('[data-tool^="t"]').forEach((b) => { const i = +b.dataset.tool[1]; b.disabled = !this.unlocked(i) || this.gold < TOWERS[i].cost; b.classList.toggle('aiming', this.place === i);
@@ -158,6 +170,12 @@
     const wv = tb.querySelector('[data-tool="wave"]');
     wv.disabled = this.queue.length > 0 || this.wave >= WAVES;
     wv.querySelector('[data-wv]').textContent = this.wave >= WAVES ? 'Final wave reached' : this.queue.length ? 'Wave in progress' : this.wave === 0 ? 'Start the first wave' : `Auto in ${Math.ceil(this.breakT)}s · early bonus`;
+    const oc = tb.querySelector('[data-tool="oc"]');
+    if (oc) {
+      oc.disabled = this.ocCd > 0;
+      oc.querySelector('[data-oc]').textContent = this.ocT > 0 ? 'live ' + this.ocT.toFixed(1) + 's' : this.ocCd > 0 ? 'ready in ' + Math.ceil(this.ocCd) + 's' : 'double rate, 6s';
+      oc.querySelector('[data-occd]').style.height = (this.ocCd / 45 * 100) + '%';
+    }
     const sel = tb.querySelector('[data-sel]');
     const sig = this.sel ? this.sel.type + ':' + this.sel.lv + ':' + (this.gold >= this.upCost(this.sel)) + ':' + (this.sel.mode || 'first') : 'none';
     if (sel.dataset.sig !== sig) {
@@ -201,6 +219,7 @@
         this.h.text(W - 60, f.y, '-' + f.leak + ' ❤', '#f87171', 18);
       }
     }
+    this.ocT = Math.max(0, this.ocT - dt); this.ocCd = Math.max(0, this.ocCd - dt);
     for (const t of this.towers) {
       const s = this.stats(t);
       t.cd -= dt; t.kick = Math.max(0, t.kick - dt * 5);
@@ -217,7 +236,7 @@
       }
       if (tgt) t.ang = Math.atan2(tgt.y - t.y, tgt.x - t.x);
       if (tgt && t.cd <= 0) {
-        t.cd = s.rate; t.kick = 1;
+        t.cd = s.rate * (this.ocT > 0 ? 0.5 : 1); t.kick = 1;
         if (s.kind === 'rail') { this.hit(tgt, s.dmg, false, t); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
         else if (s.kind === 'chain') {
           const pts = [[t.x, t.y - 22]], hit = new Set(); let cur = tgt, dmg = s.dmg;
@@ -404,7 +423,7 @@
   window.RunEngines.td = {
     label: 'Tower Defense', icon: '🗼',
     goal: (d) => `Hold the line for 15 waves. Build and upgrade towers along the route and stop ${d.boss} in the final wave.`,
-    controls: ['<kbd>1</kbd>–<kbd>6</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell, <kbd>T</kbd> targeting', '<kbd>N</kbd> call next wave early', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>1</kbd>–<kbd>6</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell, <kbd>T</kbd> targeting', '<kbd>N</kbd> call next wave early', '<kbd>R</kbd> overcharge (all towers double rate 6s)', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: 10 },
       { k: 'dmg', name: 'Overcharge ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 200, max: 15 },
