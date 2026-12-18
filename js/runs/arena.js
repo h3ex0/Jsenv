@@ -128,6 +128,24 @@
       }
     }
     if (!this.boss && !this.bossDead && this.t >= BOSS_AT) this.spawn('boss');
+    // the boss is a pattern, not a health bar: it marks the ground you are standing on, then hits it
+    if (this.boss) {
+      const b = this.boss;
+      if (b.tel) {
+        b.tel.t -= dt;
+        if (b.tel.t <= 0) {
+          const r = 140;
+          this.rings.push({ x: b.tel.x, y: b.tel.y, r, life: 0.4 });
+          this.h.shake(15); this.h.flash(0.15);
+          if (Math.hypot(p.x - b.tel.x, p.y - 20 - b.tel.y) < r) this.ouch(24 * this.diff, b.tel.x, b.tel.y);
+          for (let i = 0; i < 5; i++) this.h.burst(b.tel.x + rand(-110, 110), b.tel.y + rand(-40, 40), 10, '#f87171', 240);
+          b.tel = null; b.patT = b.hp < b.max * 0.5 ? 4.5 : 7.5;
+        }
+      } else {
+        b.patT = (b.patT == null ? 6 : b.patT) - dt;
+        if (b.patT <= 0) b.tel = { x: p.x, y: p.y - 20, t: 1.15 };
+      }
+    }
     // auto-attack nearest
     p.cd -= dt;
     if (p.cd <= 0 && this.foes.length) {
@@ -447,6 +465,16 @@
     if (p.wardT > 0) x += h.pill(`🛡 ${Math.ceil(p.wardT)}s`, x, 9, '#7dd3fc') + 6;
     h.pill(`Lv ${this.lvl}`, x, 9);
     if (this.boss) h.anim.bar(this.boss, W / 2 - 220, TOP + 8, 440, 16, this.boss.hp / this.boss.max, '#dc2626', '#f97316', this.d.boss);
+    if (this.boss && this.boss.tel) { // the mark is on the floor before the hit, so it can be walked out of
+      const tl = this.boss.tel, k = 1 - tl.t / 1.15, r = 140;
+      ctx.save();
+      ctx.fillStyle = `rgba(248,113,113,${0.12 + 0.24 * k})`;
+      ctx.beginPath(); ctx.ellipse(tl.x, tl.y, r, r * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255,235,235,${0.45 + 0.5 * k})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(tl.x, tl.y, r * (0.35 + 0.65 * k), r * 0.62 * (0.35 + 0.65 * k), 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      h.label('SLAM', tl.x, tl.y - r * 0.62 - 14, 14, '#fecaca', 'center');
+    }
     if (this.t < 5) h.label('WASD / arrows to move · attacks are automatic · collect gems to level up', W / 2, H - 30, 15, '#e5e7eb', 'center');
   };
 
