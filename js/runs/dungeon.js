@@ -377,6 +377,8 @@
   Dungeon.prototype.sy = function (y) { return OY + y * TS + TS / 2; };
   Dungeon.prototype.draw = function (ctx) {
     const h = this.h, hue = this.d.hue;
+    const th = window.runTheme(this.d.id, 'dungeon') || {}, st = th.stone || {};
+    const wH = st.h != null ? st.h : hue, wS = st.s != null ? st.s : 14, lt = st.lt || 0;
     h.drawBg(0.72, false, 5);
     // on a painted backdrop, tiles are see-through so the art carries the scene
     const painted = /\/stage\//.test(h.bgSrc());
@@ -385,38 +387,57 @@
       if (!this.seen[y][x]) { if (painted) { ctx.fillStyle = 'rgba(3,4,10,.42)'; ctx.fillRect(px, py, TS, TS); } continue; }
       if (painted && this.map[y][x] === 0) {
         // open ground: the painting itself, with a faint flagstone grid
-        ctx.fillStyle = 'rgba(200,210,255,.05)'; ctx.fillRect(px, py, TS, TS);
-        ctx.strokeStyle = 'rgba(220,225,255,.12)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, TS - 1, TS - 1);
+        ctx.fillStyle = `hsla(${wH},${wS + 12}%,68%,.07)`; ctx.fillRect(px, py, TS, TS);
+        ctx.strokeStyle = `hsla(${wH},${wS + 14}%,76%,.16)`; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, TS - 1, TS - 1);
       } else if (painted) {
         ctx.globalAlpha = 0.9;
-        ctx.fillStyle = `hsl(${hue} 14% 8%)`; ctx.fillRect(px, py, TS, TS);
-        ctx.fillStyle = `hsl(${hue} 14% 13%)`;
+        ctx.fillStyle = `hsl(${wH} ${wS}% ${8 + lt}%)`; ctx.fillRect(px, py, TS, TS);
+        ctx.fillStyle = `hsl(${wH} ${wS}% ${13 + lt}%)`;
         for (let r = 0; r < 4; r++) { const off = r % 2 ? TS / 4 : 0; for (let c = -1; c < 2; c++) ctx.fillRect(px + off + c * TS / 2 + 1, py + r * 12 + 1, TS / 2 - 2, 10); }
         ctx.globalAlpha = 1;
-        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${hue} 30% 40%)`; ctx.fillRect(px, py + TS - 6, TS, 6); ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(px, py + TS, TS, 6); }
+        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${wH} ${wS + 12}% ${40 + lt}%)`; ctx.fillRect(px, py + TS - 6, TS, 6); ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(px, py + TS, TS, 6); }
       } else if (this.map[y][x] === 0) {
         // flagstones: two slabs per tile with a little per-tile variation
-        ctx.fillStyle = `hsl(${hue} 16% ${24 + (n % 3) * 2}%)`; ctx.fillRect(px, py, TS, TS);
-        ctx.fillStyle = `hsl(${hue} 14% ${20 + (n % 2) * 2}%)`; ctx.fillRect(px + 2, py + 2, TS / 2 - 3, TS - 4);
-        ctx.fillStyle = `hsl(${hue} 18% ${27 - (n % 2) * 2}%)`; ctx.fillRect(px + TS / 2 + 1, py + 2, TS / 2 - 3, TS / 2 - 3);
+        ctx.fillStyle = `hsl(${wH} ${wS + 2}% ${24 + (n % 3) * 2 + lt}%)`; ctx.fillRect(px, py, TS, TS);
+        ctx.fillStyle = `hsl(${wH} ${wS}% ${20 + (n % 2) * 2 + lt}%)`; ctx.fillRect(px + 2, py + 2, TS / 2 - 3, TS - 4);
+        ctx.fillStyle = `hsl(${wH} ${wS + 4}% ${27 - (n % 2) * 2 + lt}%)`; ctx.fillRect(px + TS / 2 + 1, py + 2, TS / 2 - 3, TS / 2 - 3);
         if (n === 3) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(px + 10, py + 30, 14, 2); }
       } else {
         // brick wall with a lit top edge where it faces a floor
-        ctx.fillStyle = `hsl(${hue} 14% 12%)`; ctx.fillRect(px, py, TS, TS);
-        ctx.fillStyle = `hsl(${hue} 16% 17%)`;
+        ctx.fillStyle = `hsl(${wH} ${wS}% ${12 + lt}%)`; ctx.fillRect(px, py, TS, TS);
+        ctx.fillStyle = `hsl(${wH} ${wS + 2}% ${17 + lt}%)`;
         for (let r = 0; r < 4; r++) { const off = r % 2 ? TS / 4 : 0; for (let c = -1; c < 2; c++) ctx.fillRect(px + off + c * TS / 2 + 1, py + r * 12 + 1, TS / 2 - 2, 10); }
-        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${hue} 24% 34%)`; ctx.fillRect(px, py + TS - 8, TS, 8); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(px, py + TS, TS, 6); }
+        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${wH} ${wS + 8}% ${34 + lt}%)`; ctx.fillRect(px, py + TS - 8, TS, 8); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(px, py + TS, TS, 6); }
       }
       if (!this.vis[y][x]) { ctx.fillStyle = painted ? 'rgba(2,3,8,.4)' : 'rgba(2,3,8,.55)'; ctx.fillRect(px, py, TS, TS); }
     }
-    // torches on lit walls that face a floor
+    // torches on lit walls that face a floor, in this world's own flame colour
+    const thx = String(th.torch || '#ffaa46').replace('#', '');
+    const tc = [parseInt(thx.slice(0, 2), 16) || 255, parseInt(thx.slice(2, 4), 16) || 170, parseInt(thx.slice(4, 6), 16) || 70];
     for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS; x++) {
       if (this.map[y][x] !== 0 && this.map[y + 1][x] === 0 && this.vis[y][x] && ((x * 7 + y * 3) % 5 === 0)) {
         const tx = x * TS + TS / 2, ty = OY + y * TS + TS - 18, f = 0.8 + 0.2 * Math.sin(this.t * 9 + x);
-        const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, 70 * f); g.addColorStop(0, 'rgba(255,170,70,.35)'); g.addColorStop(1, 'rgba(255,120,40,0)');
+        const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, 70 * f);
+        g.addColorStop(0, `rgba(${tc[0]},${tc[1]},${tc[2]},.35)`); g.addColorStop(1, `rgba(${tc[0]},${tc[1]},${tc[2]},0)`);
         ctx.fillStyle = g; ctx.fillRect(tx - 70, ty - 70, 140, 140);
         ctx.fillStyle = '#5b3a1e'; ctx.fillRect(tx - 2, ty, 4, 10);
-        ctx.fillStyle = `rgba(255,${180 + 40 * f | 0},80,1)`; ctx.beginPath(); ctx.ellipse(tx, ty - 3, 4, 7 * f, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(${tc[0]},${Math.min(255, tc[1] + 30 + (40 * f | 0))},${tc[2]},1)`;
+        ctx.beginPath(); ctx.ellipse(tx, ty - 3, 4, 7 * f, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // the air of this place: dust, coins glinting, motes, ash or rising bubbles
+    const deco = th.deco, span = ROWS * TS;
+    if (deco) {
+      for (let i = 0; i < 46; i++) {
+        const sp = deco === 'bubbles' ? -9 : deco === 'coins' ? 4 : 11;
+        const x = (((i * 97 + this.t * sp * (0.4 + (i % 5) * 0.15)) % (W + 40)) + W + 40) % (W + 40) - 20;
+        const y = OY + (((i * 61 + Math.sin(this.t * 0.6 + i) * 26) % span) + span) % span;
+        const tw = 0.5 + 0.5 * Math.sin(this.t * 2.2 + i * 1.7);
+        if (deco === 'coins') { ctx.fillStyle = `rgba(255,214,130,${0.06 + 0.12 * tw})`; ctx.fillRect(x, y, 2, 2); }
+        else if (deco === 'dust') { ctx.fillStyle = `rgba(214,196,168,${0.05 + 0.07 * tw})`; ctx.beginPath(); ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill(); }
+        else if (deco === 'motes') { ctx.fillStyle = `rgba(202,172,255,${0.06 + 0.09 * tw})`; ctx.beginPath(); ctx.arc(x, y, 1.6, 0, Math.PI * 2); ctx.fill(); }
+        else if (deco === 'ash') { ctx.fillStyle = `rgba(150,222,180,${0.05 + 0.08 * tw})`; ctx.fillRect(x, y, 3, 2); }
+        else if (deco === 'bubbles') { ctx.strokeStyle = `rgba(140,232,240,${0.10 + 0.12 * tw})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2); ctx.stroke(); }
       }
     }
     if (this.stairs && this.seen[this.stairs.y][this.stairs.x]) {

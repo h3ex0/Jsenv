@@ -22,11 +22,16 @@
     frostbite: { td: { path: 1, won: 'THE HALL HOLDS', lives: 'Ice Ramparts', groundA: '#16222e', groundB: '#080d13', pathHue: 192, pathStyle: 'solid', deco: 'ice' } },
 
     /* ---------- dungeon crawl ---------- */
-    shadowguild: { dungeon: { place: 'the vault', foes: 'guards', goldPerk: 'Fence Contacts' } },
-    dungeondelvers: { dungeon: { place: 'the dungeon', foes: 'monsters', goldPerk: 'Treasure Map' } },
-    moonlitcoven: { dungeon: { place: 'the witch hunters\u2019 catacombs', foes: 'hunters', goldPerk: 'Scrying Coins' } },
-    jadedragon: { dungeon: { place: 'the demon sect\u2019s tomb', foes: 'cultists', goldPerk: 'Spirit Jade Sense' } },
-    abyssal: { dungeon: { place: 'the sunken trench', foes: 'deep things', goldPerk: 'Pearl Diver' } },
+    shadowguild: { dungeon: { place: 'the vault', foes: 'guards', goldPerk: 'Fence Contacts',
+      stone: { h: 222, s: 16, lt: 1 }, torch: '#ffcf85', deco: 'coins' } },
+    dungeondelvers: { dungeon: { place: 'the dungeon', foes: 'monsters', goldPerk: 'Treasure Map',
+      stone: { h: 30, s: 26, lt: 2 }, torch: '#ffa347', deco: 'dust' } },
+    moonlitcoven: { dungeon: { place: 'the witch hunters\u2019 catacombs', foes: 'hunters', goldPerk: 'Scrying Coins',
+      stone: { h: 282, s: 13, lt: 1 }, torch: '#c9b4ff', deco: 'motes' } },
+    jadedragon: { dungeon: { place: 'the demon sect\u2019s tomb', foes: 'cultists', goldPerk: 'Spirit Jade Sense',
+      stone: { h: 152, s: 22, lt: 0 }, torch: '#8ef0b0', deco: 'ash' } },
+    abyssal: { dungeon: { place: 'the sunken trench', foes: 'deep things', goldPerk: 'Pearl Diver',
+      stone: { h: 196, s: 28, lt: -1 }, torch: '#7fe3e0', deco: 'bubbles' } },
 
     /* ---------- arena survival ---------- */
     dragonspire: { arena: { floor: ['#3a1d12', '#0f0705'], grid: 'grid', deco: 'embers', dmg: 'Hotter Flames', speed: 'Swift Wings', hp: 'Thick Scales', orb: 'Orbiting Flame', magnet: 'Hoard Sense', nova: 'Fire Nova', train: 'Wing Training' } },
