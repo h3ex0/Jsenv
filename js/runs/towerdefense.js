@@ -145,9 +145,9 @@
     this.h.shake(8);
     for (const t of this.towers) this.h.burst(t.x, t.y - 20, 10, '#fde68a', 200);
   };
-  TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * t.lv); };
+  TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * Math.pow(t.lv, 1.35)); }; // no cap: each level costs more, none are forbidden
   TD.prototype.upgrade = function () {
-    const t = this.sel; if (!t || t.lv >= 3) return;
+    const t = this.sel; if (!t) return;
     const c = this.upCost(t); if (this.gold < c) return;
     this.gold -= c; t.spent += c; t.lv++;
     this.h.burst(t.x, t.y, 24, '#fde68a', 200); this.h.text(t.x, t.y - 40, 'LEVEL ' + t.lv, '#fde68a', 15);
@@ -199,7 +199,7 @@
       else {
         const t = this.sel, nm = this.d.gens[+TOWERS[t.type].key[1]].name;
         sel.innerHTML = `<b>${esc(nm)} · Lv ${t.lv}</b>
-          <button class="btn tiny" data-tool="up" ${t.lv >= 3 || this.gold < this.upCost(t) ? 'disabled' : ''}>⬆ Upgrade [U] ${t.lv >= 3 ? 'MAX' : '💠 ' + this.upCost(t)}</button>
+          <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}>⬆ Lv ${t.lv + 1} [U] 💠 ${this.upCost(t)}</button>
           <button class="btn tiny" data-tool="sell">Sell [S] +${Math.round(t.spent * 0.7)}</button>
           <button class="btn tiny" data-tool="mode">🎯 ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>`;
       }
@@ -212,7 +212,7 @@
     // support towers in range add their boost (each upgrade level adds half again)
     let boost = 1;
     for (const a of this.towers) if (a !== t && TOWERS[a.type].kind === 'aura' && Math.hypot(a.x - t.x, a.y - t.y) <= this.auraRange(a)) boost += TOWERS[a.type].boost * (1 + 0.5 * (a.lv - 1));
-    return { dmg: d.dmg * k * this.dmgMul * this.h.recruitBonus(+d.key[1]) * boost, rate: d.rate, range: d.kind === 'aura' ? this.auraRange(t) : d.range * (1 + 0.1 * (t.lv - 1)),
+    return { dmg: d.dmg * k * this.dmgMul * this.h.recruitBonus(+d.key[1]) * boost, rate: d.rate, range: d.kind === 'aura' ? this.auraRange(t) : d.range * Math.min(2.2, 1 + 0.1 * (t.lv - 1)),
       kind: d.kind, slow: d.slow, splash: d.splash, chains: d.chains, boost: boost > 1 };
   };
   TD.prototype.auraRange = function (a) { return TOWERS[a.type].range * (1 + 0.1 * (a.lv - 1)); };
