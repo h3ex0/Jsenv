@@ -199,11 +199,11 @@
       if (tgt) t.ang = Math.atan2(tgt.y - t.y, tgt.x - t.x);
       if (tgt && t.cd <= 0) {
         t.cd = s.rate; t.kick = 1;
-        if (s.kind === 'rail') { this.hit(tgt, s.dmg); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
+        if (s.kind === 'rail') { this.hit(tgt, s.dmg, false, t); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
         else if (s.kind === 'chain') {
           const pts = [[t.x, t.y - 22]], hit = new Set(); let cur = tgt, dmg = s.dmg;
           for (let j = 0; j <= s.chains && cur; j++) {
-            hit.add(cur); this.hit(cur, dmg); pts.push([cur.x, cur.y]); dmg *= 0.8;
+            hit.add(cur); this.hit(cur, dmg, false, j ? null : t); pts.push([cur.x, cur.y]); dmg *= 0.8;
             let nx = null, nd = 120; for (const f of this.foes) if (!hit.has(f) && f.hp > 0) { const dd = Math.hypot(f.x - cur.x, f.y - cur.y); if (dd < nd) { nd = dd; nx = f; } }
             cur = nx;
           }
@@ -217,10 +217,10 @@
       if (s.kind === 'mortar') {
         s.p += dt / 0.7; const tx = s.tgt.x, ty = s.tgt.y;
         s.x = s.sx + (tx - s.sx) * s.p; s.y = s.sy + (ty - s.sy) * s.p - Math.sin(Math.PI * s.p) * 90;
-        if (s.p >= 1) { s.done = true; for (const f of this.foes) if (Math.hypot(f.x - tx, f.y - ty) < s.splash) this.hit(f, s.dmg); this.h.burst(tx, ty, 22, '#fb923c', 220); this.fx.push({ k: 'ring', x: tx, y: ty, r: s.splash, life: 0.3, c: '#fb923c' }); }
+        if (s.p >= 1) { s.done = true; for (const f of this.foes) if (Math.hypot(f.x - tx, f.y - ty) < s.splash) this.hit(f, s.dmg, false, { x: s.sx, y: s.sy }); this.h.burst(tx, ty, 22, '#fb923c', 220); this.fx.push({ k: 'ring', x: tx, y: ty, r: s.splash, life: 0.3, c: '#fb923c' }); }
       } else {
         const dx = s.tgt.x - s.x, dy = s.tgt.y - s.y, dd = Math.hypot(dx, dy), st = 700 * dt;
-        if (dd < st + 6 || s.tgt.hp <= 0) { s.done = true; if (s.tgt.hp > 0) this.hit(s.tgt, s.dmg); }
+        if (dd < st + 6 || s.tgt.hp <= 0) { s.done = true; if (s.tgt.hp > 0) this.hit(s.tgt, s.dmg, false, { x: s.sx, y: s.sy }); }
         else { s.x += dx / dd * st; s.y += dy / dd * st; }
       }
     }
@@ -229,7 +229,7 @@
       f.paid = true; this.kills++;
       const g = Math.round(f.gold * this.goldMul); this.gold += g;
       this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
-      this.h.burst(f.x, f.y, f.kind === 'boss' ? 90 : 14, f.kind === 'boss' ? '#fde68a' : '#c4b5fd', f.kind === 'boss' ? 420 : 180);
+      this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.kind, f.h, { boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#c4b5fd', flip: f.x > W / 2 });
       if (f.kind === 'boss') { this.h.banner('BOSS DESTROYED', '', '#fde68a'); this.h.shake(20); }
     }
     this.foes = this.foes.filter((f) => f.hp > 0);
@@ -238,10 +238,10 @@
     if (this.lives <= 0) this.end(false);
     else if (this.wave >= WAVES && !this.queue.length && !this.foes.length) this.end(true);
   };
-  TD.prototype.hit = function (f, dmg, quiet) {
+  TD.prototype.hit = function (f, dmg, quiet, src) {
     const d = Math.max(dmg * 0.25, dmg - (f.armor || 0));
     f.hp -= d; f.flash = 0.08;
-    if (!quiet && Math.random() < 0.5) this.h.text(f.x + rand(-10, 10), f.y - f.h * 0.6, Math.round(d).toString(), '#fff', 12, 0.6);
+    if (!quiet) this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.random() < 0.55 ? Math.round(d).toString() : null, { color: '#fff', size: 12 });
   };
   TD.prototype.end = function (win) {
     this.over = true;
@@ -313,8 +313,8 @@
     }
     // enemies
     for (const f of this.foes.slice().sort((a, b) => a.y - b.y)) {
-      h.sprite(f.kind, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : null, glowSize: 26 });
-      h.bar(f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
+      h.anim.sprite(f.kind, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : null, glowSize: 26 });
+      h.anim.bar(f, f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
     }
     // projectiles + fx
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
