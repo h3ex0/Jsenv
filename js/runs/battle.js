@@ -65,10 +65,10 @@
     const m = (k) => host.metaLv(k);
     this.arms = (1 + 0.08 * m('arms')) * host.prestigeBonus();
     this.gold = 120 + 40 * m('gold');
-    this.income = 10 * (1 + 0.1 * m('tactics'));
+    this.income = 14 * (1 + 0.1 * m('tactics'));
     this.incLv = 0; this.drillLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
-    this.fort = { hp: 2000 * this.diff, max: 2000 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
+    this.fort = { hp: 2400 * this.diff, max: 2400 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
     this.ulvl = UNITS.map(() => 0); // each unit line carries its own level, bought with run gold
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
@@ -94,8 +94,13 @@
   /* Every unit of the same kind that takes the field makes the next one dearer, so a single-button
      spam starves itself while a mixed line keeps its price. */
   /* Per-unit levels: every line of yours levels on its own, paid from gold earned in this run. */
-  Battle.prototype.lvlMult = function (lv) { return { hp: 1 + 0.20 * lv, dmg: 1 + 0.18 * lv, speed: 1 + 0.04 * lv }; };
-  Battle.prototype.upCost = function (t) { return Math.round(70 * Math.pow(1.5, this.ulvl[t] || 0) * (1 + t * 0.45)); };
+  Battle.prototype.lvlMult = function (lv) { return { hp: 1 + 0.30 * lv, dmg: 1 + 0.28 * lv, speed: 1 + 0.06 * lv }; };
+  /* The numbers on the card, at the line's current level, so a level you buy is visible before you send it. */
+  Battle.prototype.statsLine = function (t) {
+    const u = UNITS[t], m = this.lvlMult(this.ulvl[t] || 0);
+    return `${Math.round(u.hp * m.hp)} HP · ${Math.round(u.dmg * m.dmg)} dmg`;
+  };
+  Battle.prototype.upCost = function (t) { return Math.round(UNITS[t].cost * 0.6 * Math.pow(1.45, this.ulvl[t] || 0)); };
   Battle.prototype.upgradeUnit = function (t) {
     if (this.over || !UNITS[t]) return;
     const c = this.upCost(t);
@@ -109,7 +114,7 @@
     }
     this.h.text(this.keep.x + 60, GROUND - 150, `${this.d.gens[t].name} Lv ${lv}`, '#a7f3d0', 16);
   };
-  Battle.prototype.costOf = function (t) { return Math.round(UNITS[t].cost * Math.pow(1.12, this.sent[t])); };
+  Battle.prototype.costOf = function (t) { return UNITS[t].cost; }; // flat: you are limited by income and by the lane, not by a tax on pressing the button
   Battle.prototype.deploy = function (t) {
     if (this.over || !this.unlocked(t)) return;
     const u = UNITS[t], c = this.costOf(t);
@@ -158,7 +163,7 @@
     return pool[Math.floor(Math.random() * pool.length)];
   };
   Battle.prototype.spawnFoe = function (kind) {
-    const k = this.diff, T = this.t, ramp = 1 + T * 0.006;
+    const k = this.diff, T = this.t, ramp = 1 + T * 0.009;
     const base = kind === 'boss' ? { hp: 1300, dmg: 30, rate: 1.6, range: 95, speed: 24, h: 160, splash: 70, gold: 250, art: 'boss' }
       : (FOES[kind] || FOES.f0);
     // reinforcements that cannot get through a full gate are not lost: they harden the next ones out
@@ -275,7 +280,7 @@
       <button class="tb-card" data-tool="u${t}" title="${esc(d.gens[t].name)}: ${ROLES[t]}">
         <span class="tb-key">${t + 1}</span>
         <img src="assets/sprites/${d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${d.gens[t].icon}')">
-        <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-cost" data-cost="${t}">🪙 ${this.costOf(t)}</span>
+        <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-stats" data-stats="${t}">${this.statsLine(t)}</span><span class="tb-cost" data-cost="${t}">🪙 ${this.costOf(t)}</span>
         <span class="tb-lvl" data-uup="${t}" title="Level up ${esc(d.gens[t].name)}: +20% HP, +18% damage, +4% speed, applies to units already out">Lv ${(this.ulvl[t] || 0) + 1} ⬆ ${this.upCost(t)}</span>
         ${this.unlocked(t) ? '' : ``}
       </button>`).join('')}</div>
@@ -314,6 +319,9 @@
     this.h.text(160, GROUND - 150, 'Income +45%', '#fde68a', 16);
   };
   Battle.prototype.toolbarUpdate = function (tb) {
+    tb.querySelectorAll('[data-stats]').forEach((e2) => {
+      const txt = this.statsLine(+e2.dataset.stats); if (e2.textContent !== txt) e2.textContent = txt;
+    });
     tb.querySelectorAll('[data-uup]').forEach((e2) => {
       const t = +e2.dataset.uup, txt = `Lv ${(this.ulvl[t] || 0) + 1} ⬆ ${this.upCost(t)}`;
       if (e2.textContent !== txt) e2.textContent = txt;
@@ -366,7 +374,7 @@
     this.events(dt);
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
-      this.spawnT = Math.max(1.4, 4.8 - this.t * 0.02) * rand(0.8, 1.2) * (this.surgeEvT > 0 ? 0.45 : 1);
+      this.spawnT = Math.max(2.4, 6.6 - this.t * 0.02) * rand(0.85, 1.15) * (this.surgeEvT > 0 ? 0.6 : 1);
       this.spawnFoe(this.pickFoe());
       if (this.t > 40 && Math.random() < 0.3) this.spawnFoe('f0');
     }
