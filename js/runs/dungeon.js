@@ -81,9 +81,17 @@
     for (let i = 0; i < nFoes; i++) {
       const pos = free(); if (!pos) break;
       const elite = Math.random() < 0.15 + f * 0.06;
-      this.foes.push({ kind: elite ? 'f1' : 'f0', name: elite ? this.G[10] : this.G[9], x: pos[0], y: pos[1], dx: pos[0], dy: pos[1],
-        hp: (elite ? 18 + 6 * f : 8 + 3 * f) * k, max: (elite ? 18 + 6 * f : 8 + 3 * f) * k, atk: (elite ? 3 + 1.6 * f : 2 + f) * Math.pow(k, 0.8),
-        asleep: Math.random() < 0.7, flash: 0, xp: elite ? 3 : 1 });
+      const roll = Math.random();
+      // the roster widens with the floor: a shooter, something that closes twice a turn, a wall, a healer
+      let kind = elite ? 'f1' : 'f0', name = elite ? this.G[10] : this.G[9], art = kind, mult = 1, extra = {};
+      if (f >= 2 && roll < 0.16) { kind = 'archer'; name = 'Sharpshooter'; art = 'f1'; mult = 0.8; extra = { ranged: 3, tag: '🏹' }; }
+      else if (f >= 2 && roll < 0.30) { kind = 'brute'; name = 'Brute'; art = 'f1'; mult = 1.5; extra = { tag: '🗿' }; }
+      else if (f >= 3 && roll < 0.42) { kind = 'shade'; name = 'Shade'; art = 'f0'; mult = 0.6; extra = { dash: 2, tag: '💨' }; }
+      else if (f >= 3 && roll < 0.50) { kind = 'priest'; name = 'Cultist'; art = 'f1'; mult = 0.7; extra = { mend: 0.12, tag: '✚' }; }
+      const hp = (elite ? 18 + 6 * f : 8 + 3 * f) * k * mult;
+      this.foes.push(Object.assign({ kind, art, name, x: pos[0], y: pos[1], dx: pos[0], dy: pos[1],
+        hp, max: hp, atk: (elite ? 3 + 1.6 * f : 2 + f) * Math.pow(k, 0.8) * (kind === 'brute' ? 1.3 : kind === 'archer' ? 0.9 : 1),
+        asleep: Math.random() < 0.7, flash: 0, xp: elite ? 3 : 1 }, extra));
     }
     if (f === FLOORS) {
       this.foes.push({ kind: 'boss', name: this.d.boss, x: end.cx, y: end.cy, dx: end.cx, dy: end.cy, hp: 110 * k, max: 110 * k, atk: 8 * Math.pow(k, 0.8), asleep: false, flash: 0, boss: true });
@@ -231,11 +239,27 @@
       const adj = this.party.filter((a) => !a.down && Math.abs(a.x - e.x) + Math.abs(a.y - e.y) === 1);
       const tank = adj.find((a) => a.taunt);
       if (tank && !e.boss) { this.foeHitAlly(e, tank); continue; }
+      if (e.priest || e.mend) { // a cultist mends its own rather than closing
+        const hurt = this.foes.filter((o) => o !== e && o.hp > 0 && o.hp < o.max && Math.abs(o.x - e.x) + Math.abs(o.y - e.y) <= 5);
+        if (hurt.length) {
+          const o = hurt[0]; const heal = Math.max(1, Math.round(o.max * e.mend));
+          o.hp = Math.min(o.max, o.hp + heal);
+          this.h.text(this.sx(o.x), this.sy(o.y) - 50, '+' + heal, '#86efac', 14);
+          this.h.burst(this.sx(o.x), this.sy(o.y) - 16, 8, '#86efac', 120);
+          continue;
+        }
+      }
+      if (e.ranged && dist >= 2 && dist <= e.ranged && this.los(e.x, e.y, p.x, p.y)) { this.foeAttack(e); continue; }
       if (dist === 1) { this.foeAttack(e); continue; }
       if (adj.length) { this.foeHitAlly(e, adj[0]); continue; }
       if (dist > 9) continue;
-      const step = this.stepToward(e.x, e.y, p.x, p.y);
-      if (step) { e.x = step[0]; e.y = step[1]; }
+      for (let stepN = 0; stepN < (e.dash || 1); stepN++) {
+        const d2 = Math.abs(e.x - p.x) + Math.abs(e.y - p.y);
+        if (d2 <= 1) break;
+        const step = this.stepToward(e.x, e.y, p.x, p.y);
+        if (!step) break;
+        e.x = step[0]; e.y = step[1];
+      }
     }
   };
   Dungeon.prototype.foeAttack = function (e) {
@@ -488,7 +512,8 @@
     for (const e of this.foes) {
       if (!this.vis[e.y][e.x]) continue;
       const bx = e.dx * TS + TS / 2, by = OY + e.dy * TS + TS - 2;
-      h.anim.sprite(e.kind, this.pix(e), bx, by, e.boss ? 78 : e.kind === 'f1' ? 56 : 48, { flash: e.flash, alpha: e.asleep ? 0.75 : 1, glow: e.boss ? 'rgba(255,60,60,.8)' : null });
+      if (e.tag) h.label(e.tag, this.sx(e.x), this.sy(e.y) - 34, 12, '#e2e8f0', 'center');
+      h.anim.sprite(e.art || e.kind, this.pix(e), bx, by, e.boss ? 78 : e.kind === 'f1' || e.kind === 'brute' ? 56 : 48, { flash: e.flash, alpha: e.asleep ? 0.75 : 1, glow: e.boss ? 'rgba(255,60,60,.8)' : null });
       if (e.asleep) h.label('z', bx + 16, by - 50 - Math.sin(this.t * 2 + e.x) * 4, 14, '#c7d2fe');
       if (e.hp < e.max) h.anim.bar(e, bx - 18, by - (e.boss ? 84 : 56), 36, 4, e.hp / e.max, '#ef4444');
     }
