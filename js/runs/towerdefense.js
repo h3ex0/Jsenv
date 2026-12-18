@@ -254,18 +254,34 @@
 
   /* ---------- drawing ---------- */
   TD.prototype.draw = function (ctx) {
-    const h = this.h, hue = this.d.hue;
+    const h = this.h, hue = this.d.hue, th = this.th || {};
+    const pathHue = th.pathHue != null ? th.pathHue : hue;
     h.drawBg(0.55, false, 3);
+    // terrain: the world's own ground under the board
+    if (th.groundA) {
+      const tg = ctx.createLinearGradient(0, 0, W * 0.4, H);
+      tg.addColorStop(0, this.tint(th.groundA, 0.72)); tg.addColorStop(1, this.tint(th.groundB, 0.9));
+      ctx.fillStyle = tg; ctx.fillRect(0, 0, W, H);
+      this.drawTerrain(ctx, th.deco);
+    }
     // build grid
-    ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = th.groundA ? 'rgba(255,255,255,.035)' : 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
     for (let c = 0; c <= COLS; c++) { ctx.beginPath(); ctx.moveTo(c * T, T); ctx.lineTo(c * T, H); ctx.stroke(); }
     for (let r = 1; r <= ROWS; r++) { ctx.beginPath(); ctx.moveTo(0, r * T); ctx.lineTo(W, r * T); ctx.stroke(); }
     // path
     ctx.save();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = T * 0.86; ctx.beginPath(); P.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
-    ctx.strokeStyle = `hsla(${hue},60%,45%,.35)`; ctx.lineWidth = T * 0.7; ctx.stroke();
-    ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${hue},90%,75%,.5)`; ctx.lineWidth = 3; ctx.stroke();
+    ctx.strokeStyle = `hsla(${pathHue},60%,45%,.35)`; ctx.lineWidth = T * 0.7; ctx.stroke();
+    if (th.pathStyle === 'solid') {
+      ctx.strokeStyle = `hsla(${pathHue},70%,60%,.22)`; ctx.lineWidth = T * 0.5; ctx.stroke();
+      ctx.strokeStyle = `hsla(${pathHue},90%,78%,.35)`; ctx.lineWidth = 2; ctx.stroke();
+    } else if (th.pathStyle === 'dots') {
+      ctx.setLineDash([3, 22]); ctx.lineDashOffset = -this.t * 60; ctx.strokeStyle = `hsla(${pathHue},95%,80%,.6)`; ctx.lineWidth = 6; ctx.stroke();
+    } else {
+      ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${pathHue},90%,75%,.5)`; ctx.lineWidth = 3; ctx.stroke();
+    }
+    ctx.setLineDash([]);
     ctx.restore();
     // exit gate
     const ex = P.pts[P.pts.length - 1]; ctx.fillStyle = 'rgba(248,113,113,.3)'; ctx.fillRect(ex[0] - 8, ex[1] - T / 2, 16, T);
@@ -317,6 +333,53 @@
     x += h.pill(`🌊 Wave ${this.wave} / ${WAVES}`, x, 16, '#93c5fd') + 8;
     h.pill(`☠ ${this.kills} · Lv ${this.lvl}`, x, 16);
     if (this.wave === 0) h.label('Build towers (keys 1–4), then press N to send the first wave', W / 2, 90, 16, '#e5e7eb', 'center');
+  };
+
+  /** A hex colour at a given alpha, for laying a world's own ground over its art. */
+  TD.prototype.tint = function (hex, a) {
+    const n = parseInt(String(hex).slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  };
+  function tseed(i) { const v = Math.sin(i * 91.7 + 47.3) * 43758.5453; return v - Math.floor(v); }
+
+  /** Clutter for the world, kept off the route so it never hides a tower or a lane. */
+  TD.prototype.drawTerrain = function (ctx, deco) {
+    if (!deco) return;
+    const onRoute = (x, y) => {
+      for (let i = 0; i < P.pts.length - 1; i++) {
+        const a = P.pts[i], b = P.pts[i + 1];
+        const dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy || 1;
+        let k = ((x - a[0]) * dx + (y - a[1]) * dy) / len;
+        k = Math.max(0, Math.min(1, k));
+        const px = a[0] + dx * k, py = a[1] + dy * k;
+        if ((x - px) * (x - px) + (y - py) * (y - py) < (T * 0.62) * (T * 0.62)) return true;
+      }
+      return false;
+    };
+    ctx.save();
+    for (let i = 0; i < 54; i++) {
+      const x = tseed(i) * W, y = T * 0.6 + tseed(i + 30) * (H - T * 0.6 - 8);
+      if (onRoute(x, y)) continue;
+      if (deco === 'ice') {
+        const hh = 9 + tseed(i + 7) * 15;
+        ctx.fillStyle = 'rgba(190,230,255,.15)';
+        ctx.beginPath(); ctx.moveTo(x, y - hh); ctx.lineTo(x - hh * 0.42, y); ctx.lineTo(x + hh * 0.42, y); ctx.fill();
+        ctx.strokeStyle = 'rgba(225,245,255,.2)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y - hh); ctx.lineTo(x, y); ctx.stroke();
+      } else if (deco === 'crates') {
+        const w = 11 + tseed(i + 3) * 9;
+        ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fillRect(x - w / 2, y - w * 0.7, w, w * 0.7);
+        ctx.strokeStyle = 'rgba(255,255,255,.11)'; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2, y - w * 0.7, w, w * 0.7);
+      } else if (deco === 'plants') {
+        ctx.strokeStyle = 'rgba(130,220,140,.2)'; ctx.lineWidth = 2;
+        for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + k * 7, y - 9, x + k * 13, y - 3); ctx.stroke(); }
+      } else if (deco === 'lamps') {
+        const lg = ctx.createRadialGradient(x, y, 0, x, y, 15);
+        lg.addColorStop(0, 'rgba(255,225,150,.32)'); lg.addColorStop(1, 'rgba(255,225,150,0)');
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,240,200,.45)'; ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
   };
 
   window.RunEngines.td = {

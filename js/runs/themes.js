@@ -15,11 +15,11 @@
     olympus: { lane: { skyA: '#1d2740', skyB: '#a9c0e8', groundA: '#6a7080', groundB: '#1a1d24', motif: 'columns', castleHue: 214 } },
 
     /* ---------- tower defense: route layouts ---------- */
-    voidwalkers: { td: { path: 0, won: 'SECTOR DEFENDED', lives: 'Hull Shields' } },
-    starforge: { td: { path: 1, won: 'COLONY SECURED', lives: 'Dome Shielding' } },
-    clockwork: { td: { path: 2, won: 'THE CITY STILL TICKS', lives: 'Brass Bulkheads' } },
-    elvencanopy: { td: { path: 3, won: 'THE CANOPY STANDS', lives: 'Thornwall' } },
-    frostbite: { td: { path: 1, won: 'THE HALL HOLDS', lives: 'Ice Ramparts' } },
+    voidwalkers: { td: { path: 0, won: 'SECTOR DEFENDED', lives: 'Hull Shields', groundA: '#0b1420', groundB: '#05080e', pathHue: 198, pathStyle: 'dots', deco: 'crates' } },
+    starforge: { td: { path: 1, won: 'COLONY SECURED', lives: 'Dome Shielding', groundA: '#121a2c', groundB: '#070b14', pathHue: 42, pathStyle: 'dashes', deco: 'lamps' } },
+    clockwork: { td: { path: 2, won: 'THE CITY STILL TICKS', lives: 'Brass Bulkheads', groundA: '#261b10', groundB: '#0d0904', pathHue: 34, pathStyle: 'solid', deco: 'crates' } },
+    elvencanopy: { td: { path: 3, won: 'THE CANOPY STANDS', lives: 'Thornwall', groundA: '#12210f', groundB: '#060c05', pathHue: 122, pathStyle: 'dashes', deco: 'plants' } },
+    frostbite: { td: { path: 1, won: 'THE HALL HOLDS', lives: 'Ice Ramparts', groundA: '#16222e', groundB: '#080d13', pathHue: 192, pathStyle: 'solid', deco: 'ice' } },
 
     /* ---------- dungeon crawl ---------- */
     shadowguild: { dungeon: { place: 'the vault', foes: 'guards', goldPerk: 'Fence Contacts' } },
