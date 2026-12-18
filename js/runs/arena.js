@@ -51,11 +51,13 @@
     const x = side === 0 ? -30 : side === 1 ? W + 30 : rand(0, W), y = side === 2 ? TOP - 20 : side === 3 ? H + 30 : rand(TOP, H);
     const k = this.diff * (1 + this.t / 120);
     const b = kind === 'boss' ? { hp: 1500 * this.diff, speed: 48, h: 190, dmg: 25, r: 50, xp: 40 }
+      : kind === 'elite' ? { hp: 190 * k, speed: 54, h: 124, dmg: 19, r: 30, xp: 14, art: 'f1', elite: true }
       : kind === 'f1' ? { hp: 55 * k, speed: 62, h: 80, dmg: 11, r: 20, xp: 4, shooter: this.t > 50 && Math.random() < 0.5 }
         : { hp: 16 * k, speed: 80 + rand(-10, 10), h: 62, dmg: 5, r: 15, xp: 1 };
     const f = Object.assign({ kind, x, y, max: b.hp, flash: 0, shootT: rand(1.5, 3) }, b);
     this.foes.push(f);
     if (kind === 'boss') { this.boss = f; this.h.banner(this.d.boss.toUpperCase(), 'Defeat it to win!', '#ff6b6b'); this.h.shake(16); }
+    if (kind === 'elite') { this.h.banner('ELITE', 'it hits three times as hard: kill it or get clear', '#f0abfc'); this.h.shake(7); }
   };
 
   Arena.prototype.key = function (e) { if (/Arrow|Key[WASD]|Space/.test(e.code)) return true; return false; };
@@ -89,7 +91,10 @@
     this.spawnT -= dt;
     if (this.spawnT <= 0 && !this.bossDead) {
       this.spawnT = Math.max(0.28, 1.4 - this.t * 0.0055) * (this.boss ? 3 : 1);
-      if (this.foes.length < 140) this.spawn(Math.random() < 0.1 + this.t * 0.0015 ? 'f1' : 'f0');
+      if (this.foes.length < 140) {
+        const r = Math.random();
+        this.spawn(r < 0.05 && this.t > 35 ? 'elite' : r < 0.14 + this.t * 0.0015 ? 'f1' : 'f0');
+      }
     }
     if (!this.boss && !this.bossDead && this.t >= BOSS_AT) this.spawn('boss');
     // auto-attack nearest
@@ -349,7 +354,15 @@
         }
         h.anim.sprite('u' + this.hero, p, p.x, p.y, HERO_H, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)`, shadow: 'soft' });
       }
-      else { const f = a.f; h.anim.sprite(f.kind, f, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.shooter ? 'rgba(250,204,21,.6)' : 'rgba(0,0,0,.6)', glowSize: f.kind === 'boss' ? 40 : 8, shadow: 'soft' }); }
+      else {
+        const f = a.f;
+        if (f.elite) { // an elite wears a ring you can pick out of a crowd
+          ctx.save(); ctx.strokeStyle = 'rgba(240,171,252,.75)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(f.x, f.y - 4, f.r + 10, 8, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        }
+        h.anim.sprite(f.art || f.kind, f, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.elite ? 'rgba(240,171,252,.75)' : f.shooter ? 'rgba(250,204,21,.6)' : 'rgba(0,0,0,.6)', glowSize: f.kind === 'boss' ? 40 : f.elite ? 24 : 8, shadow: 'soft' });
+        if (f.elite && f.hp < f.max) h.anim.bar(f, f.x - 24, f.y - f.h - 10, 48, 5, f.hp / f.max, '#a21caf', '#f0abfc');
+      }
     }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const l of this.lobs) { const x = l.sx + (l.tx - l.sx) * l.p, y = l.sy + (l.ty - l.sy) * l.p - Math.sin(Math.PI * l.p) * 80; ctx.fillStyle = `hsl(${this.d.hue} 95% 65%)`; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill(); }
