@@ -60,7 +60,7 @@
   TD.prototype.unlocked = function (i) { const d = TOWERS[i]; return (!d.tier || this.h.owned(d.tier) > 0) && (!d.wave || this.wave >= d.wave); };
   TD.prototype.lockText = function (i) {
     const d = TOWERS[i];
-    if (d.tier && !(this.h.owned(d.tier) > 0)) return '🔒 Recruit 1 ' + this.d.gens[d.tier].name;
+    if (d.tier && !(this.h.owned(d.tier) > 0)) return '🔒 Unlock ' + this.d.gens[d.tier].name;
     if (d.wave && this.wave < d.wave) return '🔒 From wave ' + d.wave;
     return '';
   };

@@ -8,7 +8,7 @@ window.GAMES = [
     gens: ['🛡️ Squire', '🏹 Ranger', '🐴 Knight', '🔮 Battlemage', '✨ Paladin', '🐉 Dragon Rider'],
     adj: 'Enchanted', perks: ['Guild Charter', 'Royal Decree', 'Crown of Eldoria'],
     prestige: 'Renown', boss: 'Goblin King', twist: 'crit',
-    lore: 'The kingdom needs heroes. Recruit an army and push back the goblin hordes.',
+    lore: 'The kingdom needs heroes. Deploy your army and push back the goblin hordes.',
     chat: ['LFG goblin caves, need healer', 'just dropped a legendary sword!!', 'anyone selling mana potions?'] },
 
   { id: 'voidwalkers', name: 'Voidwalkers', icon: '🚀', genre: 'Space Sci-Fi', cat: 'Sci-Fi', hue: 220,
@@ -153,7 +153,7 @@ window.GAMES = [
     adj: 'Honed', perks: ['Bushido Code', 'Imperial Seal', 'Dragon Banner'],
     prestige: 'Honor', boss: 'Oni Warlord', twist: 'boss',
     lore: 'Unite the warring provinces under your banner.',
-    chat: ['duel at dawn?', 'ninja clan recruiting', 'cherry blossom event live'] },
+    chat: ['duel at dawn?', 'ninja clan duelling at dawn', 'cherry blossom event live'] },
 
   { id: 'wildwest', name: 'Wild West Frontier', icon: '🤠', genre: 'Western', cat: 'Historical', hue: 30,
     cur: 'Dollars', curIcon: '💵', click: 'Pan for Gold', clickIcon: '🥘',
