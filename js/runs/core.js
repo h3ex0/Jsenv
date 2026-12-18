@@ -207,7 +207,7 @@
         <div class="result-sub">${esc(res.sub || (res.win ? 'Level ' + r.level + ' cleared!' : 'Your run has ended.'))}</div>
         <div class="result-score">${E.fmt(score)}<small>score</small>${newBest ? '<span class="newbest">NEW BEST</span>' : ''}</div>
         <div class="result-lines">${(res.lines || []).map(([a, b]) => `<span>${esc(a)}</span><b>${esc(b)}</b>`).join('')}</div>
-        <div class="result-reward">+${E.fmt(reward)} ${d.curIcon} ${esc(d.cur)} added to your camp${res.win && r.maxLevel > r.level ? ` · Level ${r.maxLevel} unlocked` : ''}</div>
+        <div class="result-reward">+${E.fmt(reward)} ${d.curIcon} ${esc(d.cur)} earned this run${res.win && r.maxLevel > r.level ? ` · Level ${r.maxLevel} unlocked` : ''}</div>
         ${res.extra ? `<div class="result-reward asc">${esc(res.extra)}</div>` : ''}
         <div class="row center">
           ${res.win && r.maxLevel > r.level ? `<button class="btn primary" data-act="next">Next level ▶</button>` : ''}

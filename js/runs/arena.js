@@ -41,7 +41,7 @@
     this.tiers = [0, 1, 2, 3, 4, 5].filter((t) => t !== this.hero);
     this.allies = ALLIES.map((a, i) => Object.assign({}, a, { t: this.tiers[i] })).filter((a) => host.owned(a.t) > 0).map((a, i, all) => {
       const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
-      return Object.assign({}, a, { key: 'u' + a.t, slot: i * Math.PI * 2 / all.length, x: this.p.x, y: this.p.y, hp, max: hp, mult, cd: rand(0, 1), inv: 0, down: 0, face: 1 });
+      return Object.assign({}, a, { key: 'u' + a.t, slot: i * Math.PI * 2 / all.length, x: this.p.x, y: this.p.y, hp, max: hp, mult, cd: rand(0, 1), inv: 0, down: 0, face: 1, lv: 0, kx: 0, kills: 0 });
     });
     this.lobs = [];
     this.t = 0; this.spawnT = 1; this.kills = 0; this.boss = null; this.bossDead = false; this.choosing = false; this.over = false;
@@ -236,6 +236,8 @@
     // deaths + xp
     for (const f of this.foes) if (f.hp <= 0) {
       this.kills++;
+      const k = f.lastHit;
+      if (k && k.slot != null && k.t != null) this.allyKill(k);
       this.gems.push({ x: f.x, y: f.y - 10, v: f.xp });
       this.h.anim.die(f, f.kind, f.h, { fromX: p.x, boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#fb923c', flip: f.x < p.x });
       if (f.elite) { // an elite leaves something worth crossing the field for
@@ -312,6 +314,17 @@
     }
     this.lobs = this.lobs.filter((l) => !l.done);
   };
+  /* Heroes level on their own kills: every kill a hero lands counts toward its next level, and a level
+     is real - more damage, more health, a numeral over its head. */
+  Arena.prototype.allyNeed = function (a) { return 4 + a.lv * 3; };
+  Arena.prototype.allyKill = function (a) {
+    a.kills++; a.kx++;
+    if (a.kx < this.allyNeed(a)) return;
+    a.kx = 0; a.lv++;
+    a.mult *= 1.22; a.max = Math.round(a.max * 1.2); a.hp = Math.min(a.max, a.hp * 1.2 + 12);
+    this.h.text(a.x, a.y - ALLY_H - 34, `${this.d.gens[a.t].name} Lv ${a.lv}`, '#6ee7b7', 15);
+    this.h.burst(a.x, a.y - 30, 14, '#34d399', 200);
+  };
   Arena.prototype.allyHurt = function (a, dmg) {
     a.hp -= dmg; a.inv = 0.5;
     if (a.hp <= 0) { a.down = RESPAWN; this.h.anim.die(a, a.key, ALLY_H, { fromX: a.x + 30, color: '#94a3b8', flip: a.face < 0 }); this.h.text(a.x, a.y - 70, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); }
@@ -328,6 +341,7 @@
       if (f.shield <= 0) this.h.burst(f.x, f.y - f.h * 0.5, 12, '#93c5fd', 220);
     }
     f.hp -= d;
+    if (src) f.lastHit = src;
     const crit = d > 40 || Math.random() < 0.08;
     if (src) this.h.anim.lunge(src, f.x, f.y);
     this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.round(d), { crit: crit && (f.kind === 'boss' || Math.random() < 0.5) });
@@ -379,12 +393,16 @@
       <div class="tb-group">${ALLIES.map((a, i) => { const t = this.tiers[i], on = this.allies.some((x) => x.t === t); return `
         <div class="tb-card ally${on ? '' : ' off'}" data-ally="${t}" title="${esc(this.d.gens[t].name)}: ${a.role}">
           <img src="assets/sprites/${this.d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[t].icon}')">
-          <b>${esc(this.d.gens[t].name)}</b><small data-st>${a.role}</small>${on ? '' : ''}
+          <b>${esc(this.d.gens[t].name)}</b><small data-st>${a.role}</small>
         </div>`; }).join('')}</div>
       <div class="tb-group"><div class="tb-sel" data-picks></div></div>`;
   };
   Arena.prototype.toolbarUpdate = function (tb) {
-    for (const a of this.allies) { const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`), txt = a.down > 0 ? `Back in ${Math.ceil(a.down)}s` : a.role; if (el && el.textContent !== txt) el.textContent = txt; }
+    for (const a of this.allies) {
+      const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`);
+      const txt = a.down > 0 ? `Back in ${Math.ceil(a.down)}s` : `Lv ${a.lv} · ${a.kx}/${this.allyNeed(a)} kills`;
+      if (el && el.textContent !== txt) el.textContent = txt;
+    }
     const el = tb.querySelector('[data-picks]'), sig = this.p.picks.join('');
     if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.innerHTML = sig ? `<b>Upgrades</b> <span class="perk-icons">${sig}</span>` : '<small class="muted">Level up by collecting gems to choose upgrades.</small>'; }
   };
@@ -458,6 +476,7 @@
         if (al.kind === 'heal') { const k = (al.glowT || 0) % 1.6 / 1.6; ctx.strokeStyle = `rgba(134,239,172,${0.35 * (1 - k)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(al.x, al.y, 220 * k, 220 * k * 0.7, 0, 0, Math.PI * 2); ctx.stroke(); }
         h.anim.sprite(al.key, al, al.x, al.y, ALLY_H, { flip: al.face < 0, alpha: al.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.5 : 1, glow: 'rgba(0,0,0,.85)', glowSize: 8, shadow: 'soft' });
         if (al.hp < al.max) h.anim.bar(al, al.x - 20, al.y - ALLY_H - 8, 32, 4, al.hp / al.max, '#16a34a', '#4ade80');
+        if (al.lv > 0) h.label('Lv ' + al.lv, al.x, al.y - ALLY_H - (al.hp < al.max ? 22 : 12), 12, '#6ee7b7', 'center');
       }
       else if (a.me) {
         if (p.inv > 0) { // a dash reads as a bright shell for as long as it protects you
