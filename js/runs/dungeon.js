@@ -34,7 +34,7 @@
     this.p.hp = this.p.max;
     this.party = PARTY.filter((a) => host.owned(a.t) > 0).map((a) => {
       const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
-      return Object.assign({}, a, { key: 'u' + a.t, hp, max: hp, mult, x: 0, y: 0, dx: 0, dy: 0, down: false, flash: 0, cd: 0 });
+      return Object.assign({}, a, { key: 'u' + a.t, hp, max: hp, mult, x: 0, y: 0, dx: 0, dy: 0, down: false, flash: 0, cd: 0, lv: 0 });
     });
     this.zaps = [];
     this.floor = 0; this.gold = 0; this.kills = 0; this.turns = 0; this.route = []; this.routeT = 0; this.choosing = false; this.over = false; this.t = 0;
@@ -364,16 +364,44 @@
       <button class="tb-card wide" data-tool="potion"><span class="tb-key">Q</span><b>🧪 Drink potion</b><small data-pot></small></button>
       </div>
       <div class="tb-group">${PARTY.map((a) => { const on = this.party.some((x) => x.t === a.t); return `
-        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${a.t}" title="${esc(this.d.gens[a.t].name)}: ${a.role}">
+        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${a.t}" data-tool="up${a.t}" title="${esc(this.d.gens[a.t].name)}: ${a.role}${on ? ' - click to level it up with gold you found' : ''}">
           <img src="assets/sprites/${this.d.id}/u${a.t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[a.t].icon}')">
-          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? '' : ''}
+          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? `<span class="tb-lvl" data-ulv="${a.t}"></span>` : ''}
         </div>`; }).join('')}</div>
       <div class="tb-group"><div class="tb-sel" data-perks></div></div>`;
   };
-  Dungeon.prototype.tool = function (t) { if (t === 'wait') this.act(0, 0); if (t === 'potion') this.drink(); };
+  /* Each hero carries its own level, bought with the gold the party loots: +25% attack, +20% health a level. */
+  Dungeon.prototype.upCost = function (a) { return Math.round(45 * Math.pow(1.55, a.lv)); };
+  Dungeon.prototype.levelUp = function (t) {
+    const a = this.party.find((x) => x.t === t);
+    if (!a || this.over) return;
+    const c = this.upCost(a);
+    if (this.gold < c) { this.h.text(this.sx(a.x), this.sy(a.y) - 50, 'Not enough gold', '#fca5a5', 13); return; }
+    this.gold -= c; a.lv++;
+    a.mult *= 1.25; a.max = Math.round(a.max * 1.2); a.hp = Math.min(a.max, a.hp + Math.round(a.max * 0.2));
+    this.h.text(this.sx(a.x), this.sy(a.y) - 54, `${this.d.gens[a.t].name} Lv ${a.lv}`, '#6ee7b7', 15);
+    this.h.burst(this.sx(a.x), this.sy(a.y) - 20, 12, '#34d399', 180);
+  };
+  Dungeon.prototype.tool = function (t) {
+    if (t === 'wait') this.act(0, 0);
+    if (t === 'potion') this.drink();
+    if (t.slice(0, 2) === 'up') this.levelUp(+t.slice(2));
+  };
   Dungeon.prototype.toolbarUpdate = function (tb) {
     const p = this.p;
-    for (const a of this.party) { const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`), txt = a.down ? 'Fallen: rejoins next floor' : `${Math.ceil(a.hp)} / ${a.max} HP`; if (el && el.textContent !== txt) el.textContent = txt; }
+    for (const a of this.party) {
+      const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`);
+      const txt = a.down ? 'Fallen: rejoins next floor' : `${Math.ceil(a.hp)} / ${a.max} HP · ${(a.atk * a.mult).toFixed(1)} atk`;
+      if (el && el.textContent !== txt) el.textContent = txt;
+      const chip = tb.querySelector(`[data-ulv="${a.t}"]`);
+      if (chip) {
+        const c = this.upCost(a), chipTxt = `Lv ${a.lv + 1} ⬆ ${c}`;
+        if (chip.textContent !== chipTxt) chip.textContent = chipTxt;
+        chip.classList.toggle('poor', this.gold < c);
+      }
+      const card = tb.querySelector(`[data-ally="${a.t}"]`);
+      if (card) card.classList.toggle('poor', !a.down && this.gold < this.upCost(a));
+    }
     tb.querySelector('[data-pot]').textContent = `${p.potions} left · heals 50%`;
     tb.querySelector('[data-tool="potion"]').disabled = !p.potions || p.hp >= p.max;
     const pk = tb.querySelector('[data-perks]'), sig = p.perks.join('');
@@ -527,6 +555,7 @@
       const bx = a.dx * TS + TS / 2, by = OY + a.dy * TS + TS - 2;
       h.anim.sprite(a.key, this.pix(a), bx, by, ALLY_H, { flash: a.flash > 0.1 ? 0.1 : 0, glow: 'rgba(0,0,0,.85)', glowSize: 8 });
       if (a.hp < a.max) h.anim.bar(a, bx - 16, by - ALLY_H - 6, 32, 4, a.hp / a.max, '#16a34a', '#4ade80');
+      if (a.lv > 0) h.label('Lv ' + a.lv, bx, by - ALLY_H - (a.hp < a.max ? 20 : 10), 12, '#6ee7b7', 'center');
     }
     for (const z of this.zaps) {
       ctx.globalAlpha = Math.min(1, z.life * 4); ctx.strokeStyle = z.c; ctx.lineWidth = 3;
