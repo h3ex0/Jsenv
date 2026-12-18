@@ -62,7 +62,7 @@
     this.arms = (1 + 0.08 * m('arms')) * host.prestigeBonus();
     this.gold = 120 + 40 * m('gold');
     this.income = 10 * (1 + 0.1 * m('tactics'));
-    this.incLv = 0; this.drillLv = 0;
+    this.incLv = 0; this.drillLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     this.fort = { hp: 2000 * this.diff, max: 2000 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
@@ -86,12 +86,14 @@
     return lead >= MIN_LEAD ? { uh: big, gap, lead } : { uh: base, gap, lead: gap };
   };
   Battle.prototype.unlocked = function (t) { return t < FREE_TIERS || this.h.owned(t) > 0; };
-  Battle.prototype.costOf = function (t) { return UNITS[t].cost; };
+  /* Every unit of the same kind that takes the field makes the next one dearer, so a single-button
+     spam starves itself while a mixed line keeps its price. */
+  Battle.prototype.costOf = function (t) { return Math.round(UNITS[t].cost * Math.pow(1.12, this.sent[t])); };
   Battle.prototype.deploy = function (t) {
     if (this.over || !this.unlocked(t)) return;
     const u = UNITS[t], c = this.costOf(t);
     if (this.gold < c) { this.h.text(160, GROUND - 120, 'Not enough gold', '#fca5a5', 14); return; }
-    this.gold -= c;
+    this.gold -= c; this.sent[t]++;
     const mult = this.arms * this.h.recruitBonus(t) * Math.pow(1.12, this.drillLv);
     const unit = { side: 1, tier: t, key: 'u' + t, style: window.RunAnim.styleFor(this.d.gens[t].name), hp: u.hp * mult, max: u.hp * mult,
       dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3 };
@@ -261,7 +263,7 @@
     for (const u of this.units.concat(this.pending)) { u.dmg *= 1.12; u.hp *= 1.12; u.max *= 1.12; }
     this.h.text(160, GROUND - 150, 'Troops drilled: +12%', '#93c5fd', 16);
   };
-  Battle.prototype.incCost = function () { return Math.round(90 * Math.pow(1.6, this.incLv)); };
+  Battle.prototype.incCost = function () { return Math.round(90 * Math.pow(1.45, this.incLv)); };
   Battle.prototype.tool = function (t) {
     if (t.slice(0, 2) === 'ab') this.castAbility(+t.slice(2));
     else if (t[0] === 'u') this.deploy(+t[1]);
@@ -272,7 +274,8 @@
   Battle.prototype.raiseIncome = function () {
     const c = this.incCost();
     if (this.gold < c) return;
-    this.gold -= c; this.incLv++; this.income += 4;
+    this.gold -= c; this.incLv++; this.income *= 1.45;
+    this.h.text(160, GROUND - 150, 'Income +45%', '#fde68a', 16);
   };
   Battle.prototype.toolbarUpdate = function (tb) {
     tb.querySelectorAll('[data-tool^="u"]').forEach((b) => { const t = +b.dataset.tool[1]; b.disabled = !this.unlocked(t) || this.gold < this.costOf(t);
@@ -283,7 +286,7 @@
     dr.querySelector('[data-drillcost]').textContent = '🪙 ' + this.drillCost();
     const inc = tb.querySelector('[data-tool="income"]');
     inc.disabled = this.gold < this.incCost();
-    inc.querySelector('[data-inc]').textContent = `+4/s (now ${Math.round(this.income)}/s)`;
+    inc.querySelector('[data-inc]').textContent = `+45% (now ${Math.round(this.income)}/s)`;
     inc.querySelector('[data-inccost]').textContent = '🪙 ' + this.incCost();
     tb.querySelectorAll('[data-ab]').forEach((b) => {
       const i = +b.dataset.ab;
