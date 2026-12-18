@@ -23,11 +23,12 @@
     this.target = Math.round(2400 * this.diff);
     this.hold = 20 + 5 * m('hold'); this.hull = 100; this.maxHull = 100 + 10 * m('hull'); this.hull = this.maxHull;
     this.cannons = 2 + Math.floor(m('cannons') / 2); this.crew = 10;
-    this.day = 1; this.port = 0; this.cargo = this.goods.map(() => 0); this.paid = this.goods.map(() => 0);
+    this.day = 1; this.port = 0; this.offer = null; this.contract = null; this.contractsDone = 0; this.cargo = this.goods.map(() => 0); this.paid = this.goods.map(() => 0);
     this.ports = PORTS.map((p, i) => Object.assign({}, p, { n: (th.ports || [])[i] || p.n, mult: this.goods.map(() => rand(0.55, 1.6)), drift: this.goods.map(() => 1), i }));
     // make sure each port has a clear specialty: one cheap good and one in demand
     this.ports.forEach((p, i) => { p.mult[i % 5] = rand(0.45, 0.6); p.mult[(i + 2) % 5] = rand(1.5, 1.8); });
     this.event = null; this.sail = null; this.hover = -1; this.log = []; this.t = 0; this.over = false; this.choosing = false;
+    this.rollOffer();
     this.trail = []; this.heel = 0; this.prevAng = null; this.crewPose = { x: 0, y: 0 };
     this.ship = { x: PORTS[0].x, y: PORTS[0].y, ang: 0 };
     this.pirates = 0; this.trades = 0; this.profit = 0; this.notoriety = 0;
@@ -183,16 +184,46 @@
 
   /* ---------- toolbar: market + shipyard ---------- */
   Trade.prototype.toolbarHTML = function () { return '<div class="trade-ui" data-trade></div>'; };
+  /* A port posts one job: carry a load to another port by a day for a fee. Taking it is a bet on your
+     hold and on the sea, and the fee is worth more than the goods would fetch there. */
+  Trade.prototype.rollOffer = function () {
+    const here = this.ports[this.port];
+    const g = Math.floor(Math.random() * this.goods.length);
+    let to = Math.floor(Math.random() * this.ports.length);
+    if (to === this.port) to = (to + 1) % this.ports.length;
+    const qty = 3 + Math.floor(Math.random() * 4);
+    const pay = Math.round(qty * this.goods[g].p * rand(1.6, 2.4));
+    this.offer = { g, qty, to, pay, due: this.day + 6 };
+  };
+  Trade.prototype.takeContract = function () {
+    if (!this.offer || this.contract) return;
+    this.contract = this.offer; this.offer = null;
+    this.news(`Contract taken: ${this.contract.qty} ${this.goods[this.contract.g].n} to ${this.ports[this.contract.to].n} by day ${this.contract.due} for ${this.contract.pay} gold.`);
+  };
+  Trade.prototype.checkContract = function () {
+    const c = this.contract;
+    if (!c) { this.rollOffer(); return; }
+    if (this.port === c.to && this.cargo[c.g] >= c.qty) {
+      this.cargo[c.g] -= c.qty; this.gold += c.pay; this.contractsDone++;
+      this.news(`Contract delivered at ${this.ports[c.to].n}: +${c.pay} gold.`);
+      this.h.banner('CONTRACT PAID', `+${c.pay} gold`, '#86efac');
+      this.contract = null; this.rollOffer();
+    } else if (this.day > c.due) {
+      this.news(`Contract for ${this.ports[c.to].n} lapsed unpaid.`);
+      this.contract = null; this.rollOffer();
+    }
+  };
   Trade.prototype.tool = function (t) {
     const [a, b] = t.split(':');
     if (a === 'buy') this.buy(+b, +t.split(':')[2]);
     if (a === 'sell') this.sell(+b, +t.split(':')[2]);
     if (a === 'yard') this.shipyard(b);
     if (a === 'retire') this.retire();
+    if (a === 'take') this.takeContract();
   };
   Trade.prototype.toolbarUpdate = function (tb) {
     const el = tb.querySelector('[data-trade]');
-    const sig = [this.port, this.day, this.gold, this.cargo.join(), this.hull, this.hold, this.cannons, this.crew, !!this.sail].join('|');
+    const sig = [this.port, this.day, this.gold, this.cargo.join(), this.hull, this.hold, this.cannons, this.crew, !!this.sail, this.contract ? 'c' + this.contract.pay : '-', this.offer ? 'o' + this.offer.pay : '-'].join('|');
     if (el.dataset.sig === sig) return;
     el.dataset.sig = sig;
     const here = this.ports[this.port], free = this.hold - this.used();
@@ -219,6 +250,11 @@
         <div class="mk-head"><b>🛠 ${this.w.yard}</b></div>
         ${[['repair', `🔧 Repair ${this.w.hull.toLowerCase()} (${Math.round(this.hull)}/${this.maxHull})`], ['hold', '📦 +10 cargo space'], ['cannon', `${this.land ? '🛡️' : '💣'} +1 ${this.w.gun} (${this.cannons})`], ['crew', `👥 +3 ${this.w.crew} (${this.crew})`]]
           .map(([k, l]) => `<button class="btn tiny" data-tool="yard:${k}" ${this.sail || this.gold < this.yardCost(k) || this.yardCost(k) <= 0 ? 'disabled' : ''}>${l} · ${this.yardCost(k)}g</button>`).join('')}
+        <div class="mk-contract">${this.contract
+          ? `📜 <b>${this.contract.qty} ${esc(this.goods[this.contract.g].n)}</b> to ${esc(this.ports[this.contract.to].n)} by day ${this.contract.due} · <b>+${this.contract.pay}g</b>${this.cargo[this.contract.g] >= this.contract.qty ? ' <span class="tag good">loaded</span>' : ''}`
+          : this.offer
+            ? `📜 Contract on offer: ${this.offer.qty} ${esc(this.goods[this.offer.g].n)} to ${esc(this.ports[this.offer.to].n)} by day ${this.offer.due} for <b>${this.offer.pay}g</b> <button class="btn tiny" data-tool="take" ${this.sail ? 'disabled' : ''}>Take it</button>`
+            : '📜 No contract posted here.'}</div>
         <button class="btn tiny primary" data-tool="retire" ${this.sail || this.worth() < this.target ? 'disabled' : ''}>🏁 Retire rich [R]</button>
         <div class="mk-log">${this.log.map((l) => `<div><small>Day ${l.d}</small> ${esc(l.s)}</div>`).join('')}</div>
       </div>`;
@@ -245,7 +281,7 @@
       this.prevAng = this.ship.ang;
       if (!s.evDone && k >= s.evAt) { s.evDone = true; this.seaEvent(); }
       if (k >= 1 && !this.over) {
-        this.port = s.to; this.sail = null; this.trail = []; this.heel = 0; this.prevAng = null; this.passDays(s.days);
+        this.port = s.to; this.sail = null; this.trail = []; this.heel = 0; this.prevAng = null; this.passDays(s.days); this.checkContract();
         this.h.text(b.x, b.y - 50, `Arrived at ${b.n} · Day ${Math.min(this.day, DAYS)}`, '#bae6fd', 16);
         if (this.day >= DAYS) this.end();
       }
