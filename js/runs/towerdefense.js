@@ -69,14 +69,29 @@
     if (this.breakT > 0 && this.wave > 0) { const bonus = Math.round(this.breakT * 3); this.gold += bonus; this.h.text(W / 2, 90, `Early call +${bonus} gold`, '#fde68a', 16); }
     this.wave++; this.breakT = 0;
     const w = this.wave, n = 8 + w * 2;
-    for (let i = 0; i < n; i++) this.queue.push(w % 3 === 0 && i % 3 === 2 ? 'f1' : 'f0');
+    for (let i = 0; i < n; i++) {
+      const r = Math.random();
+      let kind = 'f0';
+      if (w >= 9 && r < 0.08) kind = 'healer';
+      else if (w >= 7 && r < 0.20) kind = 'shielded';
+      else if (w >= 5 && r < 0.34) kind = 'armored';
+      else if (w >= 3 && r < 0.52) kind = 'fast';
+      else if (w % 3 === 0 && i % 3 === 2) kind = 'f1';
+      this.queue.push(kind);
+    }
     if (w === WAVES) this.queue.push('boss');
     this.h.banner(w === WAVES ? 'FINAL WAVE' : 'WAVE ' + w, w === WAVES ? this.d.boss + ' is coming!' : n + ' enemies incoming', w === WAVES ? '#ff6b6b' : '#93c5fd');
   };
   TD.prototype.spawn = function (kind) {
     const w = this.wave, s = Math.pow(1.18, w - 1) * this.diff;
-    const b = kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12 } : kind === 'f1' ? { hp: 95, speed: 42, h: 58, gold: 12 + w, leak: 2, armor: 3 } : { hp: 26, speed: 62, h: 44, gold: 4 + Math.floor(w / 2), leak: 1 };
-    this.foes.push(Object.assign({}, b, { kind, dist: -20, hp: b.hp * s, max: b.hp * s, slow: 0, flash: 0, armor: (b.armor || 0) * Math.sqrt(s) }));
+    const b = kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
+      : kind === 'f1' ? { hp: 95, speed: 42, h: 58, gold: 12 + w, leak: 2, armor: 3, art: 'f1' }
+        : kind === 'fast' ? { hp: 16, speed: 112, h: 40, gold: 5 + Math.floor(w / 2), leak: 1, art: 'f0', tag: '💨' }
+          : kind === 'armored' ? { hp: 150, speed: 30, h: 66, gold: 16 + w, leak: 3, armor: 9, art: 'f1', tag: '🛡' }
+            : kind === 'shielded' ? { hp: 70, speed: 46, h: 54, gold: 13 + w, leak: 2, shield: 90, art: 'f0', tag: '🔷' }
+              : kind === 'healer' ? { hp: 80, speed: 38, h: 56, gold: 15 + w, leak: 2, mend: 10, art: 'f1', tag: '✚' }
+                : { hp: 26, speed: 62, h: 44, gold: 4 + Math.floor(w / 2), leak: 1, art: 'f0' };
+    this.foes.push(Object.assign({}, b, { kind, dist: -20, hp: b.hp * s, max: b.hp * s, slow: 0, flash: 0, shield: (b.shield || 0) * s, armor: (b.armor || 0) * Math.sqrt(s) }));
   };
 
   /* ---------- input ---------- */
@@ -277,7 +292,11 @@
     else if (this.wave >= WAVES && !this.queue.length && !this.foes.length) this.end(true);
   };
   TD.prototype.hit = function (f, dmg, quiet, src) {
-    const d = Math.max(dmg * 0.25, dmg - (f.armor || 0));
+    let d = Math.max(dmg * 0.25, dmg - (f.armor || 0));
+    if (f.shield > 0) { // a shield takes the damage before the body does
+      const soak = Math.min(f.shield, d); f.shield -= soak; d -= soak;
+      if (f.shield <= 0) this.h.burst(f.x, f.y - f.h * 0.5, 12, '#93c5fd', 200);
+    }
     f.hp -= d; f.flash = 0.08;
     if (!quiet) this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.random() < 0.55 ? Math.round(d).toString() : null, { color: '#fff', size: 12 });
   };
@@ -351,7 +370,9 @@
     }
     // enemies
     for (const f of this.foes.slice().sort((a, b) => a.y - b.y)) {
-      h.anim.sprite(f.kind, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : null, glowSize: 26 });
+      h.anim.sprite(f.art || f.kind, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : null, glowSize: 26 });
+      if (f.tag) h.label(f.tag, f.x, f.y - f.h * 0.7, 12, '#e2e8f0', 'center');
+      if (f.shield > 0) { ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y + f.h * 0.2, f.h * 0.5, f.h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
       h.anim.bar(f, f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
     }
     // projectiles + fx
