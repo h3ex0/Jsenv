@@ -258,7 +258,7 @@
         <span class="tb-key">${t + 1}</span>
         <img src="assets/sprites/${d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${d.gens[t].icon}')">
         <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-cost" data-cost="${t}">🪙 ${this.costOf(t)}</span>
-        ${this.unlocked(t) ? '' : `<span class="tb-lock">🔒 Recruit 1 in Camp</span>`}
+        ${this.unlocked(t) ? '' : ``}
       </button>`).join('')}</div>
       <div class="tb-group">
         <button class="tb-card wide" data-tool="drill"><span class="tb-key">D</span><b>🛡️ Drill troops</b><small data-drill></small><span class="tb-cost" data-drillcost></span></button>

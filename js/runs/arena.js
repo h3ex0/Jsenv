@@ -16,7 +16,7 @@
     { id: 'nova', icon: '💥', name: 'Nova', desc: 'Periodic blast around you', f: (p) => { p.nova++; } }
   ];
 
-  /* Allies: the other five units fight beside the hero once at least one is recruited in camp. */
+  /* Allies: the other five units fight beside the hero all of them, from the first run. */
   const ALLIES = [
     { t: 1, role: 'Bolts', hp: 60, dmg: 0.7, rate: 0.7, range: 300, kind: 'shot' },
     { t: 2, role: 'Tank: draws enemies', hp: 220, dmg: 0.5, rate: 0.6, range: 60, kind: 'melee' },
@@ -379,7 +379,7 @@
       <div class="tb-group">${ALLIES.map((a, i) => { const t = this.tiers[i], on = this.allies.some((x) => x.t === t); return `
         <div class="tb-card ally${on ? '' : ' off'}" data-ally="${t}" title="${esc(this.d.gens[t].name)}: ${a.role}">
           <img src="assets/sprites/${this.d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[t].icon}')">
-          <b>${esc(this.d.gens[t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
+          <b>${esc(this.d.gens[t].name)}</b><small data-st>${a.role}</small>${on ? '' : ''}
         </div>`; }).join('')}</div>
       <div class="tb-group"><div class="tb-sel" data-picks></div></div>`;
   };
@@ -523,7 +523,7 @@
 
   window.RunEngines.arena = {
     label: 'Arena Survival', icon: '🏟️',
-    goal: (d) => `Survive the swarm as the ${d.gens[window.RunHost.heroTier(d.id)].name}, with every unit you have recruited in camp fighting beside you. Attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
+    goal: (d) => `Survive the swarm as the ${d.gens[window.RunHost.heroTier(d.id)].name}, with every unit you have unlocked fighting beside you. Attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
     controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', '<kbd>Space</kbd> dash (i-frames, 2.2s)', '<kbd>4</kbd> blast · <kbd>5</kbd> mend · <kbd>6</kbd> slow', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: Infinity },

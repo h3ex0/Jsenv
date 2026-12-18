@@ -16,7 +16,7 @@
     { id: 'crit', icon: '🎯', name: 'Vital Strikes', desc: '+15% critical hit chance', apply: (p) => { p.crit += 0.15; } }
   ];
 
-  /* Party: every other unit recruited in camp follows the hero in single file and fights on its own. */
+  /* Party: every other unit unlocked follows the hero in single file and fights on its own. */
   const PARTY = [
     { t: 1, role: 'Shoots 4 tiles', hp: 16, atk: 2.5, range: 4, kind: 'shot' },
     { t: 2, role: 'Tank: enemies hit it first', hp: 34, atk: 1.5, range: 1, kind: 'melee', def: 2, taunt: true },
@@ -366,7 +366,7 @@
       <div class="tb-group">${PARTY.map((a) => { const on = this.party.some((x) => x.t === a.t); return `
         <div class="tb-card ally${on ? '' : ' off'}" data-ally="${a.t}" title="${esc(this.d.gens[a.t].name)}: ${a.role}">
           <img src="assets/sprites/${this.d.id}/u${a.t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[a.t].icon}')">
-          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
+          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? '' : ''}
         </div>`; }).join('')}</div>
       <div class="tb-group"><div class="tb-sel" data-perks></div></div>`;
   };
@@ -552,7 +552,7 @@
 
   window.RunEngines.dungeon = {
     label: 'Dungeon Crawl', icon: '🗝️',
-    goal: (d) => `Lead your party as the ${d.gens[0].name}: every unit recruited in camp follows and fights beside you. Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
+    goal: (d) => `Lead your party as the ${d.gens[0].name}: every unit you have unlocked follows and fights beside you. Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
     controls: ['<kbd>WASD</kbd>/arrows or click to move', 'Bump an enemy to attack', '<kbd>Space</kbd> wait · <kbd>Q</kbd> potion', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: 'Thick Skin', icon: '❤️', desc: '+5 starting HP', base: 120, max: Infinity },

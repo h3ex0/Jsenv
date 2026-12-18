@@ -20,7 +20,7 @@
     const c = NC[Math.floor(r() * NC.length)];
     return c === 'xX' ? 'xX' + n + 'Xx' : n + c;
   }
-  const GENERIC_CHAT = ['gz!', 'lol', 'anyone online?', 'brb', 'this server is the best', 'how do I ascend?', 'just hit a new milestone',
+  const GENERIC_CHAT = ['gz!', 'lol', 'anyone online?', 'brb', 'this server is the best', 'how do I beat wave 12?', 'just hit a new milestone',
     'idle gang rise up', 'gg', 'guild recruiting, PM me', 'what tier are you on?', 'afk farming', 'ty for the tip', 'nice', 'servers lagging?'];
   const REPLIES = ['gz', 'nice one', 'welcome!', 'lol same', 'gl hf', 'o7', 'true', 'haha', '+1'];
 
@@ -85,7 +85,7 @@
       if (s.total > 0) { started++; lv += E.level(d.id); }
     });
     $('#topstats').innerHTML =
-      `<span>Realm Power <b>${fmt(lv)}</b></span><span>Worlds joined <b>${started}/30</b></span>`;
+      `<span>Worlds joined <b>${started}/30</b></span>`;
   }
 
   /* ---------- dashboard ---------- */
@@ -105,7 +105,7 @@
         <div class="hero-body">
           <div class="hero-kicker">30 worlds · one realm</div>
           <h1>Realm Hub</h1>
-          <p>Thirty idle MMORPGs running at once. Raise armies, slay world bosses and ascend. Every world keeps growing, even while you're away.</p>
+          <p>Thirty worlds, each one a real run: build a line, hold a lane, clear a dungeon. Nothing ticks while you are away.</p>
           <div class="row"><a class="btn primary big" id="hero-play" href="#/">▶ Play</a><span class="hero-name" id="hero-name"></span></div>
         </div>
       </section>
@@ -339,22 +339,6 @@
     if (n > 0 && n % 25 === 0) toast(`${d.gens[i].icon} <b>${esc(d.gens[i].name)}</b> milestone ${n}! Output ×2`);
   }
 
-  function askAscend() {
-    const { d } = current, g = E.prestigeGain(d.id);
-    if (g < 1) return;
-    modal(`<h2>Ascend in ${esc(d.name)}?</h2>
-      <p>You will gain <b>${g} ${esc(d.prestige)}</b> (+${g * 10}% production forever) and climb the leaderboard.</p>
-      <p class="muted">Your ${esc(d.cur)}, recruits and upgrades in this world reset. Other worlds are not affected.</p>
-      <div class="row"><button class="btn primary" id="asc-yes">Ascend</button><button class="btn" id="asc-no">Not yet</button></div>`);
-    $('#asc-yes').onclick = () => {
-      E.prestige(d.id); closeModal(); E.save();
-      pushChat(d.id, { sys: true, text: `You ascended and gained ${g} ${d.prestige}!` });
-      toast(`✦ Ascended! +${g} ${esc(d.prestige)}`); current.upSig = ''; updateGame();
-    };
-    $('#asc-no').onclick = closeModal;
-  }
-
-  /* ----- twists ----- */
   function spawnGolden() {
     const { tw, d } = current;
     const st = $('#stage'); if (!st) return;
@@ -432,8 +416,7 @@
     const setTxt = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
     if (current.run) {
       const r = window.RunHost.rs(id);
-      $('#g-level').textContent = r.asc ? `Best wave ${r.asc.bestWave} · ${r.asc.count} ascensions · ✨ ${fmt(r.asc.shards)} shards`
-        : `Best ${fmt(r.best)} · ${r.wins} wins · difficulty ${r.maxLevel} unlocked`;
+      $('#g-level').textContent = (r.asc ? `Best wave ${r.asc.bestWave} · ` : '') + `Best ${fmt(r.best)} · ${r.wins} wins · difficulty ${r.maxLevel} unlocked`;
       updateArmory();
     } else {
       $('#g-cv').textContent = fmt(E.clickValue(id));
@@ -516,8 +499,8 @@
         </div>
         <div class="col">
           <div class="panel"><h2>How a run works</h2>
-            <p class="muted small" style="margin:0 0 8px">Every unit, tower and ability is unlocked from the first run. Gold is earned inside the run and spent inside the run. The Armory on the left is the only thing that carries over, and it is paid for with what runs earn.</p>
-            <p class="muted small" style="margin:0">Nothing here ticks while you are away: no idle income, no clicks to farm, no ascension loop.</p>
+            <p class="muted small" style="margin:0 0 8px">Every unit, tower and ability is open from the first run. Gold is earned inside the run and spent inside the run. The Armory on the left is the only thing that carries over, and it is paid for with what runs earn.</p>
+            <p class="muted small" style="margin:0">Nothing here ticks while you are away.</p>
           </div>
         </div>
         <div class="col col-side">
