@@ -267,6 +267,10 @@
     if (Math.random() < p.dodge) { this.h.text(this.sx(p.x), this.sy(p.y) - 40, 'DODGE', '#86efac', 14); return; }
     const dmg = Math.max(1, Math.round(e.atk * rand(0.8, 1.2) - p.def));
     p.hp -= dmg; p.flash = 0.2; this.route = [];
+    if (!e.boss && (e.rank || 1) < 3) { // a mob that draws blood gets promoted
+      e.rank = (e.rank || 1) + 1; e.max *= 1.3; e.hp = Math.min(e.max, e.hp * 1.3 + 2); e.atk *= 1.2;
+      this.h.text(this.sx(e.x), this.sy(e.y) - 52, 'RANK ' + ['', 'I', 'II', 'III'][e.rank], '#f0abfc', 13);
+    }
     const me = this.pix(p), fo = this.pix(e);
     this.h.anim.lunge(fo, me.x, me.y, 14);
     this.h.anim.hit(me, fo.x, fo.y, '-' + dmg, { color: '#f87171', size: 17 });
@@ -513,6 +517,7 @@
       if (!this.vis[e.y][e.x]) continue;
       const bx = e.dx * TS + TS / 2, by = OY + e.dy * TS + TS - 2;
       if (e.tag) h.label(e.tag, this.sx(e.x), this.sy(e.y) - 34, 12, '#e2e8f0', 'center');
+      if (e.rank > 1) h.label(['', 'I', 'II', 'III'][e.rank], this.sx(e.x), this.sy(e.y) - 48, 13, '#f0abfc', 'center');
       h.anim.sprite(e.art || e.kind, this.pix(e), bx, by, e.boss ? 78 : e.kind === 'f1' || e.kind === 'brute' ? 56 : 48, { flash: e.flash, alpha: e.asleep ? 0.75 : 1, glow: e.boss ? 'rgba(255,60,60,.8)' : null });
       if (e.asleep) h.label('z', bx + 16, by - 50 - Math.sin(this.t * 2 + e.x) * 4, 14, '#c7d2fe');
       if (e.hp < e.max) h.anim.bar(e, bx - 18, by - (e.boss ? 84 : 56), 36, 4, e.hp / e.max, '#ef4444');

@@ -291,6 +291,11 @@
     if (this.lives <= 0) this.end(false);
     else if (this.wave >= WAVES && !this.queue.length && !this.foes.length) this.end(true);
   };
+  TD.prototype.rankUp = function (f) {
+    f.rank = (f.rank || 1) + 1; f.max *= 1.3; f.hp = Math.min(f.max, f.hp * 1.3 + f.max * 0.08);
+    f.armor = (f.armor || 0) + 1.5; f.gold = Math.round((f.gold || 4) * 1.25);
+    this.h.burst(f.x, f.y - f.h * 0.5, 10, '#f0abfc', 200);
+  };
   TD.prototype.hit = function (f, dmg, quiet, src) {
     let d = Math.max(dmg * 0.25, dmg - (f.armor || 0));
     if (f.shield > 0) { // a shield takes the damage before the body does
@@ -372,6 +377,7 @@
     for (const f of this.foes.slice().sort((a, b) => a.y - b.y)) {
       h.anim.sprite(f.art || f.kind, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : null, glowSize: 26 });
       if (f.tag) h.label(f.tag, f.x, f.y - f.h * 0.7, 12, '#e2e8f0', 'center');
+      if (f.rank > 1) h.label(['', 'I', 'II', 'III', 'IV', 'V'][f.rank], f.x, f.y - f.h * 0.95, 13, '#f0abfc', 'center');
       if (f.shield > 0) { ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y + f.h * 0.2, f.h * 0.5, f.h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
       h.anim.bar(f, f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
     }

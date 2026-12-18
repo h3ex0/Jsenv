@@ -189,6 +189,11 @@
     // foes chase, push apart, shoot
     for (const f of this.foes) {
       f.flash = Math.max(0, f.flash - dt);
+      // mobs rank up on their own: survive long enough and the same grunt comes back stronger
+      if (!f.boss && (f.rank || 1) < 5) {
+        f.life = (f.life || 0) + dt;
+        if (f.life > 14) { f.life = 0; this.rankUp(f); }
+      }
       if (f.mend) { // a mender heals the swarm around it
         for (const o of this.foes) if (o !== f && o.hp > 0 && o.hp < o.max && Math.hypot(o.x - f.x, o.y - f.y) < 150) o.hp = Math.min(o.max, o.hp + f.mend * dt);
       }
@@ -310,6 +315,11 @@
   Arena.prototype.allyHurt = function (a, dmg) {
     a.hp -= dmg; a.inv = 0.5;
     if (a.hp <= 0) { a.down = RESPAWN; this.h.anim.die(a, a.key, ALLY_H, { fromX: a.x + 30, color: '#94a3b8', flip: a.face < 0 }); this.h.text(a.x, a.y - 70, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); }
+  };
+  Arena.prototype.rankUp = function (f) {
+    f.rank = (f.rank || 1) + 1; f.max *= 1.3; f.hp = Math.min(f.max, f.hp * 1.3 + f.max * 0.1);
+    f.dmg *= 1.2; f.h *= 1.07; f.xp = Math.round((f.xp || 1) * 1.3);
+    this.h.burst(f.x, f.y - f.h * 0.5, 10, '#f0abfc', 200);
   };
   Arena.prototype.hurt = function (f, dmg, src) {
     let d = dmg * rand(0.9, 1.1); f.flash = 0.08;
@@ -461,6 +471,7 @@
       else {
         const f = a.f;
         if (f.tag) h.label(f.tag, f.x, f.y - f.h - 12, 13, '#e2e8f0', 'center');
+        if (f.rank > 1) h.label(['', 'I', 'II', 'III', 'IV', 'V'][f.rank], f.x, f.y - f.h - 26, 14, '#f0abfc', 'center');
         if (f.shield > 0) { // the shield reads as a ring until it breaks
           ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(f.x, f.y - f.h * 0.5, f.w ? f.w * 0.6 : 22, f.h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
