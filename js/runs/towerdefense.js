@@ -126,6 +126,7 @@
     else if (e.code === 'KeyN' || e.code === 'Space') this.startWave();
     else if (e.code === 'KeyU' && this.sel) this.upgrade();
     else if (e.code === 'KeyS' && this.sel) this.sell();
+    else if (e.code === 'KeyC' && this.sel) this.combine();
     else if (e.code === 'KeyT' && this.sel) this.cycleMode();
     else if (e.code === 'KeyR') this.overcharge();
     else if (e.code === 'KeyX') { this.place = null; this.sel = null; }
@@ -173,6 +174,19 @@
         <button class="tb-card wide" data-tool="oc"><span class="tb-key">R</span><b>⚡ Overcharge</b><small data-oc></small><i class="tb-cd" data-occd></i></button>
       </div>`;
   };
+  /* Two towers of the same kind standing next to each other merge into one a level higher: the pair
+     gives up one spot on the board and keeps everything both of them were worth. */
+  TD.prototype.partner = function (t) {
+    return this.towers.find((o) => o !== t && o.type === t.type && o.lv === t.lv && Math.abs(o.c - t.c) + Math.abs(o.r - t.r) === 1);
+  };
+  TD.prototype.combine = function () {
+    const t = this.sel; if (!t) return;
+    const o = this.partner(t); if (!o) return;
+    this.towers = this.towers.filter((x) => x !== o);
+    t.lv += 1; t.spent += o.spent;
+    this.h.burst(t.x, t.y, 26, '#fde68a', 240); this.h.shake(6);
+    this.h.text(t.x, t.y - 30, 'COMBINED · Lv ' + t.lv, '#fde68a', 16);
+  };
   TD.prototype.tool = function (t) {
     if (t[0] === 't') { const i = +t[1]; if (this.unlocked(i)) { this.place = this.place === i ? null : i; this.sel = null; } }
     if (t === 'wave') this.startWave();
@@ -180,6 +194,7 @@
     if (t === 'sell') this.sell();
     if (t === 'mode') this.cycleMode();
     if (t === 'oc') this.overcharge();
+    if (t === 'comb') this.combine();
   };
   TD.prototype.toolbarUpdate = function (tb) {
     tb.querySelectorAll('[data-tool^="t"]').forEach((b) => { const i = +b.dataset.tool[1]; b.disabled = !this.unlocked(i) || this.gold < TOWERS[i].cost; b.classList.toggle('aiming', this.place === i);
@@ -194,7 +209,7 @@
       oc.querySelector('[data-occd]').style.height = (this.ocCd / 45 * 100) + '%';
     }
     const sel = tb.querySelector('[data-sel]');
-    const sig = this.sel ? this.sel.type + ':' + this.sel.lv + ':' + (this.gold >= this.upCost(this.sel)) + ':' + (this.sel.mode || 'first') : 'none';
+    const sig = this.sel ? this.sel.type + ':' + this.sel.lv + ':' + (this.gold >= this.upCost(this.sel)) + ':' + (this.sel.mode || 'first') + ':' + (this.partner(this.sel) ? 'p' : '-') : 'none';
     if (sel.dataset.sig !== sig) {
       sel.dataset.sig = sig;
       if (!this.sel) sel.innerHTML = '<small class="muted">Click a tower to upgrade or sell it.<br>Shift-click to place several.</small>';
@@ -203,7 +218,8 @@
         sel.innerHTML = `<b>${esc(nm)} · Lv ${t.lv}</b>
           <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}>⬆ Lv ${t.lv + 1} [U] 💠 ${this.upCost(t)}</button>
           <button class="btn tiny" data-tool="sell">Sell [S] +${Math.round(t.spent * 0.7)}</button>
-          <button class="btn tiny" data-tool="mode">🎯 ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>`;
+          <button class="btn tiny" data-tool="mode">🎯 ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>
+          <button class="btn tiny" data-tool="comb" ${this.partner(t) ? '' : 'disabled'}>⇄ Combine [C] ${this.partner(t) ? '→ Lv ' + (t.lv + 1) : 'needs a neighbour'}</button>`;
       }
     }
   };
