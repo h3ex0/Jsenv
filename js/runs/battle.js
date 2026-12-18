@@ -19,6 +19,14 @@
     { cost: 320, hp: 950, dmg: 70, rate: 1.3, range: 80, speed: 46, h: 118, splash: 70 }
   ];
   const FREE_TIERS = 3;
+  /* Four abilities, each on its own cooldown, so a fight is something you play, not something you watch.
+     Every one of them is a decision: spend the meteor now on this wave or hold it for the champion. */
+  const ABILITIES = [
+    { id: 'meteor', key: 'Q', icon: '☄️', name: 'Meteor', aim: true, cd: 32, tint: '#f0abfc', desc: 'click the lane: a blast that guts a push' },
+    { id: 'rally', key: 'W', icon: '🔥', name: 'Rally', cd: 45, tint: '#fbbf24', desc: 'your line hits 60% harder for 8s' },
+    { id: 'frost', key: 'E', icon: '❄️', name: 'Frost', cd: 40, tint: '#7dd3fc', desc: 'enemies crawl at a third speed for 5s' },
+    { id: 'mend', key: 'R', icon: '💚', name: 'Mend', cd: 55, tint: '#4ade80', desc: 'heal your units 35%, your keep 8%' }
+  ];
 
   function Battle(host, o) {
     this.h = host; this.lvl = o.level; this.diff = o.diff; this.d = host.d; this.G = host.G;
@@ -31,7 +39,8 @@
     this.fort = { hp: 2000 * this.diff, max: 2000 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
-    this.abilCd = 0; this.abilMax = 35 / (1 + 0.08 * m('tactics')); this.aiming = false;
+    this.abCd = ABILITIES.map(() => 0); this.abMax = ABILITIES.map((a) => a.cd / (1 + 0.08 * m('tactics')));
+    this.aiming = -1; this.rallyT = 0; this.frostT = 0; this.castT = [0, 0, 0, 0];
     this.over = false;
     this.field = Object.assign({ skyA: null, skyB: null, groundA: null, groundB: null, motif: null, castleHue: null },
       (window.RUN_THEMES[host.id] || {}).lane || {});
@@ -99,18 +108,34 @@
     if (kind === 'boss') { this.h.banner(this.d.boss.toUpperCase(), 'The enemy champion takes the field!', '#ff6b6b'); this.h.shake(14); }
   };
 
-  Battle.prototype.useAbility = function (x) {
-    if (this.abilCd > 0) return;
-    this.abilCd = this.abilMax; this.aiming = false;
-    this.h.flash(0.4); this.h.shake(20);
-    this.h.banner(this.G[11].toUpperCase(), '', '#f0abfc');
-    for (const f of this.foes) {
-      if (Math.abs(f.x - x) < 150) {
-        const dmg = f.boss ? f.max * 0.12 : f.max * 0.45 + 60;
-        this.hurt(f, dmg, true);
+  Battle.prototype.ready = function (i) { return this.abCd[i] <= 0 && !this.over; };
+  Battle.prototype.castAbility = function (i, x) {
+    const a = ABILITIES[i];
+    if (!a || !this.ready(i)) return;
+    if (a.aim && x == null) { this.aiming = this.aiming === i ? -1 : i; return; }
+    this.abCd[i] = this.abMax[i]; this.castT[i] = 1.2;
+    if (this.aiming === i) this.aiming = -1;
+    this.h.shake(a.id === 'meteor' ? 18 : 8);
+    if (a.id === 'meteor') {
+      this.h.flash(0.35);
+      this.h.banner(this.G[11].toUpperCase(), 'The sky answers', '#f0abfc');
+      for (const f of this.foes) {
+        if (Math.abs(f.x - x) < 150) this.hurt(f, f.boss ? f.max * 0.12 : f.max * 0.45 + 60, true);
       }
+      for (let k = 0; k < 6; k++) this.h.burst(x + rand(-120, 120), GROUND - rand(10, 60), 25, '#f0abfc', 380);
+    } else if (a.id === 'rally') {
+      this.rallyT = 8;
+      this.h.banner('RALLY!', '+60% damage for 8s', '#fbbf24');
+      for (const u of this.units) this.h.burst(u.x, GROUND - u.h * 0.5, 8, '#fbbf24', 180);
+    } else if (a.id === 'frost') {
+      this.frostT = 5;
+      this.h.banner('FROST', 'The enemy line slows to a crawl', '#7dd3fc');
+      for (const f of this.foes) this.h.burst(f.x, GROUND - f.h * 0.5, 8, '#7dd3fc', 160);
+    } else if (a.id === 'mend') {
+      for (const u of this.units.concat(this.pending)) { u.hp = Math.min(u.max, u.hp + u.max * 0.35); this.h.burst(u.x, GROUND - u.h * 0.5, 6, '#4ade80', 150); }
+      this.keep.hp = Math.min(this.keep.max, this.keep.hp + this.keep.max * 0.08);
+      this.h.banner('MEND', 'Wounds close along the line', '#4ade80');
     }
-    for (let i = 0; i < 6; i++) this.h.burst(x + rand(-120, 120), GROUND - rand(10, 60), 25, '#f0abfc', 380);
   };
 
   /** from: the attacker (for recoil direction); crit and big hits read larger and shake the screen. */
@@ -118,7 +143,10 @@
     u.hp -= dmg;
     this.h.anim.hit(u, from ? from.x : u.x - u.side * 10, u.y, dmg, { crit, big: big || (from && from.boss), color: u.side === 1 ? '#fca5a5' : '#fff', size: 13 });
   };
-  Battle.prototype.roll = function (u) { const crit = Math.random() < 0.08; return { dmg: u.dmg * rand(0.9, 1.1) * (crit ? 1.5 : 1), crit }; };
+  Battle.prototype.roll = function (u) {
+    const crit = Math.random() < 0.08, rally = u.side === 1 && this.rallyT > 0 ? 1.6 : 1;
+    return { dmg: u.dmg * rand(0.9, 1.1) * (crit ? 1.5 : 1) * rally, crit };
+  };
 
   /* ---------- toolbar ---------- */
   Battle.prototype.toolbarHTML = function () {
@@ -127,14 +155,19 @@
       <button class="tb-card" data-tool="u${t}" title="${esc(d.gens[t].name)}: ${ROLES[t]}">
         <span class="tb-key">${t + 1}</span>
         <img src="assets/sprites/${d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${d.gens[t].icon}')">
-        <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-cost">🪙 ${u.cost}</span>
+        <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-cost" data-cost="${t}">🪙 ${this.costOf(t)}</span>
         ${this.unlocked(t) ? '' : `<span class="tb-lock">🔒 Recruit 1 in Camp</span>`}
       </button>`).join('')}</div>
       <div class="tb-group">
         <button class="tb-card wide" data-tool="drill"><span class="tb-key">D</span><b>🛡️ Drill troops</b><small data-drill></small><span class="tb-cost" data-drillcost></span></button>
         <button class="tb-card wide" data-tool="income"><span class="tb-key">I</span><b>📈 Raise income</b><small data-inc></small><span class="tb-cost" data-inccost></span></button>
-        <button class="tb-card wide ult" data-tool="ability"><span class="tb-key">Q</span><b>🌟 ${esc(this.G[11])}</b><small>Click the lane to strike</small><i class="tb-cd"></i></button>
-      </div>`;
+      </div>
+      <div class="tb-group ab-row">${ABILITIES.map((a, i) => `
+        <button class="tb-card ab" data-tool="ab${i}" data-ab="${i}" title="${esc(a.name)}: ${esc(a.desc)}">
+          <span class="tb-key">${a.key}</span><b>${a.icon} ${esc(a.id === 'meteor' ? this.G[11] : a.name)}</b>
+          <small>${esc(a.id === 'meteor' ? 'click the lane' : a.name === 'Rally' ? '+60% dmg 8s' : a.name === 'Frost' ? 'slow 5s' : 'heal 35%')}</small>
+          <i class="tb-cd" data-abcd="${i}"></i>
+        </button>`).join('')}</div>`;
   };
   /* Drill: the lane only holds so many bodies, so spare gold makes every unit tougher instead. */
   Battle.prototype.drillCost = function () { return Math.round(150 * Math.pow(1.45, this.drillLv)); };
@@ -147,19 +180,20 @@
   };
   Battle.prototype.incCost = function () { return Math.round(90 * Math.pow(1.6, this.incLv)); };
   Battle.prototype.tool = function (t) {
-    if (t[0] === 'u') this.deploy(+t[1]);
+    if (t.slice(0, 2) === 'ab') this.castAbility(+t.slice(2));
+    else if (t[0] === 'u') this.deploy(+t[1]);
     if (t === 'income') this.raiseIncome();
     else if (t === 'drill') this.drill();
-    if (t === 'ability' && this.abilCd <= 0) this.aiming = !this.aiming;
+
   };
   Battle.prototype.raiseIncome = function () {
     const c = this.incCost();
     if (this.gold < c) return;
     this.gold -= c; this.incLv++; this.income += 4;
-    this.h.text(160, GROUND - 150, '+4 gold/s', '#fde68a', 16);
   };
   Battle.prototype.toolbarUpdate = function (tb) {
-    tb.querySelectorAll('[data-tool^="u"]').forEach((b) => { const t = +b.dataset.tool[1]; b.disabled = !this.unlocked(t) || this.gold < this.costOf(t); });
+    tb.querySelectorAll('[data-tool^="u"]').forEach((b) => { const t = +b.dataset.tool[1]; b.disabled = !this.unlocked(t) || this.gold < this.costOf(t);
+      const c = b.querySelector('[data-cost]'); if (c) { const txt = '🪙 ' + this.costOf(t); if (c.textContent !== txt) c.textContent = txt; } });
     const dr = tb.querySelector('[data-tool="drill"]');
     dr.disabled = this.gold < this.drillCost();
     dr.querySelector('[data-drill]').textContent = `+12% all units (level ${this.drillLv})`;
@@ -168,20 +202,30 @@
     inc.disabled = this.gold < this.incCost();
     inc.querySelector('[data-inc]').textContent = `+4/s (now ${Math.round(this.income)}/s)`;
     inc.querySelector('[data-inccost]').textContent = '🪙 ' + this.incCost();
-    const ab = tb.querySelector('[data-tool="ability"]');
-    ab.disabled = this.abilCd > 0; ab.classList.toggle('aiming', this.aiming);
-    ab.querySelector('.tb-cd').style.height = (this.abilCd / this.abilMax * 100) + '%';
+    tb.querySelectorAll('[data-ab]').forEach((b) => {
+      const i = +b.dataset.ab;
+      b.disabled = this.abCd[i] > 0;
+      b.classList.toggle('aiming', this.aiming === i);
+      const cd = b.querySelector('[data-abcd]');
+      cd.style.height = (this.abCd[i] / this.abMax[i] * 100) + '%';
+      const secs = Math.ceil(this.abCd[i]);
+      b.classList.toggle('cooling', this.abCd[i] > 0);
+      if (secs !== b._secs) { b._secs = secs; b.title = secs > 0 ? `${ABILITIES[i].name}: ready in ${secs}s` : `${ABILITIES[i].name}: ${ABILITIES[i].desc}`; }
+    });
   };
   Battle.prototype.key = function (e) {
     const n = +e.key;
     if (n >= 1 && n <= 6) this.deploy(n - 1);
     else if (e.code === 'KeyI') this.raiseIncome();
     else if (e.code === 'KeyD') this.drill();
-    else if (e.code === 'KeyQ') { if (this.abilCd <= 0) this.aiming = !this.aiming; }
+    else if (e.code === 'KeyQ') this.castAbility(0);
+    else if (e.code === 'KeyW') this.castAbility(1);
+    else if (e.code === 'KeyE') this.castAbility(2);
+    else if (e.code === 'KeyR') this.castAbility(3);
     else return false;
   };
   Battle.prototype.pointer = function (type, x) {
-    if (type === 'down' && this.aiming) this.useAbility(x);
+    if (type === 'down' && this.aiming >= 0) this.castAbility(this.aiming, x);
   };
 
   /* ---------- simulation ---------- */
@@ -189,7 +233,8 @@
     if (this.over) return;
     this.t += dt;
     this.gold += this.income * dt;
-    this.abilCd = Math.max(0, this.abilCd - dt);
+    for (let i = 0; i < this.abCd.length; i++) { this.abCd[i] = Math.max(0, this.abCd[i] - dt); if (this.castT[i] > 0) this.castT[i] = Math.max(0, this.castT[i] - dt); }
+    this.rallyT = Math.max(0, this.rallyT - dt); this.frostT = Math.max(0, this.frostT - dt);
     // enemy spawns, escalating
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
@@ -204,7 +249,8 @@
     for (const list of [this.units, this.foes]) list.sort((a, b) => (b.x - a.x) * b.side); // front of each army first
     const all = this.units.concat(this.foes);
     for (const u of all) {
-      u.cd -= dt;
+      const chilled = u.side === -1 && this.frostT > 0;
+      u.cd -= dt * (chilled ? 0.5 : 1);
       const enemies = u.side === 1 ? this.foes : this.units, friends = u.side === 1 ? this.units : this.foes;
       // nearest enemy ahead, measured edge to edge
       let tgt = null, best = 1e9;
@@ -218,7 +264,7 @@
         // the nearest friend ahead: keep one body width of space, or swap a melee unit past a ranged one that holds position
         let ahead = null, room = 1e9;
         for (const f of friends) { if (f === u) continue; const r = (f.x - u.x) * u.side - (f.w + u.w) / 2; if (r > -1 && r < room) { room = r; ahead = f; } }
-        const step = Math.min(u.speed * dt, Math.max(0, room - gap));
+        const step = Math.min(u.speed * (chilled ? 0.35 : 1) * dt, Math.max(0, room - gap));
         if (step > 0) u.x += u.side * step;
         else if (ahead && !u.ranged && ahead.ranged && ahead.cd > -0.5) this.leapfrog(u, ahead, friends, gap);
       }
@@ -284,7 +330,7 @@
   Battle.prototype.attackBase = function (u, base) {
     if (u.cd > 0) return;
     u.cd = u.rate; this.h.anim.lunge(u, base.x, u.y, Math.min(u.h * 0.2, 22));
-    const dmg = u.dmg * (u.boss ? 2 : 1);
+    const dmg = u.dmg * (u.boss ? 2 : 1) * (u.side === 1 && this.rallyT > 0 ? 1.6 : 1);
     base.hp -= dmg;
     if (u.side === 1) this.dealt += dmg;
     this.h.text(base.x + rand(-20, 20), GROUND - 170, Math.round(dmg).toString(), u.side === 1 ? '#fde68a' : '#f87171', 14, 0.7);
@@ -467,6 +513,21 @@
     const all = this.units.concat(this.foes).sort((a, b) => a.y - b.y);
     for (const u of all) {
       h.anim.sprite(u.key, u, u.x, u.y, u.h, { glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 });
+      // abilities read on the units themselves: a chilled enemy turns blue, a rallied line glows gold
+      if (u.side === 1 && this.rallyT > 0) {
+        const cy = u.y - u.h * 0.45, r = u.h * 0.8;
+        const g = ctx.createRadialGradient(u.x, cy, r * 0.15, u.x, cy, r);
+        g.addColorStop(0, `rgba(251,191,36,${0.26 + 0.1 * Math.sin(this.t * 9)})`); g.addColorStop(1, 'rgba(251,191,36,0)');
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(u.x, cy, u.w * 0.72, u.h * 0.66, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      if (u.side === -1 && this.frostT > 0) {
+        const cy = u.y - u.h * 0.45, r = u.h * 0.8;
+        const g = ctx.createRadialGradient(u.x, cy, r * 0.2, u.x, cy, r);
+        g.addColorStop(0, 'rgba(125,211,252,.30)'); g.addColorStop(1, 'rgba(125,211,252,0)');
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(u.x, cy, u.w * 0.72, u.h * 0.66, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
       if (u.hp < u.max) h.anim.bar(u, u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
     }
     // HUD
@@ -476,11 +537,11 @@
     x += h.pill(`🪙 ${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, 44, '#fde68a') + 8;
     x += h.pill(`⚔️ ${this.kills} slain`, x, 44) + 8;
     h.pill(`⏱ ${Math.floor(this.t)}s · Lv ${this.lvl}`, x, 44);
-    if (this.aiming) {
-      const p = h.pointer;
-      ctx.strokeStyle = '#f0abfc'; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+    if (this.aiming >= 0) {
+      const p = h.pointer, a = ABILITIES[this.aiming];
+      ctx.strokeStyle = a.tint; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
       ctx.strokeRect(p.x - 150, GROUND - 150, 300, 170); ctx.setLineDash([]);
-      h.label('Click to cast ' + this.G[11], p.x, GROUND - 165, 14, '#f0abfc', 'center');
+      h.label('Click to cast ' + a.name, p.x, GROUND - 165, 14, a.tint, 'center');
     }
     if (this.t < 6) h.label('Deploy units with the cards below (keys 1–6) →', 200, 110, 15, '#e5e7eb');
   };
@@ -488,7 +549,7 @@
   window.RunEngines.battle = {
     label: 'Lane Battle', icon: '⚔️',
     goal: (d) => `Deploy your army down the lane and destroy the enemy fortress before ${d.boss}'s forces break your keep.`,
-    controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>I</kbd> raise income', '<kbd>D</kbd> drill troops', '<kbd>Q</kbd> ultimate, then click to aim', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>I</kbd> raise income', '<kbd>D</kbd> drill troops', '<kbd>Q</kbd> meteor, then click the lane', '<kbd>W</kbd> rally · <kbd>E</kbd> frost · <kbd>R</kbd> mend', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'War Chest', icon: '💰', desc: '+40 starting gold', base: 120, max: 10 },
       { k: 'arms', name: 'Forge ' + G[1] + 's', icon: G[2], desc: '+8% unit damage and HP', base: 200, max: 15 },
