@@ -53,7 +53,10 @@
     const k = this.diff * (1 + this.t / 120);
     const b = kind === 'boss' ? { hp: 1500 * this.diff, speed: 48, h: 190, dmg: 25, r: 50, xp: 40 }
       : kind === 'elite' ? { hp: 190 * k, speed: 54, h: 124, dmg: 19, r: 30, xp: 14, art: 'f1', elite: true }
-      : kind === 'f1' ? { hp: 55 * k, speed: 62, h: 80, dmg: 11, r: 20, xp: 4, shooter: this.t > 50 && Math.random() < 0.5 }
+      : kind === 'shield' ? { hp: 85 * k, speed: 48, h: 82, dmg: 12, r: 23, xp: 5, art: 'f1', shield: 55 * k, tag: '🔷' }
+        : kind === 'bomber' ? { hp: 34 * k, speed: 104, h: 58, dmg: 30, r: 17, xp: 4, art: 'f0', bomb: true, tag: '💣' }
+          : kind === 'mender' ? { hp: 70 * k, speed: 40, h: 74, dmg: 4, r: 20, xp: 6, art: 'f1', mend: 7, tag: '✚' }
+            : kind === 'f1' ? { hp: 55 * k, speed: 62, h: 80, dmg: 11, r: 20, xp: 4, shooter: this.t > 50 && Math.random() < 0.5 }
         : { hp: 16 * k, speed: 80 + rand(-10, 10), h: 62, dmg: 5, r: 15, xp: 1 };
     const f = Object.assign({ kind, x, y, max: b.hp, flash: 0, shootT: rand(1.5, 3) }, b);
     this.foes.push(f);
@@ -124,7 +127,13 @@
       this.spawnT = Math.max(0.28, 1.4 - this.t * 0.0055) * (this.boss ? 3 : 1);
       if (this.foes.length < 140) {
         const r = Math.random();
-        this.spawn(r < 0.05 && this.t > 35 ? 'elite' : r < 0.14 + this.t * 0.0015 ? 'f1' : 'f0');
+        let kind = 'f0';
+        if (r < 0.05 && this.t > 35) kind = 'elite';
+        else if (r < 0.10 && this.t > 25) kind = 'bomber';
+        else if (r < 0.16 && this.t > 45) kind = 'shield';
+        else if (r < 0.20 && this.t > 65) kind = 'mender';
+        else if (r < 0.34 + this.t * 0.0015) kind = 'f1';
+        this.spawn(kind);
       }
     }
     if (!this.boss && !this.bossDead && this.t >= BOSS_AT) this.spawn('boss');
@@ -180,6 +189,19 @@
     // foes chase, push apart, shoot
     for (const f of this.foes) {
       f.flash = Math.max(0, f.flash - dt);
+      if (f.mend) { // a mender heals the swarm around it
+        for (const o of this.foes) if (o !== f && o.hp > 0 && o.hp < o.max && Math.hypot(o.x - f.x, o.y - f.y) < 150) o.hp = Math.min(o.max, o.hp + f.mend * dt);
+      }
+      if (f.bomb) { // a bomber runs at you and bursts: kill it at range or take the hit
+        const bd = Math.hypot(p.x - f.x, p.y - f.y);
+        if (bd < 66) {
+          f.hp = 0;
+          this.rings.push({ x: f.x, y: f.y, r: 92, life: 0.4 });
+          this.h.burst(f.x, f.y - 20, 20, '#fb923c', 300); this.h.shake(10);
+          if (bd < 92) this.ouch(f.dmg, f.x, f.y);
+          continue;
+        }
+      }
       // chase whoever is nearest: the hero or a standing ally (the tank pulls harder)
       let tx = p.x, ty = p.y, tb = Math.hypot(p.x - f.x, p.y - f.y), ta = null;
       if (f.kind !== 'boss') for (const a of this.allies) { if (a.down > 0) continue; const d = Math.hypot(a.x - f.x, a.y - f.y) * (a.t === 2 ? 0.6 : 1); if (d < tb) { tb = d; tx = a.x; ty = a.y; ta = a; } }
@@ -290,7 +312,12 @@
     if (a.hp <= 0) { a.down = RESPAWN; this.h.anim.die(a, a.key, ALLY_H, { fromX: a.x + 30, color: '#94a3b8', flip: a.face < 0 }); this.h.text(a.x, a.y - 70, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); }
   };
   Arena.prototype.hurt = function (f, dmg, src) {
-    const d = dmg * rand(0.9, 1.1); f.hp -= d; f.flash = 0.08;
+    let d = dmg * rand(0.9, 1.1); f.flash = 0.08;
+    if (f.shield > 0) { // a shield eats the hit and breaks with a ring you can see
+      const soak = Math.min(f.shield, d); f.shield -= soak; d -= soak;
+      if (f.shield <= 0) this.h.burst(f.x, f.y - f.h * 0.5, 12, '#93c5fd', 220);
+    }
+    f.hp -= d;
     const crit = d > 40 || Math.random() < 0.08;
     if (src) this.h.anim.lunge(src, f.x, f.y);
     this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.round(d), { crit: crit && (f.kind === 'boss' || Math.random() < 0.5) });
@@ -433,6 +460,11 @@
       }
       else {
         const f = a.f;
+        if (f.tag) h.label(f.tag, f.x, f.y - f.h - 12, 13, '#e2e8f0', 'center');
+        if (f.shield > 0) { // the shield reads as a ring until it breaks
+          ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(f.x, f.y - f.h * 0.5, f.w ? f.w * 0.6 : 22, f.h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        }
         if (f.elite) { // an elite wears a ring you can pick out of a crowd
           ctx.save(); ctx.strokeStyle = 'rgba(240,171,252,.75)'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.ellipse(f.x, f.y - 4, f.r + 10, 8, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
