@@ -31,7 +31,7 @@
     this.rollOffer();
     this.trail = []; this.heel = 0; this.prevAng = null; this.crewPose = { x: 0, y: 0 };
     this.ship = { x: PORTS[0].x, y: PORTS[0].y, ang: 0 };
-    this.pirates = 0; this.trades = 0; this.profit = 0; this.notoriety = 0;
+    this.pirates = 0; this.trades = 0; this.profit = 0; this.notoriety = 0; this.bounty = 0; this.boarders = [];
     this.news('Your voyage begins. Reach ' + this.target + ' gold net worth within ' + DAYS + ' days.');
   }
 
@@ -108,7 +108,8 @@
   Trade.prototype.seaEvent = function () {
     const r = Math.random(), chance = 0.3 + this.sail.days * 0.06;
     if (Math.random() > chance) return;
-    if (r < 0.5) this.pirateEncounter();
+    if (r < 0.42) this.pirateEncounter();
+    else if (r < 0.64) this.merchantEncounter();
     else if (r < 0.8) {
       const dmg = Math.round(rand(10, 28));
       this.hull -= dmg; this.h.shake(12); this.h.flash(0.25);
@@ -119,6 +120,41 @@
       this.news(`${this.w.find[1]} (+${g} gold).`); this.h.banner(this.w.find[0], `+${g} gold`, '#fde68a');
     }
   };
+  /* Your own choice to turn pirate: a fat merchant crosses your course. Take it and you gain cargo
+     and gold and a bounty that makes every raider afterwards stronger; let it pass and nothing changes. */
+  Trade.prototype.merchantEncounter = function () {
+    this.choosing = true;
+    const g = Math.floor(Math.random() * this.goods.length), qty = 2 + Math.floor(Math.random() * 3);
+    const fee = Math.round((30 + this.day * 6) * this.diff);
+    const ov = this.h.overlay;
+    ov.className = 'run-overlay show dim';
+    ov.innerHTML = `<div class="run-card"><div class="run-kicker">${this.land ? '🐎' : '⛵'} MERCHANT SAIL</div>
+      <h2>A ${this.land ? 'caravan' : 'merchantman'} crosses your course, heavy and slow</h2>
+      <p class="run-goal">Its hold carries ${qty} ${esc(this.goods[g].n)}. Your bounty is ${this.bounty}.${this.bounty ? ' The patrols know your colours.' : ''}</p>
+      <div class="perk-row">
+        <button class="perk" data-c="raid"><span>☠️</span><b>Raid it</b><small>+${qty} ${esc(this.goods[g].n)}, some gold, but bounty +1</small></button>
+        <button class="perk" data-c="escort"><span>🛡️</span><b>Escort it</b><small>+${fee} gold, no bounty</small></button>
+        <button class="perk" data-c="pass"><span>💨</span><b>Let it pass</b><small>nothing gained, nothing risked</small></button>
+      </div></div>`;
+    ov.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
+      ov.className = 'run-overlay'; ov.innerHTML = ''; this.choosing = false;
+      const c = b.dataset.c;
+      if (c === 'pass') { this.news(`You let the ${this.land ? 'caravan' : 'merchantman'} pass.`); return; }
+      if (c === 'escort') { this.gold += fee; this.news(`Escorted the ${this.land ? 'caravan' : 'merchantman'} for ${fee} gold.`); this.h.banner('ESCORT PAID', `+${fee} gold`, '#86efac'); return; }
+      // raid: crew go over the side, cargo comes back, and the sea remembers
+      const free = this.hold - this.used();
+      const take = Math.min(qty, Math.max(0, free));
+      this.cargo[g] += take; this.paid[g] = this.paid[g] || 0;
+      const loot = Math.round((20 + this.day * 4) * this.diff);
+      this.gold += loot; this.bounty++; this.notoriety++;
+      const hurt = Math.round(rand(6, 14));
+      this.hull -= hurt;
+      this.boarders = Array.from({ length: Math.min(5, Math.max(2, Math.round(this.crew / 4))) }, (_, i) => ({ p: -i * 0.12, side: 1 }));
+      this.news(`Raided the ${this.land ? 'caravan' : 'merchantman'}: +${take} ${this.goods[g].n}, +${loot} gold, -${hurt} ${this.w.hull.toLowerCase()}, bounty ${this.bounty}.`);
+      this.h.banner('PRIZE TAKEN', `+${take} ${this.goods[g].n} · +${loot} gold`, '#f87171');
+      if (this.hull <= 0) this.end(true);
+    });
+  };
   /* Raiders level up on you. Every encounter you survive raises your notoriety, and with it the
      strength and the kind of the next crew: boarders, then privateers, then corsairs, then reavers. */
   const RAIDER_RANKS = ['boarders', 'privateers', 'corsairs', 'reavers', 'the black fleet'];
@@ -126,7 +162,7 @@
     this.choosing = true;
     const rank = Math.min(RAIDER_RANKS.length, this.notoriety + 1);
     const kind = RAIDER_RANKS[rank - 1];
-    const power = Math.round((25 + this.day * 2.5) * this.diff * (1 + 0.16 * this.notoriety)), mine = this.cannons * 10 + this.crew * 2;
+    const power = Math.round((25 + this.day * 2.5) * this.diff * (1 + 0.16 * this.notoriety) * (1 + 0.10 * this.bounty)), mine = this.cannons * 10 + this.crew * 2;
     const toll = Math.round(this.gold * 0.25), flee = Math.max(0.15, Math.min(0.85, 0.75 - this.used() / this.hold * 0.35));
     const odds = Math.round(Math.max(5, Math.min(95, mine / (mine + power) * 100)));
     const ov = this.h.overlay;
@@ -263,6 +299,10 @@
   /* ---------- simulation ---------- */
   Trade.prototype.update = function (dt) {
     this.t += dt;
+    if (this.boarders.length) {
+      for (const b of this.boarders) b.p += dt * 1.4;
+      this.boarders = this.boarders.filter((b) => b.p < 1.2);
+    }
     if (this.over || this.choosing) return;
     const s = this.sail;
     if (s) {
@@ -326,6 +366,15 @@
         const y = 30 + ((i * 53) % (H - 60)) + Math.sin(this.t * 0.7 + i) * 12;
         ctx.fillStyle = `rgba(${col},${0.10 + (i % 4) * 0.045})`;
         ctx.beginPath(); ctx.arc(x, y, 1 + (i % 3) * 0.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // boarders going over the side and coming back with the prize
+    if (this.boarders.length) {
+      for (const b of this.boarders) {
+        const k = Math.min(1, b.p), dir = this.ship.face || 1;
+        const bx = this.ship.x + dir * (30 + 70 * k), by = this.ship.y + 22 + Math.sin(k * Math.PI) * -18;
+        this.h.anim.sprite('u1', { flash: 0 }, bx, by, 40, { flip: dir < 0, shadow: false });
+        if (k > 0.5 && k < 0.6) this.h.burst(bx, by - 8, 4, '#fca5a5', 90);
       }
     }
     // route preview
