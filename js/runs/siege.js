@@ -116,7 +116,14 @@
     this.affix = w >= 12 && w % 10 !== 0 ? AFFIXES[(w * 7) % AFFIXES.length] : null;
     let n = Math.min(40, 6 + Math.floor(w * 1.5));
     if (this.affix && this.affix.k === 'horde') n = Math.round(n * 1.6);
-    for (let i = 0; i < n; i++) this.queue.push(w >= 3 && i % 3 === 2 ? 'f1' : w % 4 === 0 && i % 2 ? 'fast' : 'f0');
+    for (let i = 0; i < n; i++) {
+      const r = Math.random();
+      let kind = w >= 3 && i % 3 === 2 ? 'f1' : w % 4 === 0 && i % 2 ? 'fast' : 'f0';
+      if (w >= 12 && r < 0.10) kind = 'healer';
+      else if (w >= 9 && r < 0.22) kind = 'shielded';
+      else if (w >= 6 && r < 0.32) kind = 'splitter';
+      this.queue.push(kind);
+    }
     if (w % 10 === 0) for (let b = 0; b < 1 + Math.floor(w / 30); b++) this.queue.push('boss');
     for (const t of TOWERS) if (t.wave === w) this.h.text(W / 2, 120, `New tower unlocked: ${this.d.gens[+t.key[1]].name}`, '#86efac', 18, 2.2);
     const boss = w % 10 === 0;
@@ -127,12 +134,16 @@
     const base = kind === 'boss' ? { sk: 'boss', hp: 900, speed: 28, h: 96, gold: 120, leak: 10 }
       : kind === 'f1' ? { sk: 'f1', hp: 80, speed: 40, h: 58, gold: 9, leak: 2, armor: 3 }
       : kind === 'fast' ? { sk: 'f0', hp: 14, speed: 105, h: 36, gold: 3, leak: 1 }
-      : { sk: 'f0', hp: 24, speed: 60, h: 44, gold: 4, leak: 1 };
+        : kind === 'shielded' ? { sk: 'f1', hp: 60, speed: 44, h: 56, gold: 11, leak: 2, shield: 85, tag: '🔷' }
+          : kind === 'healer' ? { sk: 'f1', hp: 70, speed: 38, h: 56, gold: 12, leak: 2, mend: 9, tag: '✚' }
+            : kind === 'splitter' ? { sk: 'f0', hp: 70, speed: 52, h: 50, gold: 8, leak: 1, split: true, tag: '🪓' }
+              : { sk: 'f0', hp: 24, speed: 60, h: 44, gold: 4, leak: 1 };
     let hp = base.hp * s * (af === 'horde' ? 0.7 : 1), speed = base.speed * (af === 'swift' ? 1.3 : 1);
     const armor = ((base.armor || 0) + (af === 'shield' ? 4 : 0)) * Math.sqrt(s);
     const gold = Math.round(base.gold * Math.pow(1.06, w));
     const lane = kind === 'boss' ? (this.queue.length % 2) : (this.spawnN = (this.spawnN || 0) + 1) % 2;
-    this.foes.push({ kind, sk: base.sk, P: PATHS[lane], dist: -20, hp, max: hp, speed, h: base.h, gold, leak: base.leak, armor, regen: af === 'regen' ? 0.03 : 0, slow: 0, flash: 0, x: -50, y: 0 });
+    this.foes.push({ kind, sk: base.sk, P: PATHS[lane], dist: -20, hp, max: hp, speed, h: base.h, gold, leak: base.leak, armor, shield: (base.shield || 0) * s, mend: base.mend || 0, split: !!base.split, tag: base.tag,
+      regen: af === 'regen' ? 0.03 : 0, slow: 0, flash: 0, x: -50, y: 0 });
   };
 
   /* ---------- input ---------- */
@@ -309,12 +320,19 @@
       }
     }
     this.shots = this.shots.filter((s) => !s.done);
+    for (const f of this.foes) if (f.mend) for (const o of this.foes) if (o !== f && o.hp > 0 && o.hp < o.max && Math.abs(o.dist - f.dist) < 90) o.hp = Math.min(o.max, o.hp + f.mend * dt);
     for (const f of this.foes) if (f.hp <= 0 && !f.leaked && !f.paid) {
       f.paid = true; this.kills++;
       const g = Math.round(f.gold * this.goldMul); this.gold += g;
       this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
       this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.sk, f.h, { fromX: CORE.c * T + T, boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#fdba74', flip: f.x < CORE.c * T + T });
       if (f.kind === 'boss') { this.h.banner('BOSS SLAIN', 'The siege goes on…', '#fde68a'); this.h.shake(20); }
+      if (f.split) { // a splitter breaks into two fast ones on the same spot
+        for (let k = 0; k < 2; k++) {
+          this.foes.push({ kind: 'fast', sk: 'f0', P: f.P, dist: f.dist, hp: f.max * 0.3, max: f.max * 0.3, speed: 108, h: 34, gold: 2, leak: 1, armor: 0, shield: 0, slow: 0, flash: 0, x: f.x, y: f.y });
+        }
+        this.h.text(f.x, f.y - 44, 'SPLITS', '#fdba74', 13);
+      }
     }
     this.foes = this.foes.filter((f) => f.hp > 0);
     for (const x of this.fx) x.life -= dt;
@@ -322,7 +340,11 @@
     if (this.lives <= 0) this.end(false);
   };
   Siege.prototype.hit = function (f, dmg, quiet, pierce, src) {
-    const d = pierce ? dmg : Math.max(dmg * 0.25, dmg - (f.armor || 0));
+    let d = pierce ? dmg : Math.max(dmg * 0.25, dmg - (f.armor || 0));
+    if (f.shield > 0) { // a shield takes the damage first and breaks visibly
+      const soak = Math.min(f.shield, d); f.shield -= soak; d -= soak;
+      if (f.shield <= 0) this.h.burst(f.x, f.y - f.h * 0.5, 12, '#93c5fd', 200);
+    }
     f.hp -= d; f.flash = 0.08;
     if (!quiet) this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.random() < 0.55 ? E.fmt(Math.round(d)) : null, { color: '#fff', size: 12 });
   };
@@ -404,6 +426,8 @@
     // enemies
     for (const f of this.foes.slice().sort((a, b) => a.y - b.y)) {
       if (f.dist < 0) continue;
+      if (f.tag) h.label(f.tag, f.x, f.y - f.h * 0.7, 12, '#e2e8f0', 'center');
+      if (f.shield > 0) { ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y + f.h * 0.2, f.h * 0.5, f.h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
       h.anim.sprite(f.sk, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : f.kind === 'fast' ? 'saturate(1.8) brightness(1.2)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.regen ? 'rgba(74,222,128,.7)' : null, glowSize: 22 });
       h.anim.bar(f, f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
     }
