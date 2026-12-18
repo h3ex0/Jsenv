@@ -37,23 +37,23 @@
     celestial: { arena: { floor: ['#2a2a3e', '#0d0d16'], grid: 'rays', deco: 'stars', dmg: 'Holy Fervor', speed: 'Swift Wings', hp: 'Blessed Plate', orb: 'Halo', magnet: 'Grace', nova: 'Divine Light', train: 'Wing Training' } },
 
     /* ---------- trade runs ---------- */
-    tidebound: {},
-    merchant: { trade: {
+    tidebound: { trade: { tint: '#0a3a52', tintA: 0.4, air: 'salt' } },
+    merchant: { trade: { tint: '#5a3a18', tintA: 0.42, air: 'dust',
       goods: [good('Grain', '🌾', 14), good('Cloth', '🧶', 40), good('Spices', '🌶️', 75), good('Salt', '🧂', 22), good('Jewels', '💎', 110)],
       ports: ['Amberfield', 'Silkmarket', 'Saltmere', 'Highgate', 'Riverbend', 'Goldspire'],
       vehicle: 'caravan', raider: 'Bandits', raiderIcon: '🗡️', hazard: ['🌪 SANDSTORM', 'A sandstorm tore at the wagons'], find: ['🪙 LOST CART', 'You found an abandoned cart'],
       hull: 'Wagons', gun: 'guard', crew: 'drovers', land: true } },
-    wildwest: { trade: {
+    wildwest: { trade: { tint: '#6b3410', tintA: 0.46, air: 'dust',
       goods: [good('Cattle', '🐄', 30), good('Whiskey', '🥃', 24), good('Gold dust', '✨', 90), good('Rifles', '🔫', 65), good('Lumber', '🪵', 12)],
       ports: ['Dusty Gulch', 'Silver Creek', 'Tombstone Flats', 'Redrock', 'Fort Laramie', 'Deadwood'],
       vehicle: 'caravan', raider: 'Outlaws', raiderIcon: '🤠', hazard: ['🌵 DUST STORM', 'A dust storm battered the wagon train'], find: ['💰 LOST STRONGBOX', 'You found a dropped strongbox'],
       hull: 'Wagons', gun: 'gunslinger', crew: 'hands', land: true } },
-    wasteland: { trade: {
+    wasteland: { trade: { tint: '#3c4a2a', tintA: 0.5, air: 'ash',
       goods: [good('Water', '💧', 18), good('Scrap', '🔩', 12), good('Fuel', '⛽', 45), good('Meds', '💊', 80), good('Ammo', '🧨', 55)],
       ports: ['Rust Haven', 'Oasis Nine', 'Scrapyard', 'Vault City', 'Dustbowl', 'Neon Ruins'],
       vehicle: 'caravan', raider: 'Raiders', raiderIcon: '💀', hazard: ['☢ RAD STORM', 'A radiation storm scoured the convoy'], find: ['📦 SUPPLY CACHE', 'You dug up a pre-war cache'],
       hull: 'Armor', gun: 'turret', crew: 'scavs', land: true } },
-    beastmaster: { trade: {
+    beastmaster: { trade: { tint: '#3a4a1e', tintA: 0.4, air: 'pollen',
       goods: [good('Eggs', '🥚', 10), good('Feed', '🌾', 16), good('Wool', '🧶', 30), good('Griffin feathers', '🪶', 70), good('Unicorn hair', '🦄', 115)],
       ports: ['Meadowfold', 'Griffin Roost', 'Stablewick', 'Raptor Ridge', 'Moonpasture', 'Dragonhold'],
       vehicle: 'caravan', raider: 'Poachers', raiderIcon: '🏹', hazard: ['⛈ STAMPEDE', 'A stampede scattered the herd'], find: ['🐣 STRAY BEAST', 'A stray beast joined the herd'],

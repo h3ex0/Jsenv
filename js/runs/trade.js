@@ -247,16 +247,29 @@
   Trade.prototype.draw = function (ctx) {
     const h = this.h;
     h.drawBg(0.35, false);
+    const th = window.runTheme(this.d.id, 'trade') || {};
+    const tint = th.tint || (this.land ? '#422a12' : '#082f49'), tintA = th.tintA != null ? th.tintA : 0.45;
+    const tintRgba = (a) => { const n = parseInt(String(tint).slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
     if (this.land) {
-      // overland map: dusty tint and dotted roads between every pair of towns
-      ctx.fillStyle = 'rgba(66,42,18,.45)'; ctx.fillRect(0, 0, W, H);
+      // overland map: the world's own dust over its art, with dotted roads between every pair of towns
+      ctx.fillStyle = tintRgba(tintA); ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(253,230,138,.12)'; ctx.lineWidth = 3; ctx.setLineDash([4, 10]);
       for (let i = 0; i < this.ports.length; i++) for (let j = i + 1; j < this.ports.length; j++) { const a = this.ports[i], b = this.ports[j]; if (Math.hypot(a.x - b.x, a.y - b.y) < 420) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); } }
       ctx.setLineDash([]);
     } else {
-      ctx.fillStyle = /\/stage\//.test(h.bgSrc()) ? 'rgba(8,47,73,.12)' : 'rgba(8,47,73,.45)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = tintRgba(/\/stage\//.test(h.bgSrc()) ? tintA * 0.3 : tintA); ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(186,230,253,.12)'; ctx.lineWidth = 2;
       for (let y = 40; y < H; y += 46) { ctx.beginPath(); for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y + Math.sin(x * 0.03 + this.t * 1.5 + y) * 5); ctx.stroke(); }
+    }
+    // air: what the world throws into the wind, drifting across the map
+    if (th.air) {
+      const col = th.air === 'dust' ? '210,170,110' : th.air === 'ash' ? '170,180,170' : th.air === 'pollen' ? '180,220,140' : '225,240,255';
+      for (let i = 0; i < 46; i++) {
+        const sp = 0.12 + (i % 7) * 0.05, x = ((i * 97 + this.t * 26 * sp) % (W + 60)) - 30;
+        const y = 30 + ((i * 53) % (H - 60)) + Math.sin(this.t * 0.7 + i) * 12;
+        ctx.fillStyle = `rgba(${col},${0.10 + (i % 4) * 0.045})`;
+        ctx.beginPath(); ctx.arc(x, y, 1 + (i % 3) * 0.8, 0, Math.PI * 2); ctx.fill();
+      }
     }
     // route preview
     const tgt = this.sail ? this.sail.to : this.hover;
