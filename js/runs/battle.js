@@ -33,6 +33,8 @@
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
     this.abilCd = 0; this.abilMax = 35 / (1 + 0.08 * m('tactics')); this.aiming = false;
     this.over = false;
+    this.field = Object.assign({ skyA: null, skyB: null, groundA: null, groundB: null, motif: null, castleHue: null },
+      (window.RUN_THEMES[host.id] || {}).lane || {});
     for (const k of ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'f0', 'f1', 'boss']) host.aspect(k); // start loading, so sizes use real widths
   }
 
@@ -328,6 +330,103 @@
   };
 
   /* ---------- drawing ---------- */
+  /* ---------- the field: sky, horizon and ground belong to the world, not the engine ---------- */
+  function rgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  }
+  function seed(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+
+  Battle.prototype.drawField = function (ctx) {
+    const f = this.field, k = /\/stage\//.test(this.h.bgSrc()) ? 0.45 : 1;
+    // sky: the world's own light above the ground line
+    if (f.skyA) {
+      const sky = ctx.createLinearGradient(0, GROUND - 340, 0, GROUND + 8);
+      sky.addColorStop(0, rgba(f.skyA, 0.52)); sky.addColorStop(0.62, rgba(f.skyB, 0.34)); sky.addColorStop(1, rgba(f.skyB, 0.1));
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, GROUND + 8);
+    }
+    if (f.motif) this.drawMotif(ctx, f.motif);
+    // ground: a band of the world's own material under the line the armies walk on
+    const g = ctx.createLinearGradient(0, GROUND - 60, 0, H);
+    if (f.groundA) {
+      g.addColorStop(0, rgba(f.groundA, 0)); g.addColorStop(0.34, rgba(f.groundA, 0.85 * k + 0.1)); g.addColorStop(1, rgba(f.groundB, 0.97));
+    } else {
+      g.addColorStop(0, 'rgba(10,12,20,0)'); g.addColorStop(0.4, `rgba(10,12,20,${0.55 * k})`); g.addColorStop(1, `rgba(10,12,20,${0.9 * k})`);
+    }
+    ctx.fillStyle = g; ctx.fillRect(0, GROUND - 60, W, H);
+    if (f.motif) this.drawGroundTexture(ctx, f.motif, f.groundB || '#0b0d12');
+    ctx.fillStyle = `hsla(${f.castleHue != null ? f.castleHue : this.d.hue}, 30%, 35%, .35)`;
+    ctx.fillRect(0, GROUND + 4, W, 3);
+  };
+
+  Battle.prototype.drawMotif = function (ctx, motif) {
+    const y = GROUND + 2;
+    ctx.save(); ctx.fillStyle = 'rgba(6,8,12,.55)'; ctx.strokeStyle = 'rgba(6,8,12,.55)';
+    if (motif === 'trees') {
+      ctx.fillStyle = 'rgba(6,8,12,.42)'; // a distant treeline, behind the fighting line
+      for (let i = 0; i < 18; i++) {
+        const x = seed(i) * W, hh = 30 + seed(i + 40) * 46, w = hh * 0.32, yy = y - 6;
+        ctx.beginPath(); ctx.moveTo(x, yy - hh); ctx.lineTo(x - w, yy); ctx.lineTo(x + w, yy); ctx.fill();
+        ctx.fillRect(x - 2, yy - 6, 4, 6);
+      }
+    } else if (motif === 'graves') {
+      for (let i = 0; i < 22; i++) {
+        const x = seed(i + 7) * W, hh = 26 + seed(i + 3) * 34, w = 16 + seed(i) * 8;
+        if (seed(i + 11) > 0.65) { ctx.fillRect(x - 2, y - hh - 10, 4, hh + 10); ctx.fillRect(x - 10, y - hh + 4, 20, 4); }
+        else { ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w / 2, y - hh + 8); ctx.arc(x, y - hh + 8, w / 2, Math.PI, 0); ctx.lineTo(x + w / 2, y); ctx.fill(); }
+      }
+    } else if (motif === 'torii') {
+      for (let i = 0; i < 3; i++) {
+        const x = 140 + seed(i + 5) * (W - 280), hh = 84 + seed(i) * 44, w = hh * 0.6;
+        ctx.fillRect(x - w / 2, y - hh, 9, hh); ctx.fillRect(x + w / 2 - 9, y - hh, 9, hh);
+        ctx.fillRect(x - w / 2 - 14, y - hh, w + 28, 10); ctx.fillRect(x - w / 2 - 6, y - hh + 34, w + 12, 7);
+      }
+    } else if (motif === 'columns') {
+      for (let i = 0; i < 9; i++) {
+        const x = 60 + i * (W - 120) / 8 + seed(i) * 20, hh = 130 + seed(i + 2) * 90, w = 20 + seed(i + 6) * 8;
+        ctx.fillRect(x - w / 2, y - hh, w, hh);
+        ctx.fillRect(x - w / 2 - 7, y - hh - 12, w + 14, 12);
+        ctx.fillRect(x - w / 2 - 5, y - 10, w + 10, 10);
+      }
+    } else if (motif === 'pipes') {
+      for (let i = 0; i < 7; i++) { // industrial stacks in clusters, tallest in the middle of each cluster
+        const cx = 70 + seed(i + 9) * (W - 140);
+        for (let j = 0; j < 3; j++) {
+          const x = cx + (j - 1) * (18 + seed(i + j) * 10), hh = (34 + seed(i + j + 3) * 54) * (j === 1 ? 1.7 : 1), w = 9 + seed(i + j + 6) * 6;
+          ctx.fillRect(x, y - hh, w, hh);
+          ctx.fillRect(x - 4, y - hh - 6, w + 8, 6);
+        }
+        ctx.fillRect(cx - 34, y - 18, 68, 5);
+      }
+    }
+    ctx.restore();
+  };
+
+  Battle.prototype.drawGroundTexture = function (ctx, motif, dark) {
+    ctx.save();
+    if (motif === 'columns') { // pale marble slabs
+      ctx.strokeStyle = 'rgba(220,226,240,.10)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 14; i++) { const x = i * W / 13; ctx.beginPath(); ctx.moveTo(x, GROUND + 4); ctx.lineTo(x - 26, H); ctx.stroke(); }
+      ctx.beginPath(); ctx.moveTo(0, GROUND + 46); ctx.lineTo(W, GROUND + 46); ctx.stroke();
+    } else if (motif === 'pipes') { // deck plating
+      ctx.strokeStyle = 'rgba(150,190,220,.12)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 22; i++) { const x = i * W / 21; ctx.beginPath(); ctx.moveTo(x, GROUND + 4); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let j = 1; j < 5; j++) { const yy = GROUND + j * 34; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke(); }
+    } else if (motif === 'torii') { // raked gravel
+      ctx.strokeStyle = 'rgba(240,220,220,.09)'; ctx.lineWidth = 1;
+      for (let j = 1; j < 9; j++) { const yy = GROUND + 8 + j * 18; ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy + 2); ctx.stroke(); }
+    } else if (motif === 'trees') { // grass tufts
+      ctx.strokeStyle = 'rgba(120,180,110,.16)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 90; i++) { const x = seed(i + 13) * W, yy = GROUND + 10 + seed(i) * 90, hh = 5 + seed(i + 5) * 9;
+        ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x - 3, yy - hh); ctx.moveTo(x, yy); ctx.lineTo(x + 3, yy - hh - 2); ctx.stroke(); }
+    } else if (motif === 'graves') { // cracked flagstones
+      ctx.strokeStyle = 'rgba(180,200,180,.10)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 18; i++) { const x = seed(i + 21) * W, yy = GROUND + 12 + seed(i + 8) * 80;
+        ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + 14, yy + 10); ctx.lineTo(x + 6, yy + 22); ctx.stroke(); }
+    }
+    ctx.restore();
+  };
+
   Battle.prototype.drawCastle = function (ctx, x, hp, max, side, col) {
     const base = GROUND + 6, w = 110, h = 190;
     ctx.save();
@@ -358,13 +457,8 @@
   Battle.prototype.draw = function (ctx) {
     const h = this.h;
     h.drawBg(0.5, true, 2.5);
-    const g = ctx.createLinearGradient(0, GROUND - 60, 0, H);
-    // a painted stage already has its own ground, so only shade it lightly for contrast
-    const k = /\/stage\//.test(h.bgSrc()) ? 0.45 : 1;
-    g.addColorStop(0, 'rgba(10,12,20,0)'); g.addColorStop(0.4, `rgba(10,12,20,${0.55 * k})`); g.addColorStop(1, `rgba(10,12,20,${0.9 * k})`);
-    ctx.fillStyle = g; ctx.fillRect(0, GROUND - 60, W, H);
-    ctx.fillStyle = `hsla(${this.d.hue}, 30%, 35%, .35)`; ctx.fillRect(0, GROUND + 4, W, 3);
-    this.drawCastle(ctx, this.keep.x, this.keep.hp, this.keep.max, 1, this.d.hue);
+    this.drawField(ctx);
+    this.drawCastle(ctx, this.keep.x, this.keep.hp, this.keep.max, 1, this.field.castleHue != null ? this.field.castleHue : this.d.hue);
     this.drawCastle(ctx, this.fort.x, this.fort.hp, this.fort.max, -1, 0);
     if (this.line != null) { // where the armies meet, with the half of the field it favours tinted
       ctx.fillStyle = this.line > W / 2 ? 'rgba(250,204,21,.55)' : 'rgba(248,113,113,.55)';

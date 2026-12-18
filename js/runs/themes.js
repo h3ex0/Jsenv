@@ -7,7 +7,12 @@
   const good = (n, i, p) => ({ n, i, p });
   window.RUN_THEMES = {
     /* ---------- lane battle ---------- */
-    eldoria: {}, necropolis: {}, samurai: {}, gladiator: {}, mechalegion: {}, olympus: {},
+    eldoria: { lane: { skyA: '#3a2246', skyB: '#c07a3c', groundA: '#4a3826', groundB: '#120c08', motif: 'trees', castleHue: 42 } },
+    necropolis: { lane: { skyA: '#12202a', skyB: '#3d6b52', groundA: '#2c332c', groundB: '#080b09', motif: 'graves', castleHue: 150 } },
+    samurai: { lane: { skyA: '#2b1b2e', skyB: '#c2607a', groundA: '#3d2b28', groundB: '#140c0c', motif: 'torii', castleHue: 348 } },
+    gladiator: { lane: { skyA: '#3a2a12', skyB: '#d9a05a', groundA: '#7a6038', groundB: '#241a0e', motif: 'columns', castleHue: 36 } },
+    mechalegion: { lane: { skyA: '#0d1a26', skyB: '#3a7ea0', groundA: '#28313a', groundB: '#0a0d10', motif: 'pipes', castleHue: 198 } },
+    olympus: { lane: { skyA: '#1d2740', skyB: '#a9c0e8', groundA: '#6a7080', groundB: '#1a1d24', motif: 'columns', castleHue: 214 } },
 
     /* ---------- tower defense: route layouts ---------- */
     voidwalkers: { td: { path: 0, won: 'SECTOR DEFENDED', lives: 'Hull Shields' } },
