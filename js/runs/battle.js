@@ -27,6 +27,25 @@
     { id: 'frost', key: 'E', icon: '❄️', name: 'Frost', cd: 40, tint: '#7dd3fc', desc: 'enemies crawl at a third speed for 5s' },
     { id: 'mend', key: 'R', icon: '💚', name: 'Mend', cd: 55, tint: '#4ade80', desc: 'heal your units 35%, your keep 8%' }
   ];
+  /* Enemy kinds that ask a different question. None of them is just a stat bump:
+     armour punishes a melee-only line, a shield eats your first burst, a flyer walks past
+     your front rank, a healer undoes your chip damage, a swift one outruns your archers. */
+  const FOES = {
+    f0: { hp: 50, dmg: 7, rate: 0.9, range: 50, speed: 52, h: 72, gold: 10, art: 'f0' },
+    f1: { hp: 200, dmg: 19, rate: 1.1, range: 56, speed: 40, h: 96, gold: 30, art: 'f1' },
+    swift: { hp: 38, dmg: 9, rate: 0.7, range: 46, speed: 98, h: 64, gold: 14, art: 'f0', tag: '💨' },
+    armor: { hp: 170, dmg: 12, rate: 1.3, range: 54, speed: 30, h: 88, gold: 26, art: 'f1', armor: 0.45, tag: '🛡' },
+    shield: { hp: 120, dmg: 10, rate: 1.0, range: 52, speed: 44, h: 80, gold: 24, art: 'f0', shield: 95, tag: '🔷' },
+    healer: { hp: 95, dmg: 6, rate: 1.4, range: 48, speed: 38, h: 78, gold: 22, art: 'f1', heal: 10, tag: '✚' },
+    flyer: { hp: 72, dmg: 11, rate: 1.0, range: 52, speed: 80, h: 66, gold: 20, art: 'f0', fly: true, tag: '🪶' }
+  };
+  const FOE_INTRO = {
+    swift: ['SWIFT', 'fast, light, and past your archers before you blink'],
+    armor: ['ARMOURED', 'melee barely scratches it: bring ranged or the meteor'],
+    shield: ['SHIELDED', 'it eats the first burst, so hit it twice'],
+    healer: ['HEALER', 'it mends the line behind it: kill it first'],
+    flyer: ['FLYER', 'your melee cannot reach it, only ranged and towers']
+  };
 
   function Battle(host, o) {
     this.h = host; this.lvl = o.level; this.diff = o.diff; this.d = host.d; this.G = host.G;
@@ -91,17 +110,32 @@
       }
     }
   };
+  Battle.prototype.pickFoe = function () {
+    const t = this.t, pool = ['f0', 'f0', 'f0'];
+    if (t > 10) pool.push('f1');
+    if (t > 24) pool.push('swift', 'swift');
+    if (t > 38) pool.push('armor');
+    if (t > 52) pool.push('shield');
+    if (t > 66) pool.push('healer');
+    if (t > 80) pool.push('flyer');
+    if (t > 50) pool.push('f1');
+    return pool[Math.floor(Math.random() * pool.length)];
+  };
   Battle.prototype.spawnFoe = function (kind) {
-    const k = this.diff, T = this.t;
-    const ramp = 1 + T * 0.006;
-    const base = kind === 'boss' ? { hp: 1300, dmg: 30, rate: 1.6, range: 95, speed: 24, h: 160, splash: 70, gold: 250 }
-      : kind === 'f1' ? { hp: 200, dmg: 19, rate: 1.1, range: 56, speed: 40, h: 96, gold: 30 }
-        : { hp: 50, dmg: 7, rate: 0.9, range: 50, speed: 52, h: 72, gold: 10 };
+    const k = this.diff, T = this.t, ramp = 1 + T * 0.006;
+    const base = kind === 'boss' ? { hp: 1300, dmg: 30, rate: 1.6, range: 95, speed: 24, h: 160, splash: 70, gold: 250, art: 'boss' }
+      : (FOES[kind] || FOES.f0);
     // reinforcements that cannot get through a full gate are not lost: they harden the next ones out
-    if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += kind === 'f1' ? 0.06 : 0.025; return; }
+    if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += 0.05; return; }
     const sg = 1 + this.surge; this.surge = 0;
-    const f = Object.assign({}, base, { side: -1, key: kind, style: kind === 'boss' ? 'fireball' : 'orb', hp: base.hp * k * ramp * sg, max: base.hp * k * ramp * sg,
+    const f = Object.assign({}, base, { side: -1, key: base.art, style: kind === 'boss' ? 'fireball' : 'orb',
+      hp: base.hp * k * ramp * sg, max: base.hp * k * ramp * sg, shield: base.shield ? base.shield * k : 0, maxShield: base.shield ? base.shield * k : 0,
       dmg: base.dmg * k * Math.sqrt(ramp) * Math.sqrt(sg), cd: 0.5, boss: kind === 'boss' });
+    this.seen = this.seen || {};
+    if (kind !== 'boss' && FOE_INTRO[kind] && !this.seen[kind]) {
+      this.seen[kind] = true;
+      this.h.banner(FOE_INTRO[kind][0], FOE_INTRO[kind][1], '#fca5a5');
+    }
     // the champion cuts in at the head of the queue
     if (f.boss) this.foeWait.unshift(f); else this.foeWait.push(f);
     this.release();
@@ -140,6 +174,11 @@
 
   /** from: the attacker (for recoil direction); crit and big hits read larger and shake the screen. */
   Battle.prototype.hurt = function (u, dmg, big, from, crit) {
+    if (u.armor) dmg *= 1 - u.armor;
+    if (u.shield > 0) { // a shield soaks what it can and then breaks
+      const soak = Math.min(u.shield, dmg); u.shield -= soak; dmg -= soak;
+      if (u.shield <= 0) { this.h.burst(u.x, u.y - u.h * 0.6, 12, '#93c5fd', 220); this.h.text(u.x, u.y - u.h - 26, 'SHIELD DOWN', '#93c5fd', 13); }
+    }
     u.hp -= dmg;
     this.h.anim.hit(u, from ? from.x : u.x - u.side * 10, u.y, dmg, { crit, big: big || (from && from.boss), color: u.side === 1 ? '#fca5a5' : '#fff', size: 13 });
   };
@@ -239,7 +278,7 @@
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawnT = Math.max(1.4, 4.8 - this.t * 0.02) * rand(0.8, 1.2);
-      this.spawnFoe(Math.random() < 0.12 + this.t * 0.003 ? 'f1' : 'f0');
+      this.spawnFoe(this.pickFoe());
       if (this.t > 40 && Math.random() < 0.3) this.spawnFoe('f0');
     }
     if (!this.bossOut && (this.t > 120 || this.fort.hp < this.fort.max * 0.5)) { this.bossOut = true; this.spawnFoe('boss'); }
@@ -254,7 +293,10 @@
       const enemies = u.side === 1 ? this.foes : this.units, friends = u.side === 1 ? this.units : this.foes;
       // nearest enemy ahead, measured edge to edge
       let tgt = null, best = 1e9;
-      for (const e of enemies) { const dx = (e.x - u.x) * u.side - (e.w + u.w) / 2; if (dx > -u.w && dx < best) { best = dx; tgt = e; } }
+      for (const e of enemies) {
+        if (e.fly && !u.ranged) continue; // a flyer is over the front rank's heads
+        const dx = (e.x - u.x) * u.side - (e.w + u.w) / 2; if (dx > -u.w && dx < best) { best = dx; tgt = e; }
+      }
       const base = u.side === 1 ? this.fort : this.keep;
       const baseDist = (base.x - u.x) * u.side - CASTLE_HALF - u.w / 2;
       const reach = u.ranged ? u.range : 6 + (u.splash ? 8 : 0);
@@ -529,6 +571,15 @@
         ctx.beginPath(); ctx.ellipse(u.x, cy, u.w * 0.72, u.h * 0.66, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
       if (u.hp < u.max) h.anim.bar(u, u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
+      if (u.tag) h.label(u.tag, u.x, u.y - u.h - 22, 13, '#e2e8f0', 'center');
+      if (u.shield > 0) { // the shield reads as a ring you can see the burst break
+        ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(u.x, u.y - u.h * 0.5, u.w * 0.72, u.h * 0.62, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      }
+      if (u.fly) { // a shadow on the ground so it reads as airborne
+        ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath();
+        ctx.ellipse(u.x, u.y - 3, u.w * 0.5, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
     }
     // HUD
     h.anim.bar(this.keep, 20, 16, 300, 18, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))}`);
