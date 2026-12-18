@@ -108,8 +108,17 @@
     else if (e.code === 'KeyN' || e.code === 'Space') this.startWave();
     else if (e.code === 'KeyU' && this.sel) this.upgrade();
     else if (e.code === 'KeyS' && this.sel) this.sell();
+    else if (e.code === 'KeyT' && this.sel) this.cycleMode();
     else if (e.code === 'KeyX') { this.place = null; this.sel = null; }
     else return false;
+  };
+  const MODES = [['first', 'first on the path'], ['last', 'last on the path'], ['strong', 'strongest'], ['close', 'nearest to the tower']];
+  TD.prototype.cycleMode = function () {
+    const t = this.sel; if (!t) return;
+    const i = MODES.findIndex((m) => m[0] === (t.mode || 'first'));
+    t.mode = MODES[(i + 1) % MODES.length][0];
+    this.h.text(t.x, t.y - 40, 'Target: ' + MODES[(i + 1) % MODES.length][1], '#93c5fd', 14);
+    this.h.burst(t.x, t.y - 20, 6, '#93c5fd', 120);
   };
   TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * t.lv); };
   TD.prototype.upgrade = function () {
@@ -141,6 +150,7 @@
     if (t === 'wave') this.startWave();
     if (t === 'up') this.upgrade();
     if (t === 'sell') this.sell();
+    if (t === 'mode') this.cycleMode();
   };
   TD.prototype.toolbarUpdate = function (tb) {
     tb.querySelectorAll('[data-tool^="t"]').forEach((b) => { const i = +b.dataset.tool[1]; b.disabled = !this.unlocked(i) || this.gold < TOWERS[i].cost; b.classList.toggle('aiming', this.place === i);
@@ -149,7 +159,7 @@
     wv.disabled = this.queue.length > 0 || this.wave >= WAVES;
     wv.querySelector('[data-wv]').textContent = this.wave >= WAVES ? 'Final wave reached' : this.queue.length ? 'Wave in progress' : this.wave === 0 ? 'Start the first wave' : `Auto in ${Math.ceil(this.breakT)}s · early bonus`;
     const sel = tb.querySelector('[data-sel]');
-    const sig = this.sel ? this.sel.type + ':' + this.sel.lv + ':' + (this.gold >= this.upCost(this.sel)) : 'none';
+    const sig = this.sel ? this.sel.type + ':' + this.sel.lv + ':' + (this.gold >= this.upCost(this.sel)) + ':' + (this.sel.mode || 'first') : 'none';
     if (sel.dataset.sig !== sig) {
       sel.dataset.sig = sig;
       if (!this.sel) sel.innerHTML = '<small class="muted">Click a tower to upgrade or sell it.<br>Shift-click to place several.</small>';
@@ -157,7 +167,8 @@
         const t = this.sel, nm = this.d.gens[+TOWERS[t.type].key[1]].name;
         sel.innerHTML = `<b>${esc(nm)} · Lv ${t.lv}</b>
           <button class="btn tiny" data-tool="up" ${t.lv >= 3 || this.gold < this.upCost(t) ? 'disabled' : ''}>⬆ Upgrade [U] ${t.lv >= 3 ? 'MAX' : '💠 ' + this.upCost(t)}</button>
-          <button class="btn tiny" data-tool="sell">Sell [S] +${Math.round(t.spent * 0.7)}</button>`;
+          <button class="btn tiny" data-tool="sell">Sell [S] +${Math.round(t.spent * 0.7)}</button>
+          <button class="btn tiny" data-tool="mode">🎯 ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>`;
       }
     }
   };
@@ -194,8 +205,16 @@
       const s = this.stats(t);
       t.cd -= dt; t.kick = Math.max(0, t.kick - dt * 5);
       if (s.kind === 'aura') { t.pulse = (t.pulse || 0) + dt; continue; } // support only: it never fires
-      let tgt = null, best = -1;
-      for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - t.x, f.y - t.y) <= s.range && f.dist > best) { best = f.dist; tgt = f; }
+      // every tower picks its own target: first along the path, last, strongest, or nearest to it
+      const mode = t.mode || 'first';
+      let tgt = null, best = -Infinity;
+      for (const f of this.foes) {
+        if (f.hp <= 0) continue;
+        const d = Math.hypot(f.x - t.x, f.y - t.y);
+        if (d > s.range) continue;
+        const score = mode === 'last' ? -f.dist : mode === 'strong' ? f.hp : mode === 'close' ? -d : f.dist;
+        if (score > best) { best = score; tgt = f; }
+      }
       if (tgt) t.ang = Math.atan2(tgt.y - t.y, tgt.x - t.x);
       if (tgt && t.cd <= 0) {
         t.cd = s.rate; t.kick = 1;
@@ -385,7 +404,7 @@
   window.RunEngines.td = {
     label: 'Tower Defense', icon: '🗼',
     goal: (d) => `Hold the line for 15 waves. Build and upgrade towers along the route and stop ${d.boss} in the final wave.`,
-    controls: ['<kbd>1</kbd>–<kbd>6</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell', '<kbd>N</kbd> call next wave early', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>1</kbd>–<kbd>6</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell, <kbd>T</kbd> targeting', '<kbd>N</kbd> call next wave early', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: 10 },
       { k: 'dmg', name: 'Overcharge ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 200, max: 15 },
