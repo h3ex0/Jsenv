@@ -79,15 +79,13 @@
 
   /* ---------- top bar ---------- */
   function renderTop() {
-    let lv = 0, started = 0, asc = 0, clicks = 0;
+    let lv = 0, started = 0;
     E.DEFS.forEach((d) => {
       const s = E.st(d.id);
       if (s.total > 0) { started++; lv += E.level(d.id); }
-      asc += s.resets; clicks += s.clicks;
     });
     $('#topstats').innerHTML =
-      `<span>Realm Power <b>${fmt(lv)}</b></span><span>Worlds joined <b>${started}/30</b></span>` +
-      `<span>Ascensions <b>${asc}</b></span><span>Clicks <b>${fmt(clicks)}</b></span>`;
+      `<span>Realm Power <b>${fmt(lv)}</b></span><span>Worlds joined <b>${started}/30</b></span>`;
   }
 
   /* ---------- dashboard ---------- */
@@ -217,21 +215,12 @@
       </div>
       <div class="scene" id="stage">
         <canvas id="scene-canvas"></canvas>
-        <div class="hud-wallet"><div class="hud-cur">${d.curIcon} ${esc(d.cur)}</div><div class="amt" id="g-cur">0</div><div class="rate" id="g-rate"></div></div>
+
         <div class="hud-hint">${d.clickIcon} Click the battlefield to <b>${esc(d.click)}</b> · <span id="g-cv"></span> per strike · <kbd>Space</kbd></div>
       </div>
       <div class="layout">
         <div class="col">
-          <div class="panel">
-            <h2>Recruit army <span class="buyamt" id="buyamt">${[1, 10, 100, 'max'].map((n) => `<button data-n="${n}">${n === 'max' ? 'Max' : '×' + n}</button>`).join('')}</span></h2>
-            <div id="gens">${d.gens.map((g, i) => `
-              <button class="gen" data-i="${i}">
-                <span class="gi"><img src="assets/sprites/${d.id}/u${i}.webp" alt="" data-fb="${g.icon}"></span>
-                <span><span class="gn">${esc(g.name)}</span><div class="gd" data-gd></div><div class="mile"><i data-mile></i></div></span>
-                <span class="gc"><span class="own" data-own>0</span><span data-cost></span></span>
-              </button>`).join('')}</div>
-          </div>
-          <div class="panel"><h2>Upgrades <span class="muted" id="g-upcount"></span></h2><div class="ups" id="ups"></div></div>
+
         </div>
         <div class="col">
           <div class="panel">
@@ -257,14 +246,7 @@
             <div class="muted small">Forged gear uses your highest stage as its item level. Rarity: ${C.RARITY.map((r) => `<span style="color:${r.color}">${r.name}</span>`).join(' · ')}</div>
           </div>
           <div class="panel twist" id="g-twist"></div>
-          <div class="panel">
-            <h2>Ascension</h2>
-            <div class="twist">
-              <div>${esc(d.prestige)}: <b id="g-pts"></b> <span class="muted">(+10% production each)</span></div>
-              <div class="muted" id="g-pnext"></div>
-              <div class="row"><button class="btn primary" id="g-asc">Ascend</button></div>
-            </div>
-          </div>
+
         </div>
         <div class="col col-side">
           <div class="panel"><h2>World chat</h2><div class="chat" id="chat"></div>
@@ -287,13 +269,12 @@
     $('#auto-adv').onchange = (e) => C.setAuto(id, e.target.checked);
     $('#auto-skill').onchange = (e) => { C.cs(id).autoSkill = e.target.checked; };
     $('#forge-btn').onclick = () => { const it = C.forge(id); if (it) { showForged(it); current.forgeSig = ''; updateGame(); } };
-    $('#buyamt').querySelectorAll('button').forEach((b) => b.onclick = () => {
+    const ba2 = $('#buyamt'); if (ba2) ba2.querySelectorAll('button').forEach((b) => b.onclick = () => {
       current.buyN = b.dataset.n === 'max' ? 'max' : +b.dataset.n; updateGame();
     });
-    $('#gens').querySelectorAll('.gen').forEach((b) => b.onclick = () => {
+    const ge2 = $('#gens'); if (ge2) ge2.querySelectorAll('.gen').forEach((b) => b.onclick = () => {
       if (E.buyGen(id, +b.dataset.i, current.buyN)) { checkMilestone(+b.dataset.i); updateGame(); }
     });
-    $('#g-asc').onclick = askAscend;
     $('#chat-form').onsubmit = (e) => {
       e.preventDefault();
       const v = $('#chat-input').value.trim();
@@ -448,8 +429,7 @@
   function updateGame() {
     if (!current) return;
     const { d } = current, id = d.id, s = E.st(id);
-    $('#g-cur').textContent = fmt(s.cur);
-    $('#g-rate').textContent = fmt(E.rate(id)) + ' / sec';
+    const setTxt = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
     if (current.run) {
       const r = window.RunHost.rs(id);
       $('#g-level').textContent = r.asc ? `Best wave ${r.asc.bestWave} · ${r.asc.count} ascensions · ✨ ${fmt(r.asc.shards)} shards`
@@ -461,9 +441,11 @@
       updateHero();
     }
     $('#g-pop').textContent = population(d).toLocaleString();
-    $('#buyamt').querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(current.buyN) === b.dataset.n));
+    const buyamt = $('#buyamt');
+    if (buyamt) buyamt.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(current.buyN) === b.dataset.n));
     // generators
-    $('#gens').querySelectorAll('.gen').forEach((b) => {
+    const gensEl = $('#gens');
+    if (gensEl) gensEl.querySelectorAll('.gen').forEach((b) => {
       const i = +b.dataset.i;
       const visible = i === 0 || s.gens[i] > 0 || s.gens[i - 1] > 0;
       let n = current.buyN === 'max' ? Math.max(1, E.maxBuy(id, i)) : current.buyN;
@@ -481,23 +463,17 @@
     const sig = avail.map((u) => u.id + (u.cost <= s.cur ? 1 : 0)).join();
     if (sig !== current.upSig) {
       current.upSig = sig;
-      $('#ups').innerHTML = avail.length ? avail.map((u) => `
+      const upsEl = $('#ups');
+      if (upsEl) upsEl.innerHTML = avail.length ? avail.map((u) => `
         <button class="up" data-u="${u.id}" ${u.cost > s.cur ? 'disabled' : ''}>
           <b>${u.icon} ${esc(u.name)}</b>${esc(u.desc)}<div class="cost">${d.curIcon} ${fmt(u.cost)}</div></button>`).join('')
         : '<span class="muted">Recruit more to unlock upgrades.</span>';
-      $('#ups').querySelectorAll('.up').forEach((b) => b.onclick = () => {
+      if (upsEl) upsEl.querySelectorAll('.up').forEach((b) => b.onclick = () => {
         const u = d.ups.find((x) => x.id === b.dataset.u);
         if (E.buyUp(id, u.id)) { toast(`📜 ${esc(u.name)}: ${esc(u.desc)}`); current.upSig = ''; updateGame(); }
       });
     }
-    $('#g-upcount').textContent = Object.keys(s.ups).length + '/' + d.ups.length;
-    // prestige
-    const g = E.prestigeGain(id);
-    $('#g-pts').textContent = s.pts;
-    $('#g-asc').disabled = g < 1;
-    $('#g-asc').textContent = g >= 1 ? `Ascend (+${g})` : 'Ascend';
-    const need = Math.pow(g + 1, 2) * E.PRESTIGE_DIV;
-    $('#g-pnext').textContent = g < 1 ? `Earn ${fmt(E.PRESTIGE_DIV)} ${d.cur} this run to ascend (${fmt(s.run)} so far)` : `Next +1 at ${fmt(need)} earned this run`;
+    setTxt('#g-upcount', Object.keys(s.ups).length + '/' + d.ups.length);
     if (!current.run) $('#g-twist').innerHTML = twistHTML();
   }
 
@@ -505,17 +481,15 @@
     if (!current) return;
     const { d } = current, s = E.st(d.id);
     $('#lb').innerHTML = leaderboard(d).map((r, k) => `<tr class="${r.me ? 'me' : ''}"><td>#${k + 1}</td><td>${esc(r.name)}</td><td>${fmt(r.score)}</td></tr>`).join('');
-    const owned = s.gens.reduce((a, b) => a + b, 0);
     if (current.run) {
       const r = window.RunHost.rs(d.id);
       $('#g-stats').innerHTML = [['Best score', fmt(r.best)], ['Runs', r.plays], ['Wins', r.wins], ['Highest difficulty', r.maxLevel],
-        ['Recruits in camp', owned], ['Lifetime ' + d.cur, fmt(s.total)], ['Ascensions', s.resets]].map(([a, b]) => `<span>${esc(a)}</span><span>${b}</span>`).join('');
+        ['Earned in total', fmt(s.total)]].map(([a, b]) => `<span>${esc(a)}</span><span>${b}</span>`).join('');
       return;
     }
     $('#g-stats').innerHTML = [
-      ['Lifetime ' + d.cur, fmt(s.total)], ['This run', fmt(s.run)], ['Recruits', owned], ['Clicks', fmt(s.clicks)],
-      ['Ascensions', s.resets], ['World bosses', s.bosses], ['Enemies slain', fmt(C.cs(d.id).kTotal)], ['Stage bosses', C.cs(d.id).bossKills],
-      ['Best stage', C.cs(d.id).maxStage], ['Items forged', C.cs(d.id).forged], ['Playing since', new Date(s.played || s.started).toLocaleDateString()]
+      ['Earned in total', fmt(s.total)], ['Enemies slain', fmt(C.cs(d.id).kTotal)],
+      ['Playing since', new Date(s.played || s.started).toLocaleDateString()]
     ].map(([a, b]) => `<span>${esc(a)}</span><span>${b}</span>`).join('');
   }
 
@@ -539,28 +513,12 @@
       <div class="layout">
         <div class="col">
           <div class="panel"><h2>🛡️ Armory <span class="muted">permanent run upgrades</span></h2><div class="armory" id="armory"></div></div>
-          <div class="panel">
-            <h2>Ascension</h2>
-            <div class="twist">
-              <div>${esc(d.prestige)}: <b id="g-pts"></b> <span class="muted">(+10% to runs and production each)</span></div>
-              <div class="muted" id="g-pnext"></div>
-              <div class="row"><button class="btn primary" id="g-asc">Ascend</button></div>
-            </div>
-          </div>
         </div>
         <div class="col">
-          <div class="panel camp-wallet"><div><div class="muted">${d.curIcon} ${esc(d.cur)}</div><div class="amt" id="g-cur">0</div></div><div class="rate" id="g-rate"></div></div>
-          <div class="panel">
-            <h2>🏕️ Camp recruits <span class="buyamt" id="buyamt">${[1, 10, 100, 'max'].map((n) => `<button data-n="${n}">${n === 'max' ? 'Max' : '×' + n}</button>`).join('')}</span></h2>
-            <p class="muted small" style="margin:0 0 8px">Recruits earn ${esc(d.cur)} while you're away, unlock locked units in runs, and give that unit +1% power each.</p>
-            <div id="gens">${d.gens.map((g, i) => `
-              <button class="gen" data-i="${i}">
-                <span class="gi"><img src="assets/sprites/${d.id}/u${i}.webp" alt="" data-fb="${g.icon}"></span>
-                <span><span class="gn">${esc(g.name)}</span><div class="gd" data-gd></div><div class="mile"><i data-mile></i></div></span>
-                <span class="gc"><span class="own" data-own>0</span><span data-cost></span></span>
-              </button>`).join('')}</div>
+          <div class="panel"><h2>How a run works</h2>
+            <p class="muted small" style="margin:0 0 8px">Every unit, tower and ability is unlocked from the first run. Gold is earned inside the run and spent inside the run. The Armory on the left is the only thing that carries over, and it is paid for with what runs earn.</p>
+            <p class="muted small" style="margin:0">Nothing here ticks while you are away: no idle income, no clicks to farm, no ascension loop.</p>
           </div>
-          <div class="panel"><h2>Camp upgrades <span class="muted" id="g-upcount"></span></h2><div class="ups" id="ups"></div></div>
         </div>
         <div class="col col-side">
           <div class="panel"><h2>World chat</h2><div class="chat" id="chat"></div>
@@ -577,9 +535,8 @@
         current.armSig = ''; updateSidebar();
       }
     });
-    $('#buyamt').querySelectorAll('button').forEach((b) => b.onclick = () => { current.buyN = b.dataset.n === 'max' ? 'max' : +b.dataset.n; updateGame(); });
-    $('#gens').querySelectorAll('.gen').forEach((b) => b.onclick = () => { if (E.buyGen(id, +b.dataset.i, current.buyN)) updateGame(); });
-    $('#g-asc').onclick = askAscend;
+    const ba = $('#buyamt'); if (ba) ba.querySelectorAll('button').forEach((b) => b.onclick = () => { current.buyN = b.dataset.n === 'max' ? 'max' : +b.dataset.n; updateGame(); });
+    const ge = $('#gens'); if (ge) ge.querySelectorAll('.gen').forEach((b) => b.onclick = () => { if (E.buyGen(id, +b.dataset.i, current.buyN)) updateGame(); });
     $('#chat-form').onsubmit = (e) => {
       e.preventDefault();
       const v = $('#chat-input').value.trim(); if (!v) return;
