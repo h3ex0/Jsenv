@@ -25,6 +25,12 @@
     { t: 5, role: 'Heavy blows', hp: 30, atk: 5, range: 1, kind: 'melee', cleave: true }
   ];
   const ALLY_H = 46;
+  /* Loot the party wears: found on the floor and in vaults, taken by whoever it helps most. */
+  const GEAR = [
+    { n: 'Rune Blade', i: '🗡', atk: 1, hp: 0 }, { n: 'Iron Buckler', i: '🛡', atk: 0, hp: 4 },
+    { n: 'Swift Boots', i: '🥾', atk: 0, hp: 2 }, { n: 'Ember Charm', i: '🔥', atk: 1, hp: 2 },
+    { n: 'Warded Cloak', i: '🧥', atk: 0, hp: 6 }
+  ];
 
   function Dungeon(host, o) {
     this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
@@ -99,6 +105,7 @@
     for (let i = 0; i < ri(3, 5); i++) { const pos = free(); if (pos) this.items.push({ t: 'gold', x: pos[0], y: pos[1], v: ri(8, 20) * f }); }
     for (let i = 0; i < ri(1, 2); i++) { const pos = free(); if (pos) this.items.push({ t: 'potion', x: pos[0], y: pos[1] }); }
     if (f < FLOORS) { const pos = free(); if (pos) this.items.push({ t: 'chest', x: pos[0], y: pos[1] }); }
+    for (let i = 0; i < (f > 2 ? 2 : 1); i++) { const pos = free(); if (pos) this.items.push({ t: 'gear', x: pos[0], y: pos[1], k: ri(0, GEAR.length - 1) }); }
     // traps: cheap for the floor, expensive for the careless
     for (let i = 0; i < ri(2, 4) + (f > 3 ? 1 : 0); i++) { const pos = free(); if (pos) this.items.push({ t: 'trap', x: pos[0], y: pos[1], v: 0.16 + f * 0.02 }); }
     // one room is a treasure room: richer, and guarded
@@ -308,6 +315,19 @@
     this.items.splice(this.items.indexOf(it), 1);
     if (it.t === 'gold') { const g = Math.round(it.v * p.goldMul); this.gold += g; this.h.text(this.sx(p.x), this.sy(p.y) - 44, '+' + g + ' gold', '#fde68a', 15); }
     if (it.t === 'potion') { p.potions++; this.h.text(this.sx(p.x), this.sy(p.y) - 44, '+1 potion', '#86efac', 15); }
+    if (it.t === 'gear') {
+      const g = GEAR[it.k] || GEAR[0];
+      const alive = this.party.filter((a) => !a.down);
+      const who = alive.slice().sort((a, b) => (b.atk * b.mult) - (a.atk * a.mult))[0] || this.party[0];
+      if (who) {
+        who.gear = who.gear || []; who.gear.push(g.i);
+        who.atk += g.atk; who.max += g.hp; who.hp = Math.min(who.max, who.hp + g.hp);
+        this.h.text(this.sx(who.x), this.sy(who.y) - 56, `${this.d.gens[who.t].name}: ${g.n}`, '#93c5fd', 14);
+        this.h.banner('LOOT', `${this.d.gens[who.t].name} takes the ${g.n}`, '#93c5fd');
+        this.log.unshift({ t: `${this.d.gens[who.t].name} took a ${g.n} (${g.atk ? '+' + g.atk + ' atk' : ''}${g.atk && g.hp ? ', ' : ''}${g.hp ? '+' + g.hp + ' hp' : ''})` });
+        this.log = this.log.slice(0, 6);
+      }
+    }
     if (it.t === 'chest') { this.route = []; this.choosePerk('A locked chest! Choose your treasure.', null); }
     if (it.t === 'trap') { // spikes: they hurt, they are spent, and they are visible before you step
       const dmg = Math.max(2, Math.round(p.max * it.v));
@@ -391,7 +411,8 @@
     const p = this.p;
     for (const a of this.party) {
       const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`);
-      const txt = a.down ? 'Fallen: rejoins next floor' : `${Math.ceil(a.hp)} / ${a.max} HP · ${(a.atk * a.mult).toFixed(1)} atk`;
+      const worn = (a.gear && a.gear.length) ? ' ' + a.gear.join('') : '';
+      const txt = a.down ? 'Fallen: rejoins next floor' : `${Math.ceil(a.hp)} / ${a.max} HP · ${(a.atk * a.mult).toFixed(1)} atk${worn}`;
       if (el && el.textContent !== txt) el.textContent = txt;
       const chip = tb.querySelector(`[data-ulv="${a.t}"]`);
       if (chip) {
@@ -539,7 +560,7 @@
     for (const it of this.items) {
       if (!this.vis[it.y][it.x]) continue;
       const bob = Math.sin(this.t * 3 + it.x) * 2;
-      ctx.fillText(it.t === 'gold' ? '💰' : it.t === 'potion' ? '🧪' : it.t === 'trap' ? '⚙️' : '📦', this.sx(it.x), this.sy(it.y) + bob);
+      ctx.fillText(it.t === 'gold' ? '💰' : it.t === 'potion' ? '🧪' : it.t === 'trap' ? '⚙️' : it.t === 'gear' ? '🗡' : '📦', this.sx(it.x), this.sy(it.y) + bob);
     }
     for (const e of this.foes) {
       if (!this.vis[e.y][e.x]) continue;
