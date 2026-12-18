@@ -483,10 +483,10 @@
     goal: (d) => `Survive the swarm as the ${d.gens[window.RunHost.heroTier(d.id)].name}, with every unit you have recruited in camp fighting beside you. Attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
     controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', '<kbd>Space</kbd> dash (i-frames, 2.2s)', '<kbd>4</kbd> blast · <kbd>5</kbd> mend · <kbd>6</kbd> slow', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
     meta: (G) => [
-      { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: 12 },
-      { k: 'dmg', name: 'Temper ' + G[1], icon: G[2], desc: '+10% damage', base: 180, max: 15 },
-      { k: 'speed', name: 'Footwork', icon: '💨', desc: '+5% move speed', base: 150, max: 8 },
-      { k: 'xp', name: G[5], icon: G[6], desc: '+10% XP from gems', base: 200, max: 10 }
+      { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: Infinity },
+      { k: 'dmg', name: 'Temper ' + G[1], icon: G[2], desc: '+10% damage', base: 180, max: Infinity },
+      { k: 'speed', name: 'Footwork', icon: '💨', desc: '+5% move speed', base: 150, max: Infinity },
+      { k: 'xp', name: G[5], icon: G[6], desc: '+10% XP from gems', base: 200, max: Infinity }
     ],
     metaNames: (id) => ({ speed: window.runTheme(id, 'arena').train }),
     create: (host, o) => new Arena(host, o)

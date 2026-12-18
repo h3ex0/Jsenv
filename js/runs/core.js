@@ -28,7 +28,9 @@
     if (!s.runs || typeof s.runs !== 'object') s.runs = { best: 0, plays: 0, wins: 0, level: 1, maxLevel: 1, meta: {}, last: null };
     return s.runs;
   }
-  function metaCost(m, lvl) { return Math.ceil(m.base * Math.pow(2.1, lvl)); }
+  /* Upgrades never stop. The curve keeps each level meaningful without making the tenth cost a week:
+   every level costs 1.75x the last, so early levels come fast and later ones are a real decision. */
+  function metaCost(m, lvl) { return Math.ceil(m.base * Math.pow(1.75, lvl)); }
 
   /** Game speed: the simulation runs this many fixed steps per frame. */
   const SPEEDS = [1, 2, 5], SPEED_KEY = 'realmhub.speed';

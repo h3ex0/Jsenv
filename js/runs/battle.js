@@ -664,10 +664,10 @@
     goal: (d) => `Deploy your army down the lane and destroy the enemy fortress before ${d.boss}'s forces break your keep.`,
     controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>I</kbd> raise income', '<kbd>D</kbd> drill troops', '<kbd>Q</kbd> meteor, then click the lane', '<kbd>W</kbd> rally · <kbd>E</kbd> frost · <kbd>R</kbd> mend', '<kbd>P</kbd> pause'],
     meta: (G) => [
-      { k: 'gold', name: 'War Chest', icon: '💰', desc: '+40 starting gold', base: 120, max: 10 },
-      { k: 'arms', name: 'Forge ' + G[1] + 's', icon: G[2], desc: '+8% unit damage and HP', base: 200, max: 15 },
-      { k: 'fort', name: 'Fortify Keep', icon: '🏰', desc: '+15% keep HP and archer damage', base: 150, max: 10 },
-      { k: 'tactics', name: 'Battle Tactics', icon: '📜', desc: '+10% income, ultimate recharges faster', base: 250, max: 8 }
+      { k: 'gold', name: 'War Chest', icon: '💰', desc: '+40 starting gold', base: 120, max: Infinity },
+      { k: 'arms', name: 'Forge ' + G[1] + 's', icon: G[2], desc: '+8% unit damage and HP', base: 200, max: Infinity },
+      { k: 'fort', name: 'Fortify Keep', icon: '🏰', desc: '+15% keep HP and archer damage', base: 150, max: Infinity },
+      { k: 'tactics', name: 'Battle Tactics', icon: '📜', desc: '+10% income, ultimate recharges faster', base: 250, max: Infinity }
     ],
     create: (host, o) => new Battle(host, o)
   };

@@ -525,10 +525,10 @@
     goal: (d) => `Lead your party as the ${d.gens[0].name}: every unit recruited in camp follows and fights beside you. Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
     controls: ['<kbd>WASD</kbd>/arrows or click to move', 'Bump an enemy to attack', '<kbd>Space</kbd> wait · <kbd>Q</kbd> potion', '<kbd>P</kbd> pause'],
     meta: (G) => [
-      { k: 'hp', name: 'Thick Skin', icon: '❤️', desc: '+5 starting HP', base: 120, max: 10 },
-      { k: 'atk', name: 'Hone ' + G[1], icon: G[2], desc: '+1 attack', base: 180, max: 12 },
-      { k: 'stealth', name: G[5] + ' of Silence', icon: G[6], desc: 'Enemies wake less often', base: 200, max: 5 },
-      { k: 'potion', name: 'Potion Satchel', icon: '🧪', desc: '+1 potion every 2 levels', base: 160, max: 8 }
+      { k: 'hp', name: 'Thick Skin', icon: '❤️', desc: '+5 starting HP', base: 120, max: Infinity },
+      { k: 'atk', name: 'Hone ' + G[1], icon: G[2], desc: '+1 attack', base: 180, max: Infinity },
+      { k: 'stealth', name: G[5] + ' of Silence', icon: G[6], desc: 'Enemies wake less often', base: 200, max: Infinity },
+      { k: 'potion', name: 'Potion Satchel', icon: '🧪', desc: '+1 potion every 2 levels', base: 160, max: Infinity }
     ],
     create: (host, o) => new Dungeon(host, o)
   };

@@ -370,10 +370,10 @@
     goal: (d) => { const t = window.runTheme(d.id, 'trade'); return `You have ${DAYS} days to turn your gold into a fortune. Buy low, sell high, upgrade your ${t.land ? 'caravan' : 'ship'} and survive ${(t.raider || 'pirates').toLowerCase()} and ${t.hazard ? t.hazard[0].replace(/^\S+\s/, '').toLowerCase() + 's' : 'storms'}.`; },
     controls: ['Click a destination (or <kbd>1</kbd>–<kbd>6</kbd>) to travel', 'Buy and sell in the market below', 'Choose: fight, flee or pay raiders', '<kbd>R</kbd> retire once the target is met'],
     meta: (G) => [
-      { k: 'gold', name: 'Investors', icon: '💰', desc: '+60 starting gold', base: 120, max: 10 },
-      { k: 'hold', name: 'Bigger Hold', icon: '📦', desc: '+5 cargo space', base: 180, max: 10 },
-      { k: 'hull', name: 'Oak Planking', icon: '🪵', desc: '+10 max hull', base: 150, max: 10 },
-      { k: 'cannons', name: 'Gun Deck', icon: '💣', desc: '+1 cannon every 2 levels', base: 200, max: 8 }
+      { k: 'gold', name: 'Investors', icon: '💰', desc: '+60 starting gold', base: 120, max: Infinity },
+      { k: 'hold', name: 'Bigger Hold', icon: '📦', desc: '+5 cargo space', base: 180, max: Infinity },
+      { k: 'hull', name: 'Oak Planking', icon: '🪵', desc: '+10 max hull', base: 150, max: Infinity },
+      { k: 'cannons', name: 'Gun Deck', icon: '💣', desc: '+1 cannon every 2 levels', base: 200, max: Infinity }
     ],
     metaNames: (id) => (window.runTheme(id, 'trade').land ? { hull: 'Iron-shod Wheels', cannons: 'Hired Guards' } : {}),
     create: (host, o) => new Trade(host, o)

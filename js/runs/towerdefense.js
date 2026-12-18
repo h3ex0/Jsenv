@@ -425,10 +425,10 @@
     goal: (d) => `Hold the line for 15 waves. Build and upgrade towers along the route and stop ${d.boss} in the final wave.`,
     controls: ['<kbd>1</kbd>–<kbd>6</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell, <kbd>T</kbd> targeting', '<kbd>N</kbd> call next wave early', '<kbd>R</kbd> overcharge (all towers double rate 6s)', '<kbd>P</kbd> pause'],
     meta: (G) => [
-      { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: 10 },
-      { k: 'dmg', name: 'Overcharge ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 200, max: 15 },
-      { k: 'shield', name: 'Reinforced Walls', icon: G[4], desc: '+2 lives', base: 150, max: 10 },
-      { k: 'salvage', name: G[7] + ' Salvage', icon: G[8], desc: '+10% gold per kill', base: 220, max: 8 }
+      { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: Infinity },
+      { k: 'dmg', name: 'Overcharge ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 200, max: Infinity },
+      { k: 'shield', name: 'Reinforced Walls', icon: G[4], desc: '+2 lives', base: 150, max: Infinity },
+      { k: 'salvage', name: G[7] + ' Salvage', icon: G[8], desc: '+10% gold per kill', base: 220, max: Infinity }
     ],
     metaNames: (id) => ({ shield: window.runTheme(id, 'td').lives }),
     create: (host, o) => new TD(host, o)
