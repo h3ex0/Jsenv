@@ -158,8 +158,10 @@
     const p = this.p;
     dmg = Math.max(1, Math.round(dmg));
     foe.hp -= dmg; foe.flash = 0.15;
-    this.h.text(this.sx(foe.x), this.sy(foe.y) - 34, (label || '') + dmg, label ? '#fde68a' : color || '#fff', label ? 18 : 16);
-    this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, 8, '#fca5a5', 160);
+    const tgt = this.pix(foe), me = this.pix(p);
+    this.h.anim.lunge(me, tgt.x, tgt.y, 14);
+    this.h.anim.hit(tgt, me.x, me.y, (label || '') + dmg, { crit: !!label, color: label ? '#fde68a' : color || '#fff', size: label ? 18 : 16 });
+    this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, 6, '#fca5a5', 140);
     this.alert(foe.x, foe.y, 3);
     if (foe.hp <= 0 && this.foes.includes(foe)) {
       this.kills++;
@@ -167,7 +169,7 @@
       const g = Math.round((foe.boss ? 300 : foe.kind === 'f1' ? 25 : 8) * this.floor * p.goldMul);
       this.gold += g;
       this.h.text(this.sx(foe.x), this.sy(foe.y) - 54, '+' + g + ' gold', '#fde68a', 14);
-      this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, foe.boss ? 90 : 20, '#c4b5fd', foe.boss ? 420 : 200);
+      this.h.anim.die(tgt, foe.kind, foe.boss ? 78 : foe.kind === 'f1' ? 56 : 48, { fromX: me.x, boss: foe.boss, color: '#c4b5fd', flip: foe.x < p.x });
       if (foe.boss) this.end(true);
     }
   };
@@ -227,15 +229,19 @@
     if (Math.random() < p.dodge) { this.h.text(this.sx(p.x), this.sy(p.y) - 40, 'DODGE', '#86efac', 14); return; }
     const dmg = Math.max(1, Math.round(e.atk * rand(0.8, 1.2) - p.def));
     p.hp -= dmg; p.flash = 0.2; this.route = [];
-    this.h.text(this.sx(p.x), this.sy(p.y) - 40, '-' + dmg, '#f87171', 17);
+    const me = this.pix(p), fo = this.pix(e);
+    this.h.anim.lunge(fo, me.x, me.y, 14);
+    this.h.anim.hit(me, fo.x, fo.y, '-' + dmg, { color: '#f87171', size: 17 });
     this.h.shake(e.boss ? 10 : 5);
     if (p.hp <= 0) this.end(false, e);
   };
   Dungeon.prototype.foeHitAlly = function (e, a) {
     const dmg = Math.max(1, Math.round(e.atk * rand(0.8, 1.2) - (a.def || 0)));
     a.hp -= dmg; a.flash = 0.2;
-    this.h.text(this.sx(a.x), this.sy(a.y) - 40, '-' + dmg, '#f87171', 15);
-    if (a.hp <= 0) { a.down = true; a.hp = 0; this.h.text(this.sx(a.x), this.sy(a.y) - 58, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); this.h.burst(this.sx(a.x), this.sy(a.y) - 20, 16, '#9ca3af', 160); }
+    const al = this.pix(a), fo = this.pix(e);
+    this.h.anim.lunge(fo, al.x, al.y, 14);
+    this.h.anim.hit(al, fo.x, fo.y, '-' + dmg, { color: '#f87171', size: 15 });
+    if (a.hp <= 0) { a.down = true; a.hp = 0; this.h.text(this.sx(a.x), this.sy(a.y) - 58, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); this.h.anim.die(al, a.key, ALLY_H, { fromX: fo.x, color: '#9ca3af', flip: a.x < e.x }); }
   };
   Dungeon.prototype.stepToward = function (sx, sy, tx, ty) {
     // BFS from target so each enemy finds the next tile on a shortest route
@@ -373,6 +379,12 @@
   Dungeon.prototype.giveUp = function () { this.end(false); };
 
   /* ---------- drawing ---------- */
+  /* the shared animation layer works in pixels; give each grid actor a stable pixel anchor to pose */
+  Dungeon.prototype.pix = function (o) {
+    const q = o.pa || (o.pa = { x: 0, y: 0 });
+    q.x = this.sx(o.dx == null ? o.x : o.dx); q.y = this.sy(o.dy == null ? o.y : o.dy) - 2;
+    return q;
+  };
   Dungeon.prototype.sx = function (x) { return x * TS + TS / 2; };
   Dungeon.prototype.sy = function (y) { return OY + y * TS + TS / 2; };
   Dungeon.prototype.draw = function (ctx) {
@@ -454,22 +466,22 @@
     for (const e of this.foes) {
       if (!this.vis[e.y][e.x]) continue;
       const bx = e.dx * TS + TS / 2, by = OY + e.dy * TS + TS - 2;
-      h.sprite(e.kind, bx, by, e.boss ? 78 : e.kind === 'f1' ? 56 : 48, { flash: e.flash, alpha: e.asleep ? 0.75 : 1, glow: e.boss ? 'rgba(255,60,60,.8)' : null });
+      h.anim.sprite(e.kind, this.pix(e), bx, by, e.boss ? 78 : e.kind === 'f1' ? 56 : 48, { flash: e.flash, alpha: e.asleep ? 0.75 : 1, glow: e.boss ? 'rgba(255,60,60,.8)' : null });
       if (e.asleep) h.label('z', bx + 16, by - 50 - Math.sin(this.t * 2 + e.x) * 4, 14, '#c7d2fe');
-      if (e.hp < e.max) h.bar(bx - 18, by - (e.boss ? 84 : 56), 36, 4, e.hp / e.max, '#ef4444');
+      if (e.hp < e.max) h.anim.bar(e, bx - 18, by - (e.boss ? 84 : 56), 36, 4, e.hp / e.max, '#ef4444');
     }
     for (const a of this.party) {
       if (a.down) continue;
       const bx = a.dx * TS + TS / 2, by = OY + a.dy * TS + TS - 2;
-      h.sprite(a.key, bx, by, ALLY_H, { flash: a.flash > 0.1 ? 0.1 : 0, glow: 'rgba(0,0,0,.85)', glowSize: 8 });
-      if (a.hp < a.max) h.bar(bx - 16, by - ALLY_H - 6, 32, 4, a.hp / a.max, '#16a34a', '#4ade80');
+      h.anim.sprite(a.key, this.pix(a), bx, by, ALLY_H, { flash: a.flash > 0.1 ? 0.1 : 0, glow: 'rgba(0,0,0,.85)', glowSize: 8 });
+      if (a.hp < a.max) h.anim.bar(a, bx - 16, by - ALLY_H - 6, 32, 4, a.hp / a.max, '#16a34a', '#4ade80');
     }
     for (const z of this.zaps) {
       ctx.globalAlpha = Math.min(1, z.life * 4); ctx.strokeStyle = z.c; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(this.sx(z.x0), this.sy(z.y0) - 18); ctx.lineTo(this.sx(z.x1), this.sy(z.y1) - 18); ctx.stroke(); ctx.globalAlpha = 1;
     }
     const p = this.p;
-    h.sprite('u0', p.dx * TS + TS / 2, OY + p.dy * TS + TS - 2, 56, { flash: p.flash > 0.1 ? 0.1 : 0, glow: `hsla(${hue},90%,60%,.7)`, glowSize: 14 });
+    h.anim.sprite('u0', this.pix(p), p.dx * TS + TS / 2, OY + p.dy * TS + TS - 2, 56, { flash: p.flash > 0.1 ? 0.1 : 0, glow: `hsla(${hue},90%,60%,.7)`, glowSize: 14 });
     // light around the player
     const lg = ctx.createRadialGradient(this.sx(p.dx), this.sy(p.dy), 20, this.sx(p.dx), this.sy(p.dy), p.vision * TS * 1.1);
     lg.addColorStop(0, 'rgba(255,200,120,.16)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
