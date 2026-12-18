@@ -39,6 +39,15 @@
     healer: { hp: 95, dmg: 6, rate: 1.4, range: 48, speed: 38, h: 78, gold: 22, art: 'f1', heal: 10, tag: '✚' },
     flyer: { hp: 72, dmg: 11, rate: 1.0, range: 52, speed: 80, h: 66, gold: 20, art: 'f0', fly: true, tag: '🪶' }
   };
+  /* Mid-run events. They do not add a stat: they change what the next thirty seconds is for,
+     so a plan made at t=0 has to be remade on the way. */
+  const EVENTS = [
+    { at: 45, id: 'surge', name: 'ENEMY SURGE', sub: 'twice the bodies for 12s: spend now or lose the line', tint: '#f87171' },
+    { at: 78, id: 'rush', name: 'GOLD RUSH', sub: 'income tripled for 10s: hold and grow', tint: '#fde68a' },
+    { at: 112, id: 'surge', name: 'ENEMY SURGE', sub: 'twice the bodies for 12s', tint: '#f87171' },
+    { at: 140, id: 'rush', name: 'GOLD RUSH', sub: 'income tripled for 10s', tint: '#fde68a' },
+    { at: 172, id: 'surge', name: 'LAST PUSH', sub: 'the whole enemy camp comes at once for 14s', tint: '#f87171' }
+  ];
   const FOE_INTRO = {
     swift: ['SWIFT', 'fast, light, and past your archers before you blink'],
     armor: ['ARMOURED', 'melee barely scratches it: bring ranged or the meteor'],
@@ -60,6 +69,7 @@
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
     this.abCd = ABILITIES.map(() => 0); this.abMax = ABILITIES.map((a) => a.cd / (1 + 0.08 * m('tactics')));
     this.aiming = -1; this.rallyT = 0; this.frostT = 0; this.castT = [0, 0, 0, 0];
+    this.evIdx = 0; this.surgeEvT = 0; this.rushEvT = 0;
     this.over = false;
     this.field = Object.assign({ skyA: null, skyB: null, groundA: null, groundB: null, motif: null, castleHue: null },
       (window.RUN_THEMES[host.id] || {}).lane || {});
@@ -162,6 +172,18 @@
       for (const u of this.units) if (Math.abs(u.x - b.x) < 155) this.hurt(u, u.max * 0.35, true, b);
       for (let i = 0; i < 5; i++) this.h.burst(b.x + rand(-145, 145), GROUND - 8, 14, '#f87171', 280);
     }
+  };
+
+  Battle.prototype.events = function (dt) {
+    this.surgeEvT = Math.max(0, this.surgeEvT - dt); this.rushEvT = Math.max(0, this.rushEvT - dt);
+    if (this.rushEvT > 0) this.gold += this.income * 2 * dt;
+    const e = EVENTS[this.evIdx];
+    if (!e || this.t < e.at) return;
+    this.evIdx++;
+    this.h.banner(e.name, e.sub, e.tint);
+    this.h.shake(10);
+    if (e.id === 'surge') { this.surgeEvT = e.name === 'LAST PUSH' ? 14 : 12; this.spawnFoe('f0'); this.spawnFoe('f0'); }
+    if (e.id === 'rush') { this.rushEvT = 10; }
   };
 
   Battle.prototype.ready = function (i) { return this.abCd[i] <= 0 && !this.over; };
@@ -297,9 +319,10 @@
     for (let i = 0; i < this.abCd.length; i++) { this.abCd[i] = Math.max(0, this.abCd[i] - dt); if (this.castT[i] > 0) this.castT[i] = Math.max(0, this.castT[i] - dt); }
     this.rallyT = Math.max(0, this.rallyT - dt); this.frostT = Math.max(0, this.frostT - dt);
     // enemy spawns, escalating
+    this.events(dt);
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
-      this.spawnT = Math.max(1.4, 4.8 - this.t * 0.02) * rand(0.8, 1.2);
+      this.spawnT = Math.max(1.4, 4.8 - this.t * 0.02) * rand(0.8, 1.2) * (this.surgeEvT > 0 ? 0.45 : 1);
       this.spawnFoe(this.pickFoe());
       if (this.t > 40 && Math.random() < 0.3) this.spawnFoe('f0');
     }
@@ -621,7 +644,9 @@
     let x = 20;
     x += h.pill(`🪙 ${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, 44, '#fde68a') + 8;
     x += h.pill(`⚔️ ${this.kills} slain`, x, 44) + 8;
-    h.pill(`⏱ ${Math.floor(this.t)}s · Lv ${this.lvl}`, x, 44);
+    x += h.pill(`⏱ ${Math.floor(this.t)}s · Lv ${this.lvl}`, x, 44) + 8;
+    if (this.surgeEvT > 0) h.pill(`⚠️ SURGE ${Math.ceil(this.surgeEvT)}s`, x, 44, '#f87171');
+    else if (this.rushEvT > 0) h.pill(`💰 RUSH ${Math.ceil(this.rushEvT)}s`, x, 44, '#fde68a');
     if (this.aiming >= 0) {
       const p = h.pointer, a = ABILITIES[this.aiming];
       ctx.strokeStyle = a.tint; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
