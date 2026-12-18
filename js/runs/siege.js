@@ -86,7 +86,7 @@
     this.h = host; this.d = host.d; this.G = host.G;
     const m = (k) => host.metaLv(k), A = asc(host), a = (k) => A.lv[k] || 0;
     this.A = A;
-    const th = window.runTheme(this.d.id, 'siege');
+    const th = window.runTheme(this.d.id, 'siege'); this.th = th;
     setLayout(th.layout || 0);
     this.core = th.core || 'the ' + this.d.gens[5].name;
     this.rnames = RESEARCH.map((n, i) => (th.research || [])[i] || n.name);
@@ -345,17 +345,32 @@
 
   /* ---------- drawing ---------- */
   Siege.prototype.draw = function (ctx) {
-    const h = this.h, hue = this.d.hue;
+    const h = this.h, hue = this.d.hue, th = this.th || {};
+    const roadHue = th.roadHue != null ? th.roadHue : hue;
     h.drawBg(0.55, false, 3);
-    ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+    // the world's own ground under the siege
+    if (th.tint) {
+      const n = parseInt(String(th.tint).slice(1), 16);
+      ctx.fillStyle = `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${th.tintA != null ? th.tintA : 0.45})`;
+      ctx.fillRect(0, 0, W, ROWS * T);
+      const deco = th.deco;
+      for (let i = 0; i < 40; i++) {
+        const x = ((i * 89 + this.t * 14 * (0.4 + (i % 5) * 0.2)) % (W + 40)) - 20;
+        const y = 20 + ((i * 71) % 500) + Math.sin(this.t * 0.8 + i) * 14;
+        if (deco === 'sparks') { ctx.fillStyle = `rgba(255,${150 + (i % 4) * 20},70,${0.12 + (i % 3) * 0.06})`; ctx.beginPath(); ctx.arc(x, y, 1.4 + (i % 2), 0, Math.PI * 2); ctx.fill(); }
+        else if (deco === 'leaves') { ctx.fillStyle = `rgba(150,220,130,${0.10 + (i % 4) * 0.04})`; ctx.fillRect(x, y, 4, 2); }
+        else if (deco === 'motes') { ctx.fillStyle = `rgba(190,160,255,${0.10 + (i % 4) * 0.05})`; ctx.beginPath(); ctx.arc(x, y, 1 + (i % 2), 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+    ctx.strokeStyle = th.tint ? 'rgba(255,255,255,.035)' : 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
     for (let c = 0; c <= COLS; c++) { ctx.beginPath(); ctx.moveTo(c * T, T); ctx.lineTo(c * T, 540); ctx.stroke(); }
     for (let r = 1; r <= ROWS; r++) { ctx.beginPath(); ctx.moveTo(0, r * T); ctx.lineTo(W, r * T); ctx.stroke(); }
     // roads: dark bed, warm stone, marching dashes
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const road = (P) => { ctx.beginPath(); P.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); };
     ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = T * 0.86; PATHS.forEach(road);
-    ctx.strokeStyle = `hsla(${hue},45%,32%,.55)`; ctx.lineWidth = T * 0.7; PATHS.forEach(road);
-    ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${hue},90%,75%,.55)`; ctx.lineWidth = 3; PATHS.forEach(road);
+    ctx.strokeStyle = `hsla(${roadHue},45%,32%,.55)`; ctx.lineWidth = T * 0.7; PATHS.forEach(road);
+    ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${roadHue},90%,75%,.55)`; ctx.lineWidth = 3; PATHS.forEach(road);
     ctx.restore();
     // core: the forge heart, pulsing, with an HP bar
     const cx = CORE.c * T + T, cy = CORE.r * T + T / 2, pulse = 1 + 0.05 * Math.sin(this.t * 3);

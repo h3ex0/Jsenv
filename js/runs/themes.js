@@ -60,9 +60,9 @@
       hull: 'Herd', gun: 'hound', crew: 'tamers', land: true } },
 
     /* ---------- endless siege ---------- */
-    ironforge: { siege: { core: 'the Forge', research: ['Hotter forge', 'Bellows', 'Vault'] } },
-    feralwilds: { siege: { layout: 1, core: 'the World Tree', research: ['Wild Growth', 'Quickening', 'Seed Bank'] } },
-    chronowardens: { siege: { layout: 2, core: 'the Paradox Engine', research: ['Time Dilation', 'Haste', 'Temporal Interest'] } }
+    ironforge: { siege: { tint: '#3a1a0e', tintA: 0.45, roadHue: 26, deco: 'sparks', core: 'the Forge', research: ['Hotter forge', 'Bellows', 'Vault'] } },
+    feralwilds: { siege: { layout: 1, tint: '#16301a', tintA: 0.45, roadHue: 104, deco: 'leaves', core: 'the World Tree', research: ['Wild Growth', 'Quickening', 'Seed Bank'] } },
+    chronowardens: { siege: { layout: 2, tint: '#241a3e', tintA: 0.48, roadHue: 268, deco: 'motes', core: 'the Paradox Engine', research: ['Time Dilation', 'Haste', 'Temporal Interest'] } }
   };
   /** Theme section for a world, e.g. theme('merchant', 'trade'); always returns an object. */
   window.runTheme = (id, section) => ((window.RUN_THEMES[id] || {})[section]) || {};
