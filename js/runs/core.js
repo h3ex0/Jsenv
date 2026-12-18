@@ -221,7 +221,10 @@
   Host.prototype.frame = function (dt) {
     const ctx = this.ctx;
     if (this.state === 'play') {
-      for (let i = 0; i < this.speed && this.state === 'play'; i++) { this.t += dt; this.inst.update(dt); this.updateFx(dt); }
+      // hit-stop: the world nearly stops for a few frames, so the blow reads
+      if (this.stop > 0) this.stop = Math.max(0, this.stop - dt);
+      const sdt = this.stop > 0 ? dt * 0.16 : dt;
+      for (let i = 0; i < this.speed && this.state === 'play'; i++) { this.t += sdt; this.inst.update(sdt); this.updateFx(sdt); }
       if (this.state === 'play' && this.inst.toolbarUpdate) this.inst.toolbarUpdate(this.toolbar);
     }
     else if (this.state === 'end' || this.state === 'paused') this.updateFx(dt * (this.state === 'paused' ? 0 : 1));
@@ -333,6 +336,8 @@
     if (this.fx.texts.length > 70) this.fx.texts.shift();
   };
   Host.prototype.shake = function (n) { this.fx.shake = Math.max(this.fx.shake, n); };
+  /** Freeze the simulation for a beat so a heavy hit lands. Seconds of game time. */
+  Host.prototype.hitStop = function (s) { this.stop = Math.max(this.stop || 0, s); };
   Host.prototype.flash = function (n) { this.fx.flash = Math.max(this.fx.flash, n); };
   Host.prototype.banner = function (title, sub, color) { this.fx.banner = { title, sub, color, life: 2.2 }; };
   Host.prototype.updateFx = function (dt) {
@@ -361,6 +366,10 @@
   Host.prototype.drawBanner = function (ctx) {
     const b = this.fx.banner; if (!b) return;
     const a = Math.min(1, b.life * 2, (2.2 - b.life) * 6), y = H * 0.34;
+    // the band sweeps across the field instead of appearing all at once
+    const sweep = Math.min(1, (2.2 - b.life) / 0.34);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, y - 40, W * sweep, 84); ctx.clip();
     ctx.globalAlpha = a;
     const g = ctx.createLinearGradient(0, 0, W, 0);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -368,6 +377,12 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '900 36px system-ui'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
     ctx.strokeText(b.title, W / 2, y - 6); ctx.fillStyle = b.color || '#fff'; ctx.fillText(b.title, W / 2, y - 6);
+    if (sweep < 1) { // a bright edge rides the front of the sweep
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(W * sweep - 3, y - 40, 3, 84);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
     ctx.font = '700 14px system-ui'; ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, y + 23);
     ctx.globalAlpha = 1;
   };

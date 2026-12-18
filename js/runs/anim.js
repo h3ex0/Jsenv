@@ -46,11 +46,21 @@
     const s = this.st(a), dx = a.x - (fx == null ? a.x - 1 : fx), dy = a.y - (fy == null ? a.y : fy), d = Math.hypot(dx, dy) || 1, k = (a.h || 60) * (o.crit ? 0.12 : 0.07);
     s.hitAt = this.h.t; s.hx = dx / d * k; s.hy = dy / d * k * 0.4; s.crit = !!o.crit;
     if (dmg != null) this.number(a.x + (Math.random() - 0.5) * 16, a.y - (a.h || 60) - 6, dmg, o);
-    if (o.crit || o.big) this.h.shake(o.big ? 9 : 5);
+    // the shake follows the size of the blow, and a crit or a heavy hit freezes the world for a beat
+    const mag = typeof dmg === 'number' ? Math.abs(dmg) : 12;
+    this.h.shake(Math.max(2, Math.min(14, (o.crit ? 5 : 3) + mag * 0.11)));
+    if (o.crit) this.h.hitStop(0.07); else if (typeof dmg === 'number' && dmg >= 60) this.h.hitStop(0.04);
+    if (o.crit) this.h.burst(a.x, a.y - (a.h || 60) * 0.55, 12, o.spark || '#fde68a', 260, 380);
   };
   /** Position offset, scale and flash for drawing actor a of height h right now. */
   Anim.prototype.pose = function (a, h, still) {
     const s = this.st(a), t = this.h.t;
+    // feet dust: any actor that has moved since last frame kicks a little grit up now and then
+    const lx = s.px, ly = s.py;
+    if (lx != null && Math.abs(a.x - lx) + Math.abs(a.y - ly) > 1.2 && t - (s.dustAt || -9) > 0.26) {
+      s.dustAt = t; this.h.burst(a.x, a.y - 2, 2, 'rgba(190,180,160,.55)', 40, 90);
+    }
+    s.px = a.x; s.py = a.y;
     const ph = (t / T.idle) * TAU + s.seed, br = still ? 0 : Math.sin(ph);
     let x = 0, y = br * -h * 0.02, sx = 1 - br * 0.008, sy = 1 + br * 0.02;
     const lt = t - s.lungeAt, out = T.out, back = T.back;
@@ -93,7 +103,7 @@
    *  style: arrow | bolt | fireball | shard | orb. onHit(x, y) runs when it lands. */
   Anim.prototype.shoot = function (o) {
     const s = Object.assign({ speed: 560, style: 'orb', color: '#fde68a', size: 1, trail: [], life: 3 }, o);
-    s.tx = o.tx; s.ty = o.ty;
+    s.tx = o.tx; s.ty = o.ty; s.born = this.h.t; s.ox = o.x; s.oy = o.y;
     this.shots.push(s);
     return s;
   };
@@ -121,6 +131,9 @@
   Anim.prototype.impact = function (x, y, s) {
     const big = s.style === 'fireball' || s.splash;
     this.h.burst(x, y, big ? 16 : 7, s.color, big ? 220 : 140, 300);
+    // sparks fly fast and short, debris falls slow and heavy
+    this.h.burst(x, y, big ? 10 : 5, '#fff7d6', big ? 420 : 260, 520);
+    this.h.burst(x, y, big ? 7 : 4, 'rgba(90,70,50,.9)', big ? 130 : 90, 700);
     if (s.big) this.h.shake(6);
   };
 
@@ -153,11 +166,21 @@
       ctx.restore();
     }
     ctx.save();
-    for (const s of this.shots) drawShot(ctx, s);
+    for (const s of this.shots) drawShot(ctx, s, t);
     ctx.restore();
   };
-  function drawShot(ctx, s) {
+  function drawShot(ctx, s, t) {
     const ang = s.ang || 0, z = s.size;
+    // muzzle flash right where the shot left the hand, for a blink
+    if (s.born != null && s.ox != null && t - s.born < 0.09) {
+      const k = 1 - (t - s.born) / 0.09;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const fr = 16 * z * (0.6 + k);
+      const fg = ctx.createRadialGradient(s.ox, s.oy, 0, s.ox, s.oy, fr);
+      fg.addColorStop(0, `rgba(255,255,240,${0.85 * k})`); fg.addColorStop(0.45, s.color); fg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(s.ox, s.oy, fr, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
     // trail
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < s.trail.length; i++) {
