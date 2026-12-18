@@ -80,11 +80,13 @@
       this.queue.push(kind);
     }
     if (w === WAVES) this.queue.push('boss');
-    this.h.banner(w === WAVES ? 'FINAL WAVE' : 'WAVE ' + w, w === WAVES ? this.d.boss + ' is coming!' : n + ' enemies incoming', w === WAVES ? '#ff6b6b' : '#93c5fd');
+    if (w % 5 === 0 && w < WAVES) { this.queue.unshift('warden'); this.h.banner('WARDEN', 'it shields everything near it - kill it first', '#f0abfc'); }
+    else this.h.banner(w === WAVES ? 'FINAL WAVE' : 'WAVE ' + w, w === WAVES ? this.d.boss + ' is coming!' : n + ' enemies incoming', w === WAVES ? '#ff6b6b' : '#93c5fd');
   };
   TD.prototype.spawn = function (kind) {
     const w = this.wave, s = Math.pow(1.18, w - 1) * this.diff;
-    const b = kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
+    const b = kind === 'warden' ? { hp: 380, speed: 34, h: 82, gold: 140, leak: 6, armor: 2, art: 'boss', tag: '🛡 WARDEN', warden: true }
+      : kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
       : kind === 'f1' ? { hp: 95, speed: 42, h: 58, gold: 12 + w, leak: 2, armor: 3, art: 'f1' }
         : kind === 'fast' ? { hp: 16, speed: 112, h: 40, gold: 5 + Math.floor(w / 2), leak: 1, art: 'f0', tag: '💨' }
           : kind === 'armored' ? { hp: 150, speed: 30, h: 66, gold: 16 + w, leak: 3, armor: 9, art: 'f1', tag: '🛡' }
@@ -296,7 +298,13 @@
     f.armor = (f.armor || 0) + 1.5; f.gold = Math.round((f.gold || 4) * 1.25);
     this.h.burst(f.x, f.y - f.h * 0.5, 10, '#f0abfc', 200);
   };
+  TD.prototype.wardenShield = function (f) {
+    if (f.warden) return 1;
+    for (const o of this.foes) if (o.warden && o.hp > 0 && Math.hypot(o.x - f.x, o.y - f.y) < 190) return 0.45;
+    return 1;
+  };
   TD.prototype.hit = function (f, dmg, quiet, src) {
+    dmg *= this.wardenShield(f);
     let d = Math.max(dmg * 0.25, dmg - (f.armor || 0));
     if (f.shield > 0) { // a shield takes the damage before the body does
       const soak = Math.min(f.shield, d); f.shield -= soak; d -= soak;
@@ -379,6 +387,14 @@
       if (f.tag) h.label(f.tag, f.x, f.y - f.h * 0.7, 12, '#e2e8f0', 'center');
       if (f.rank > 1) h.label(['', 'I', 'II', 'III', 'IV', 'V'][f.rank], f.x, f.y - f.h * 0.95, 13, '#f0abfc', 'center');
       if (f.shield > 0) { ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y + f.h * 0.2, f.h * 0.5, f.h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+      if (f.warden) { // the shield it projects is drawn, so you can see what it is protecting
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(f.x, f.y, 10, f.x, f.y, 190);
+        g.addColorStop(0, 'rgba(240,171,252,.22)'); g.addColorStop(0.7, 'rgba(240,171,252,.10)'); g.addColorStop(1, 'rgba(240,171,252,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, 190, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(240,171,252,${0.35 + 0.15 * Math.sin(this.t * 4)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(f.x, f.y, 190, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
       h.anim.bar(f, f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
     }
     // projectiles + fx
