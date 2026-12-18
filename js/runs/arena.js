@@ -261,6 +261,51 @@
     if (el.dataset.sig !== sig) { el.dataset.sig = sig; el.innerHTML = sig ? `<b>Upgrades</b> <span class="perk-icons">${sig}</span>` : '<small class="muted">Level up by collecting gems to choose upgrades.</small>'; }
   };
 
+  /* ---------- the floor: each world fights on its own ground ---------- */
+  Arena.prototype.drawFloor = function (ctx) {
+    const f = (window.runTheme(this.d.id, 'arena') || {}), hue = this.d.hue;
+    const hex = (c, a) => { const n = parseInt(String(c).slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+    if (f.floor) {
+      const g = ctx.createRadialGradient(W / 2, (H + TOP) / 2, 40, W / 2, (H + TOP) / 2, W * 0.62);
+      g.addColorStop(0, hex(f.floor[0], 0.66)); g.addColorStop(1, hex(f.floor[1], 0.9));
+      ctx.fillStyle = g; ctx.fillRect(0, TOP, W, H - TOP);
+    }
+    ctx.save();
+    if (f.grid === 'tiles') { // chunky pixel floor
+      for (let y = TOP; y < H; y += 40) for (let x = ((y / 40) % 2) * 40; x < W; x += 80) {
+        ctx.fillStyle = 'rgba(255,255,255,.035)'; ctx.fillRect(x, y, 40, 40);
+      }
+    } else if (f.grid === 'neon') {
+      ctx.strokeStyle = 'rgba(255,60,220,.22)'; ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += 70) { ctx.beginPath(); ctx.moveTo(x, TOP); ctx.lineTo(x, H); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(60,240,255,.16)';
+      for (let y = TOP; y < H; y += 70) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    } else if (f.grid === 'rings') {
+      ctx.strokeStyle = `hsla(${hue},80%,65%,.14)`; ctx.lineWidth = 1;
+      for (let r = 80; r < W * 0.7; r += 70) { ctx.beginPath(); ctx.ellipse(W / 2, (H + TOP) / 2, r, r * 0.62, 0, 0, Math.PI * 2); ctx.stroke(); }
+    } else if (f.grid === 'rays') {
+      ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + this.t * 0.05;
+        ctx.beginPath(); ctx.moveTo(W / 2, (H + TOP) / 2); ctx.lineTo(W / 2 + Math.cos(a) * W, (H + TOP) / 2 + Math.sin(a) * W); ctx.stroke(); }
+    } else if (f.grid !== 'none') {
+      ctx.strokeStyle = `hsla(${hue},80%,60%,.15)`; ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, TOP); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = TOP; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    }
+    // drifting bits that belong to the world
+    const deco = f.deco;
+    if (deco) for (let i = 0; i < 34; i++) {
+      const sx = ((i * 137.5) % 100) / 100, sy = ((i * 61.7) % 100) / 100;
+      const drift = (this.t * (0.02 + (i % 5) * 0.006)) % 1;
+      const x = sx * W + Math.sin(this.t * 0.5 + i) * 8, y = TOP + ((sy + drift) % 1) * (H - TOP);
+      if (deco === 'embers' || deco === 'ash') { ctx.fillStyle = `rgba(255,${140 + (i % 5) * 12},60,${0.16 + (i % 3) * 0.06})`; ctx.beginPath(); ctx.arc(x, y, 1.6 + (i % 3), 0, Math.PI * 2); ctx.fill(); }
+      else if (deco === 'pixels') { ctx.fillStyle = `rgba(140,220,255,.13)`; ctx.fillRect(x, y, 3, 3); }
+      else if (deco === 'rain') { ctx.strokeStyle = 'rgba(120,220,255,.10)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 2, y + 14); ctx.stroke(); }
+      else if (deco === 'motes' || deco === 'stars') { ctx.fillStyle = `rgba(255,255,255,${0.10 + (i % 4) * 0.05})`; ctx.beginPath(); ctx.arc(x, y, 1 + (i % 2), 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.restore();
+  };
+
   Arena.prototype.draw = function (ctx) {
     const h = this.h, p = this.p;
     h.drawBg(0.58, false, 3);
@@ -268,9 +313,7 @@
     const vg = ctx.createRadialGradient(W / 2, (H + TOP) / 2, H * 0.32, W / 2, (H + TOP) / 2, W * 0.62);
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)');
     ctx.fillStyle = vg; ctx.fillRect(0, TOP, W, H - TOP);
-    ctx.strokeStyle = `hsla(${this.d.hue},80%,60%,.15)`; ctx.lineWidth = 1;
-    for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x, TOP); ctx.lineTo(x, H); ctx.stroke(); }
-    for (let y = TOP; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    this.drawFloor(ctx);
     for (const g of this.gems) { ctx.fillStyle = g.v > 3 ? '#f0abfc' : '#67e8f9'; ctx.beginPath(); ctx.moveTo(g.x, g.y - 6); ctx.lineTo(g.x + 5, g.y); ctx.lineTo(g.x, g.y + 6); ctx.lineTo(g.x - 5, g.y); ctx.fill(); }
     const actors = this.foes.map((f) => ({ y: f.y, f })).concat([{ y: p.y, me: true }], this.allies.filter((a) => a.down <= 0).map((a) => ({ y: a.y, ally: a }))).sort((a, b) => a.y - b.y);
     for (const a of actors) {

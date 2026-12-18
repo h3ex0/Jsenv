@@ -29,12 +29,12 @@
     abyssal: { dungeon: { place: 'the sunken trench', foes: 'deep things', goldPerk: 'Pearl Diver' } },
 
     /* ---------- arena survival ---------- */
-    dragonspire: { arena: { dmg: 'Hotter Flames', speed: 'Swift Wings', hp: 'Thick Scales', orb: 'Orbiting Flame', magnet: 'Hoard Sense', nova: 'Fire Nova', train: 'Wing Training' } },
-    emberfall: { arena: { dmg: 'Stoke the Fire', orb: 'Circling Embers', nova: 'Eruption', train: 'Ashwalking' } },
-    pixelpaladins: { arena: { dmg: 'Power-Up', speed: 'Turbo Boots', hp: 'Extra Heart', orb: 'Orbiting Pixel', magnet: 'Coin Magnet', nova: 'Smart Bomb', train: 'Speedrun Practice' } },
-    neonsyndicate: { arena: { dmg: 'Overclock', speed: 'Reflex Boost', hp: 'Subdermal Armor', orb: 'Drone Escort', magnet: 'Data Siphon', nova: 'EMP Burst', train: 'Sprint Implants' } },
-    elementalnexus: { arena: { dmg: 'Elemental Surge', orb: 'Orbiting Shard', nova: 'Nexus Pulse', train: 'Windstep' } },
-    celestial: { arena: { dmg: 'Holy Fervor', speed: 'Swift Wings', hp: 'Blessed Plate', orb: 'Halo', magnet: 'Grace', nova: 'Divine Light', train: 'Wing Training' } },
+    dragonspire: { arena: { floor: ['#3a1d12', '#0f0705'], grid: 'grid', deco: 'embers', dmg: 'Hotter Flames', speed: 'Swift Wings', hp: 'Thick Scales', orb: 'Orbiting Flame', magnet: 'Hoard Sense', nova: 'Fire Nova', train: 'Wing Training' } },
+    emberfall: { arena: { floor: ['#2a1a16', '#0c0605'], grid: 'none', deco: 'ash', dmg: 'Stoke the Fire', orb: 'Circling Embers', nova: 'Eruption', train: 'Ashwalking' } },
+    pixelpaladins: { arena: { floor: ['#1b2740', '#0a1020'], grid: 'tiles', deco: 'pixels', dmg: 'Power-Up', speed: 'Turbo Boots', hp: 'Extra Heart', orb: 'Orbiting Pixel', magnet: 'Coin Magnet', nova: 'Smart Bomb', train: 'Speedrun Practice' } },
+    neonsyndicate: { arena: { floor: ['#160b24', '#08040f'], grid: 'neon', deco: 'rain', dmg: 'Overclock', speed: 'Reflex Boost', hp: 'Subdermal Armor', orb: 'Drone Escort', magnet: 'Data Siphon', nova: 'EMP Burst', train: 'Sprint Implants' } },
+    elementalnexus: { arena: { floor: ['#14231f', '#060d0b'], grid: 'rings', deco: 'motes', dmg: 'Elemental Surge', orb: 'Orbiting Shard', nova: 'Nexus Pulse', train: 'Windstep' } },
+    celestial: { arena: { floor: ['#2a2a3e', '#0d0d16'], grid: 'rays', deco: 'stars', dmg: 'Holy Fervor', speed: 'Swift Wings', hp: 'Blessed Plate', orb: 'Halo', magnet: 'Grace', nova: 'Divine Light', train: 'Wing Training' } },
 
     /* ---------- trade runs ---------- */
     tidebound: {},
