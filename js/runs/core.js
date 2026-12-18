@@ -87,9 +87,9 @@
   };
   Host.prototype.run = function () { return rs(this.id); };
   Host.prototype.metaLv = function (k) { return this.run().meta[k] || 0; };
-  Host.prototype.owned = function (tier) { return E.st(this.id).gens[tier] || 0; };
-  /** Bonus multiplier from recruits of a tier in the Camp: +1% each, up to +200%. */
-  Host.prototype.recruitBonus = function (tier) { return 1 + Math.min(2, this.owned(tier) * 0.01); };
+  /* The camp is gone: every unit is unlocked from the first run and nothing is earned while away. */
+  Host.prototype.owned = function (tier) { return 1; };
+  Host.prototype.recruitBonus = function (tier) { return 1; };
   Host.prototype.prestigeBonus = function () { return 1 + 0.1 * E.st(this.id).pts; };
 
   /* ---------- input ---------- */

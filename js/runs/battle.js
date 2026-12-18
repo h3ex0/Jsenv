@@ -37,7 +37,9 @@
     armor: { hp: 170, dmg: 12, rate: 1.3, range: 54, speed: 30, h: 88, gold: 26, art: 'f1', armor: 0.45, tag: '🛡' },
     shield: { hp: 120, dmg: 10, rate: 1.0, range: 52, speed: 44, h: 80, gold: 24, art: 'f0', shield: 95, tag: '🔷' },
     healer: { hp: 95, dmg: 6, rate: 1.4, range: 48, speed: 38, h: 78, gold: 22, art: 'f1', heal: 10, tag: '✚' },
-    flyer: { hp: 72, dmg: 11, rate: 1.0, range: 52, speed: 80, h: 66, gold: 20, art: 'f0', fly: true, tag: '🪶' }
+    flyer: { hp: 72, dmg: 11, rate: 1.0, range: 52, speed: 80, h: 66, gold: 20, art: 'f0', fly: true, tag: '🪶' },
+    juggernaut: { hp: 420, dmg: 26, rate: 1.5, range: 58, speed: 22, h: 110, gold: 40, art: 'f1', armor: 0.35, tag: '🗿' },
+    warlock: { hp: 110, dmg: 22, rate: 1.4, range: 190, speed: 34, h: 80, gold: 34, art: 'f1', ranged: true, splash: 60, tag: '🔮' }
   };
   /* Mid-run events. They do not add a stat: they change what the next thirty seconds is for,
      so a plan made at t=0 has to be remade on the way. */
@@ -50,6 +52,8 @@
   ];
   const FOE_INTRO = {
     swift: ['SWIFT', 'fast, light, and past your archers before you blink'],
+    juggernaut: ['JUGGERNAUT', 'armoured wall: it walks through your line'],
+    warlock: ['WARLOCK', 'shells your line from range, so close the gap'],
     armor: ['ARMOURED', 'melee barely scratches it: bring ranged or the meteor'],
     shield: ['SHIELDED', 'it eats the first burst, so hit it twice'],
     healer: ['HEALER', 'it mends the line behind it: kill it first'],
@@ -130,6 +134,8 @@
     if (t > 52) pool.push('shield');
     if (t > 66) pool.push('healer');
     if (t > 80) pool.push('flyer');
+    if (t > 95) pool.push('juggernaut');
+    if (t > 110) pool.push('warlock');
     if (t > 50) pool.push('f1');
     return pool[Math.floor(Math.random() * pool.length)];
   };
@@ -140,7 +146,7 @@
     // reinforcements that cannot get through a full gate are not lost: they harden the next ones out
     if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += 0.05; return; }
     const sg = 1 + this.surge; this.surge = 0;
-    const f = Object.assign({}, base, { side: -1, key: base.art, style: kind === 'boss' ? 'fireball' : 'orb',
+    const f = Object.assign({}, base, { kind, side: -1, key: base.art, rank: 1, kills: 0, style: kind === 'boss' ? 'fireball' : 'orb',
       hp: base.hp * k * ramp * sg, max: base.hp * k * ramp * sg, shield: base.shield ? base.shield * k : 0, maxShield: base.shield ? base.shield * k : 0,
       dmg: base.dmg * k * Math.sqrt(ramp) * Math.sqrt(sg), cd: 0.5, boss: kind === 'boss' });
     this.seen = this.seen || {};
@@ -186,6 +192,17 @@
     this.h.shake(10);
     if (e.id === 'surge') { this.surgeEvT = e.name === 'LAST PUSH' ? 14 : 12; this.spawnFoe('f0'); this.spawnFoe('f0'); }
     if (e.id === 'rush') { this.rushEvT = 10; }
+  };
+
+  /* Enemy ranks. A mob that kills one of yours is promoted: more health, more damage, a bigger
+     body and a numeral over its head, so the same grunt you ignored can become the problem. */
+  Battle.prototype.promote = function (f) {
+    if (f.boss || (f.rank || 1) >= 5) return;
+    f.rank = (f.rank || 1) + 1; f.kills = (f.kills || 0) + 1;
+    f.max *= 1.28; f.hp = Math.min(f.max, f.hp * 1.28 + f.max * 0.12);
+    f.dmg *= 1.2; f.h *= 1.06; f.w = f.h * this.h.aspect(f.key);
+    this.h.text(f.x, f.y - f.h - 26, 'RANK ' + ['', 'I', 'II', 'III', 'IV', 'V'][f.rank], '#f0abfc', 14);
+    this.h.burst(f.x, f.y - f.h * 0.5, 12, '#f0abfc', 220);
   };
 
   Battle.prototype.ready = function (i) { return this.abCd[i] <= 0 && !this.over; };
@@ -383,7 +400,13 @@
       this.h.anim.die(f, f.key, f.h, { fromX: f.x - 10, boss: f.boss, color: '#fca5a5' });
       if (f.boss) { this.h.banner('CHAMPION SLAIN', '+' + f.gold + ' gold', '#fde68a'); this.h.shake(18); }
     }
-    for (const u of this.units) if (u.hp <= 0) this.h.anim.die(u, u.key, u.h, { fromX: u.x + 10, color: `hsl(${this.d.hue} 80% 70%)` });
+    for (const u of this.units) if (u.hp <= 0) {
+      this.h.anim.die(u, u.key, u.h, { fromX: u.x + 10, color: `hsl(${this.d.hue} 80% 70%)` });
+      // the mob that lands the kill is promoted: enemy units level up during the fight
+      let killer = null, kd = 1e9;
+      for (const f of this.foes) { const d = Math.abs(f.x - u.x); if (d < kd) { kd = d; killer = f; } }
+      if (killer && kd < 140) this.promote(killer);
+    }
     this.foes = this.foes.filter((f) => f.hp > 0);
     this.units = this.units.filter((u) => u.hp > 0);
 
@@ -621,6 +644,14 @@
       }
       if (u.hp < u.max) h.anim.bar(u, u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
       if (u.tag) h.label(u.tag, u.x, u.y - u.h - 22, 13, '#e2e8f0', 'center');
+      if (u.rank > 1) { // a promoted mob wears its numeral and a purple aura
+        const cy = u.y - u.h * 0.45, r = u.h * 0.78;
+        const g = ctx.createRadialGradient(u.x, cy, r * 0.2, u.x, cy, r);
+        g.addColorStop(0, 'rgba(240,171,252,.30)'); g.addColorStop(1, 'rgba(240,171,252,0)');
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(u.x, cy, u.w * 0.75, u.h * 0.68, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        h.label(['', 'I', 'II', 'III', 'IV', 'V'][u.rank], u.x, u.y - u.h - 40, 15, '#f0abfc', 'center');
+      }
       if (u.boss && u.windup > 0) { // the slam is readable before it lands, not after
         const r = 155, p = u.windup;
         ctx.save();
