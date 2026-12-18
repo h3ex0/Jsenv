@@ -31,7 +31,8 @@
     this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
     const m = (k) => host.metaLv(k), pb = host.prestigeBonus();
     this.p = { x: W / 2, y: (H + TOP) / 2, hp: 0, max: Math.round((100 + 10 * m('hp')) * pb), speed: 200 * (1 + 0.05 * m('speed')), dmg: 10 * (1 + 0.1 * m('dmg')) * pb,
-      rate: 0.55, cd: 0, multi: 1, pierce: 0, orbs: 0, magnet: 70, regen: 0, nova: 0, novaT: 4, inv: 0, face: 1, xp: 0, need: 5, level: 1, xpMul: 1 + 0.1 * m('xp'), picks: [] };
+      rate: 0.55, cd: 0, multi: 1, pierce: 0, orbs: 0, magnet: 70, regen: 0, nova: 0, novaT: 4, inv: 0, face: 1, xp: 0, need: 5, level: 1, xpMul: 1 + 0.1 * m('xp'), picks: [],
+      dashCd: 0, dashT: 0, dashDir: { x: 1, y: 0 } };
     this.p.hp = this.p.max;
     this.foes = []; this.shots = []; this.bullets = []; this.gems = []; this.rings = [];
     // the steered hero is one unit; the other five fill the ally roles in order
@@ -57,7 +58,7 @@
     if (kind === 'boss') { this.boss = f; this.h.banner(this.d.boss.toUpperCase(), 'Defeat it to win!', '#ff6b6b'); this.h.shake(16); }
   };
 
-  Arena.prototype.key = function (e) { if (/Arrow|Key[WASD]/.test(e.code)) return true; return false; };
+  Arena.prototype.key = function (e) { if (/Arrow|Key[WASD]|Space/.test(e.code)) return true; return false; };
 
   Arena.prototype.update = function (dt) {
     if (this.over || this.choosing) return;
@@ -70,6 +71,19 @@
     p.x = Math.max(24, Math.min(W - 24, p.x + mx / ml * p.speed * dt));
     p.y = Math.max(TOP + 80, Math.min(H - 10, p.y + my / ml * p.speed * dt));
     if (mx) p.face = Math.sign(mx);
+    // dash: a short burst with i-frames, so the swarm can be cut through instead of only walked around
+    p.dashCd = Math.max(0, p.dashCd - dt);
+    if (K.Space && p.dashCd <= 0 && !this.choosing) {
+      const dx0 = mx || p.face, dy0 = my, l = Math.hypot(dx0, dy0) || 1;
+      p.dashDir = { x: dx0 / l, y: dy0 / l }; p.dashT = 0.17; p.dashCd = 2.2; p.inv = Math.max(p.inv, 0.34);
+      this.rings.push({ x: p.x, y: p.y - 20, r: 64, life: 0.4 });
+      this.h.burst(p.x, p.y - 30, 10, '#93c5fd', 220);
+    }
+    if (p.dashT > 0) {
+      p.dashT = Math.max(0, p.dashT - dt);
+      p.x = Math.max(24, Math.min(W - 24, p.x + p.dashDir.x * 860 * dt));
+      p.y = Math.max(TOP + 80, Math.min(H - 10, p.y + p.dashDir.y * 860 * dt));
+    }
     p.inv = Math.max(0, p.inv - dt); p.hp = Math.min(p.max, p.hp + p.regen * dt);
     // spawning
     this.spawnT -= dt;
@@ -326,7 +340,15 @@
         h.anim.sprite(al.key, al, al.x, al.y, ALLY_H, { flip: al.face < 0, alpha: al.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.5 : 1, glow: 'rgba(0,0,0,.85)', glowSize: 8, shadow: 'soft' });
         if (al.hp < al.max) h.anim.bar(al, al.x - 20, al.y - ALLY_H - 8, 32, 4, al.hp / al.max, '#16a34a', '#4ade80');
       }
-      else if (a.me) h.anim.sprite('u' + this.hero, p, p.x, p.y, HERO_H, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)`, shadow: 'soft' });
+      else if (a.me) {
+        if (p.inv > 0) { // a dash reads as a bright shell for as long as it protects you
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          const gr = ctx.createRadialGradient(p.x, p.y - HERO_H * 0.45, 4, p.x, p.y - HERO_H * 0.45, 66);
+          gr.addColorStop(0, 'rgba(147,197,253,.30)'); gr.addColorStop(1, 'rgba(147,197,253,0)');
+          ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p.x, p.y - HERO_H * 0.45, 66, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+        h.anim.sprite('u' + this.hero, p, p.x, p.y, HERO_H, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)`, shadow: 'soft' });
+      }
       else { const f = a.f; h.anim.sprite(f.kind, f, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.shooter ? 'rgba(250,204,21,.6)' : 'rgba(0,0,0,.6)', glowSize: f.kind === 'boss' ? 40 : 8, shadow: 'soft' }); }
     }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -344,6 +366,7 @@
     const left = Math.max(0, BOSS_AT - this.t);
     x += h.pill(this.boss ? '👹 BOSS FIGHT' : `⏱ Boss in ${Math.ceil(left)}s`, x, 9, this.boss ? '#fca5a5' : '#fde68a') + 6;
     x += h.pill(`☠ ${this.kills}`, x, 9) + 6;
+    x += h.pill(p.dashCd > 0 ? `💨 ${p.dashCd.toFixed(1)}s` : '💨 DASH ready', x, 9, p.dashCd > 0 ? '#94a3b8' : '#7dd3fc') + 6;
     h.pill(`Lv ${this.lvl}`, x, 9);
     if (this.boss) h.anim.bar(this.boss, W / 2 - 220, TOP + 8, 440, 16, this.boss.hp / this.boss.max, '#dc2626', '#f97316', this.d.boss);
     if (this.t < 5) h.label('WASD / arrows to move · attacks are automatic · collect gems to level up', W / 2, H - 30, 15, '#e5e7eb', 'center');
@@ -352,7 +375,7 @@
   window.RunEngines.arena = {
     label: 'Arena Survival', icon: '🏟️',
     goal: (d) => `Survive the swarm as the ${d.gens[window.RunHost.heroTier(d.id)].name}, with every unit you have recruited in camp fighting beside you. Attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
-    controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', '<kbd>Space</kbd> dash (i-frames, 2.2s)', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: 12 },
       { k: 'dmg', name: 'Temper ' + G[1], icon: G[2], desc: '+10% damage', base: 180, max: 15 },
