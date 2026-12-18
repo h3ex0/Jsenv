@@ -91,6 +91,20 @@
     for (let i = 0; i < ri(3, 5); i++) { const pos = free(); if (pos) this.items.push({ t: 'gold', x: pos[0], y: pos[1], v: ri(8, 20) * f }); }
     for (let i = 0; i < ri(1, 2); i++) { const pos = free(); if (pos) this.items.push({ t: 'potion', x: pos[0], y: pos[1] }); }
     if (f < FLOORS) { const pos = free(); if (pos) this.items.push({ t: 'chest', x: pos[0], y: pos[1] }); }
+    // traps: cheap for the floor, expensive for the careless
+    for (let i = 0; i < ri(2, 4) + (f > 3 ? 1 : 0); i++) { const pos = free(); if (pos) this.items.push({ t: 'trap', x: pos[0], y: pos[1], v: 0.16 + f * 0.02 }); }
+    // one room is a treasure room: richer, and guarded
+    const vault = rooms[ri(1, Math.max(1, rooms.length - 2))];
+    if (vault && vault !== start && vault !== end) {
+      for (let i = 0; i < 3; i++) this.items.push({ t: 'gold', x: ri(vault.x, vault.x + vault.w - 1), y: ri(vault.y, vault.y + vault.h - 1), v: ri(25, 45) * f });
+      if (f < FLOORS) this.items.push({ t: 'chest', x: vault.cx, y: vault.cy });
+      for (let i = 0; i < 2; i++) {
+        const x = ri(vault.x, vault.x + vault.w - 1), y = ri(vault.y, vault.y + vault.h - 1);
+        if (this.occupied(x, y)) continue;
+        this.foes.push({ kind: 'f1', name: 'Vault warden', x, y, dx: x, dy: y, hp: 26 * k + f * 6, max: 26 * k + f * 6, atk: 5 * Math.pow(k, 0.7), asleep: false, flash: 0, xp: 2 });
+      }
+      this.vault = vault;
+    }
     this.computeFov();
     if (f > 1) this.h.banner('FLOOR ' + f, f === FLOORS ? `${this.d.boss} waits below…` : 'Deeper into the dark', f === FLOORS ? '#ff6b6b' : '#c4b5fd');
   };
@@ -267,6 +281,14 @@
     if (it.t === 'gold') { const g = Math.round(it.v * p.goldMul); this.gold += g; this.h.text(this.sx(p.x), this.sy(p.y) - 44, '+' + g + ' gold', '#fde68a', 15); }
     if (it.t === 'potion') { p.potions++; this.h.text(this.sx(p.x), this.sy(p.y) - 44, '+1 potion', '#86efac', 15); }
     if (it.t === 'chest') { this.route = []; this.choosePerk('A locked chest! Choose your treasure.', null); }
+    if (it.t === 'trap') { // spikes: they hurt, they are spent, and they are visible before you step
+      const dmg = Math.max(2, Math.round(p.max * it.v));
+      p.hp -= dmg; p.flash = 0.3;
+      this.h.text(this.sx(p.x), this.sy(p.y) - 44, '-' + dmg + ' spikes!', '#f87171', 16);
+      this.h.burst(this.sx(p.x), this.sy(p.y) - 16, 14, '#f87171', 200);
+      this.h.shake(8);
+      if (p.hp <= 0) { p.hp = 0; this.end(false); }
+    }
   };
   Dungeon.prototype.drink = function () {
     const p = this.p;
@@ -461,7 +483,7 @@
     for (const it of this.items) {
       if (!this.vis[it.y][it.x]) continue;
       const bob = Math.sin(this.t * 3 + it.x) * 2;
-      ctx.fillText(it.t === 'gold' ? '💰' : it.t === 'potion' ? '🧪' : '📦', this.sx(it.x), this.sy(it.y) + bob);
+      ctx.fillText(it.t === 'gold' ? '💰' : it.t === 'potion' ? '🧪' : it.t === 'trap' ? '⚙️' : '📦', this.sx(it.x), this.sy(it.y) + bob);
     }
     for (const e of this.foes) {
       if (!this.vis[e.y][e.x]) continue;
