@@ -28,6 +28,7 @@
     // make sure each port has a clear specialty: one cheap good and one in demand
     this.ports.forEach((p, i) => { p.mult[i % 5] = rand(0.45, 0.6); p.mult[(i + 2) % 5] = rand(1.5, 1.8); });
     this.event = null; this.sail = null; this.hover = -1; this.log = []; this.t = 0; this.over = false; this.choosing = false;
+    this.trail = []; this.heel = 0; this.prevAng = null; this.crew = { x: 0, y: 0 };
     this.ship = { x: PORTS[0].x, y: PORTS[0].y, ang: 0 };
     this.pirates = 0; this.trades = 0; this.profit = 0;
     this.news('Your voyage begins. Reach ' + this.target + ' gold net worth within ' + DAYS + ' days.');
@@ -222,9 +223,16 @@
       this.ship.ang = Math.atan2(ny - this.ship.y, nx - this.ship.x);
       this.ship.x = nx; this.ship.y = ny;
       if (Math.random() < dt * 20) this.h.burst(nx - Math.cos(this.ship.ang) * 30, ny + 10, 1, 'rgba(186,230,253,.8)', 30, 0);
+      // a wake that lingers behind the hull, and a heel into the turn
+      this.trail.push({ x: nx, y: ny + 16, at: this.t });
+      while (this.trail.length > 26) this.trail.shift();
+      const pa = this.prevAng == null ? this.ship.ang : this.prevAng;
+      const da = Math.atan2(Math.sin(this.ship.ang - pa), Math.cos(this.ship.ang - pa));
+      this.heel += (Math.max(-0.2, Math.min(0.2, -da * 5)) - this.heel) * Math.min(1, dt * 6);
+      this.prevAng = this.ship.ang;
       if (!s.evDone && k >= s.evAt) { s.evDone = true; this.seaEvent(); }
       if (k >= 1 && !this.over) {
-        this.port = s.to; this.sail = null; this.passDays(s.days);
+        this.port = s.to; this.sail = null; this.trail = []; this.heel = 0; this.prevAng = null; this.passDays(s.days);
         this.h.text(b.x, b.y - 50, `Arrived at ${b.n} · Day ${Math.min(this.day, DAYS)}`, '#bae6fd', 16);
         if (this.day >= DAYS) this.end();
       }
@@ -298,6 +306,16 @@
       h.label(`${this.goods[cheap].i}↓ ${this.goods[dear].i}↑`, p.x, p.y + 60, 12, '#cbd5e1', 'center');
       if (this.event && this.event.port === i && this.day <= this.event.until) h.label((this.event.mult > 1 ? '📈 ' : '📉 ') + this.goods[this.event.good].i, p.x + 46, p.y - 22, 14, this.event.mult > 1 ? '#fde68a' : '#93c5fd', 'center');
     });
+    // wake: a tapering ribbon of foam behind a moving hull
+    if (this.trail.length > 1) {
+      ctx.save(); ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
+      for (let i = 1; i < this.trail.length; i++) {
+        const a = i / this.trail.length;
+        ctx.strokeStyle = `rgba(205,242,255,${0.55 * a * a})`; ctx.lineWidth = 4 + 16 * a;
+        ctx.beginPath(); ctx.moveTo(this.trail[i - 1].x, this.trail[i - 1].y); ctx.lineTo(this.trail[i].x, this.trail[i].y); ctx.stroke();
+      }
+      ctx.restore();
+    }
     // ship
     const dir = this.sail && Math.cos(this.ship.ang) < 0 ? -1 : 1;
     if (this.land) this.drawCaravan(ctx, this.ship.x, this.ship.y + 14, dir);
@@ -320,10 +338,11 @@
     ctx.fillStyle = '#f5f0e1'; ctx.beginPath(); ctx.moveTo(-46, -26 - bob); ctx.quadraticCurveTo(-20, -66 - bob, 6, -26 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
     for (const wx of [-36, -4]) { ctx.fillStyle = '#3b2412'; ctx.beginPath(); ctx.arc(wx, -6, 9, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#a16207'; ctx.beginPath(); ctx.moveTo(wx - 8 * Math.cos(this.t * 6), -6 - 8 * Math.sin(this.t * 6)); ctx.lineTo(wx + 8 * Math.cos(this.t * 6), -6 + 8 * Math.sin(this.t * 6)); ctx.stroke(); }
     ctx.restore();
-    this.h.sprite('u1', x + dir * 32, y + 2 - bob, 58, { flip: dir < 0, shadow: false });
+    this.crew.x = x + dir * 32; this.crew.y = y + 2 - bob;
+    this.h.anim.sprite('u1', this.crew, this.crew.x, this.crew.y, 58, { flip: dir < 0, shadow: false });
   };
   Trade.prototype.drawShip = function (ctx, x, y, dir) {
-    ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate(Math.sin(this.t * 1.6) * 0.04);
+    ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate(Math.sin(this.t * 1.6) * 0.04 + this.heel);
     ctx.fillStyle = 'rgba(186,230,253,.35)'; ctx.beginPath(); ctx.ellipse(0, 4, 46, 7, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#5b3a1e'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-42, -14); ctx.lineTo(44, -14); ctx.lineTo(30, 2); ctx.lineTo(-32, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
