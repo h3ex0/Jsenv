@@ -313,7 +313,7 @@
       f.paid = true; this.kills++;
       const g = Math.round(f.gold * this.goldMul); this.gold += g;
       this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
-      this.h.burst(f.x, f.y, f.kind === 'boss' ? 90 : 14, f.kind === 'boss' ? '#fde68a' : '#fdba74', f.kind === 'boss' ? 420 : 180);
+      this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.sk, f.h, { fromX: CORE.c * T + T, boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#fdba74', flip: f.x < CORE.c * T + T });
       if (f.kind === 'boss') { this.h.banner('BOSS SLAIN', 'The siege goes on…', '#fde68a'); this.h.shake(20); }
     }
     this.foes = this.foes.filter((f) => f.hp > 0);
@@ -321,10 +321,10 @@
     this.fx = this.fx.filter((x) => x.life > 0);
     if (this.lives <= 0) this.end(false);
   };
-  Siege.prototype.hit = function (f, dmg, quiet, pierce) {
+  Siege.prototype.hit = function (f, dmg, quiet, pierce, src) {
     const d = pierce ? dmg : Math.max(dmg * 0.25, dmg - (f.armor || 0));
     f.hp -= d; f.flash = 0.08;
-    if (!quiet && Math.random() < 0.4) this.h.text(f.x + rand(-10, 10), f.y - f.h * 0.6, E.fmt(Math.round(d)), '#fff', 12, 0.6);
+    if (!quiet) this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.random() < 0.55 ? E.fmt(Math.round(d)) : null, { color: '#fff', size: 12 });
   };
   Siege.prototype.end = function (ascended) {
     if (this.over) return;
@@ -378,7 +378,7 @@
     g.addColorStop(0, 'rgba(255,170,60,.55)'); g.addColorStop(1, 'rgba(255,90,20,0)');
     ctx.fillStyle = g; ctx.fillRect(cx - 120, cy - 140, 240, 240);
     h.sprite('u5', cx, cy + 40, 110 * pulse, { glow: 'rgba(255,140,40,.9)', glowSize: 30 });
-    h.bar(cx - 50, cy - 86, 100, 10, this.lives / this.maxLives, '#dc2626', '#f97316', `${Math.max(0, this.lives)} / ${this.maxLives}`);
+    h.anim.bar(this, cx - 50, cy - 86, 100, 10, this.lives / this.maxLives, '#dc2626', '#f97316', `${Math.max(0, this.lives)} / ${this.maxLives}`);
     // lane gates
     for (const L of LANES) { const [c, r] = L[0]; ctx.fillStyle = 'rgba(248,113,113,.3)'; if (c < 0) ctx.fillRect(0, r * T, 8, T); else ctx.fillRect(c * T, 0, T, 8); }
     // placement preview
@@ -404,8 +404,8 @@
     // enemies
     for (const f of this.foes.slice().sort((a, b) => a.y - b.y)) {
       if (f.dist < 0) continue;
-      h.sprite(f.sk, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : f.kind === 'fast' ? 'saturate(1.8) brightness(1.2)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.regen ? 'rgba(74,222,128,.7)' : null, glowSize: 22 });
-      h.bar(f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
+      h.anim.sprite(f.sk, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : f.kind === 'fast' ? 'saturate(1.8) brightness(1.2)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.regen ? 'rgba(74,222,128,.7)' : null, glowSize: 22 });
+      h.anim.bar(f, f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
     }
     // projectiles + fx
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
