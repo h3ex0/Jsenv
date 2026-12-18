@@ -32,7 +32,8 @@
     const m = (k) => host.metaLv(k), pb = host.prestigeBonus();
     this.p = { x: W / 2, y: (H + TOP) / 2, hp: 0, max: Math.round((100 + 10 * m('hp')) * pb), speed: 200 * (1 + 0.05 * m('speed')), dmg: 10 * (1 + 0.1 * m('dmg')) * pb,
       rate: 0.55, cd: 0, multi: 1, pierce: 0, orbs: 0, magnet: 70, regen: 0, nova: 0, novaT: 4, inv: 0, face: 1, xp: 0, need: 5, level: 1, xpMul: 1 + 0.1 * m('xp'), picks: [],
-      dashCd: 0, dashT: 0, dashDir: { x: 1, y: 0 }, surgeT: 0, wardT: 0 };
+      dashCd: 0, dashT: 0, dashDir: { x: 1, y: 0 }, surgeT: 0, wardT: 0,
+      abCd: [0, 0, 0], slowT: 0, castT: 0 };
     this.p.hp = this.p.max;
     this.foes = []; this.shots = []; this.bullets = []; this.gems = []; this.rings = []; this.drops = [];
     // the steered hero is one unit; the other five fill the ally roles in order
@@ -60,7 +61,35 @@
     if (kind === 'elite') { this.h.banner('ELITE', 'it hits three times as hard: kill it or get clear', '#f0abfc'); this.h.shake(7); }
   };
 
-  Arena.prototype.key = function (e) { if (/Arrow|Key[WASD]|Space/.test(e.code)) return true; return false; };
+  /* Three abilities on their own cooldowns. The swarm is endless, so the only decisions are when to
+     spend each one and which part of the field to spend it on. */
+  const ABS = [
+    { id: 'blast', key: '4', icon: '💥', name: 'Blast', cd: 18, tint: '#fb923c' },
+    { id: 'mend', key: '5', icon: '💚', name: 'Mend', cd: 30, tint: '#4ade80' },
+    { id: 'slow', key: '6', icon: '🕸', name: 'Slow', cd: 24, tint: '#7dd3fc' }
+  ];
+  Arena.prototype.cast = function (i) {
+    const p = this.p, a = ABS[i];
+    if (!a || p.abCd[i] > 0 || this.choosing || this.over) return;
+    p.abCd[i] = a.cd; p.castT = 0.4;
+    if (a.id === 'blast') {
+      const r = 210;
+      this.rings.push({ x: p.x, y: p.y - 20, r, life: 0.4 });
+      this.h.shake(14); this.h.flash(0.2);
+      for (const f of this.foes) if (Math.hypot(f.x - p.x, f.y - p.y) < r) this.hurt(f, p.dmg * 4 + 30);
+    } else if (a.id === 'mend') {
+      p.hp = Math.min(p.max, p.hp + p.max * 0.35);
+      for (const al of this.allies) if (al.down > 0) { al.down = 0; al.hp = al.max * 0.5; }
+      this.h.burst(p.x, p.y - 40, 16, '#4ade80', 260);
+    } else {
+      p.slowT = 4;
+      for (const f of this.foes) if (Math.hypot(f.x - p.x, f.y - p.y) < 320) this.h.burst(f.x, f.y - f.h * 0.4, 4, '#7dd3fc', 120);
+    }
+  };
+  Arena.prototype.key = function (e) {
+    if (/^Digit[456]$/.test(e.code)) { this.cast(+e.code.slice(5) - 4); return true; }
+    if (/Arrow|Key[WASD]|Space/.test(e.code)) return true; return false;
+  };
 
   Arena.prototype.update = function (dt) {
     if (this.over || this.choosing) return;
@@ -87,6 +116,8 @@
       p.y = Math.max(TOP + 80, Math.min(H - 10, p.y + p.dashDir.y * 860 * dt));
     }
     p.inv = Math.max(0, p.inv - dt); p.hp = Math.min(p.max, p.hp + p.regen * dt);
+    for (let i = 0; i < p.abCd.length; i++) p.abCd[i] = Math.max(0, p.abCd[i] - dt);
+    p.slowT = Math.max(0, p.slowT - dt); p.castT = Math.max(0, p.castT - dt);
     // spawning
     this.spawnT -= dt;
     if (this.spawnT <= 0 && !this.bossDead) {
@@ -135,7 +166,8 @@
       let tx = p.x, ty = p.y, tb = Math.hypot(p.x - f.x, p.y - f.y), ta = null;
       if (f.kind !== 'boss') for (const a of this.allies) { if (a.down > 0) continue; const d = Math.hypot(a.x - f.x, a.y - f.y) * (a.t === 2 ? 0.6 : 1); if (d < tb) { tb = d; tx = a.x; ty = a.y; ta = a; } }
       const ddx = tx - f.x, ddy = ty - f.y, dl = Math.hypot(ddx, ddy) || 1;
-      f.x += ddx / dl * f.speed * dt; f.y += ddy / dl * f.speed * dt;
+      const fs = f.speed * (p.slowT > 0 && Math.hypot(f.x - p.x, f.y - p.y) < 320 ? 0.35 : 1);
+      f.x += ddx / dl * fs * dt; f.y += ddy / dl * fs * dt;
       const dx = p.x - f.x, dy = p.y - f.y, dd = Math.hypot(dx, dy) || 1;
       if (dd < f.r + 18 && p.inv <= 0) this.ouch(f.dmg * Math.sqrt(this.diff), f.x, f.y);
       for (const a of this.allies) if (a.down <= 0 && a.inv <= 0 && Math.hypot(a.x - f.x, a.y - f.y) < f.r + 16) this.allyHurt(a, f.dmg * Math.sqrt(this.diff));
@@ -406,7 +438,11 @@
     const left = Math.max(0, BOSS_AT - this.t);
     x += h.pill(this.boss ? '👹 BOSS FIGHT' : `⏱ Boss in ${Math.ceil(left)}s`, x, 9, this.boss ? '#fca5a5' : '#fde68a') + 6;
     x += h.pill(`☠ ${this.kills}`, x, 9) + 6;
-    x += h.pill(p.dashCd > 0 ? `💨 ${p.dashCd.toFixed(1)}s` : '💨 DASH ready', x, 9, p.dashCd > 0 ? '#94a3b8' : '#7dd3fc') + 6;
+    x += h.pill(p.dashCd > 0 ? `💨 ${p.dashCd.toFixed(0)}s` : '💨', x, 9, p.dashCd > 0 ? '#94a3b8' : '#7dd3fc') + 6;
+    for (let i = 0; i < ABS.length; i++) {
+      const a = ABS[i], cd = p.abCd[i];
+      x += h.pill(cd > 0 ? `${a.icon} ${cd.toFixed(0)}s` : a.icon, x, 9, cd > 0 ? '#94a3b8' : a.tint) + 6;
+    }
     if (p.surgeT > 0) x += h.pill(`⚡ ${Math.ceil(p.surgeT)}s`, x, 9, '#fde68a') + 6;
     if (p.wardT > 0) x += h.pill(`🛡 ${Math.ceil(p.wardT)}s`, x, 9, '#7dd3fc') + 6;
     h.pill(`Lv ${this.lvl}`, x, 9);
@@ -417,7 +453,7 @@
   window.RunEngines.arena = {
     label: 'Arena Survival', icon: '🏟️',
     goal: (d) => `Survive the swarm as the ${d.gens[window.RunHost.heroTier(d.id)].name}, with every unit you have recruited in camp fighting beside you. Attacks fire automatically, so focus on dodging, collect gems to level up, then defeat ${d.boss} when it arrives at 2:30.`,
-    controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', '<kbd>Space</kbd> dash (i-frames, 2.2s)', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>WASD</kbd>/arrows or hold mouse to move', '<kbd>Space</kbd> dash (i-frames, 2.2s)', '<kbd>4</kbd> blast · <kbd>5</kbd> mend · <kbd>6</kbd> slow', 'Attacks are automatic', '<kbd>1</kbd>–<kbd>3</kbd> pick upgrades', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'hp', name: G[3], icon: G[4], desc: '+10 max HP', base: 120, max: 12 },
       { k: 'dmg', name: 'Temper ' + G[1], icon: G[2], desc: '+10% damage', base: 180, max: 15 },
