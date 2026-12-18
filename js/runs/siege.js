@@ -66,8 +66,11 @@
 
   function Siege(host) {
     this.h = host; this.d = host.d; this.G = host.G;
-    const m = (k) => host.metaLv(k), A = asc(host), a = (k) => A.lv[k] || 0;
-    this.A = A;
+    const m = (k) => host.metaLv(k);
+    // best wave lives on the run record now that the ascension tree is gone
+    const rec = host.run();
+    if (rec.bestWave == null) rec.bestWave = 0;
+    this.A = rec;
     const th = window.runTheme(this.d.id, 'siege'); this.th = th;
     setLayout(th.layout || 0);
     this.core = th.core || 'the ' + this.d.gens[5].name;
@@ -326,14 +329,14 @@
     if (this.over) return;
     this.over = true;
 
-    const newBest = this.wave > A.bestWave; if (newBest) A.bestWave = this.wave;
+    const newBest = this.wave > this.A.bestWave; if (newBest) { this.A.bestWave = this.wave; if (window.Engine && window.Engine.save) window.Engine.save(); }
     E.save();
     const score = Math.round(Math.pow(this.wave, 1.5) * 40 + this.kills * 4);
     this.h.banner(ascended ? 'THE SIEGE HOLDS' : (this.core + ' has fallen').toUpperCase(), ascended ? 'you walked away with it standing' : '', ascended ? '#fde68a' : '#f87171');
     setTimeout(() => this.h.finish({ win: ascended, title: ascended ? 'SIEGE HELD' : 'DEFEAT', score,
       sub: ascended ? `You held to wave ${this.wave}. The siege will be waiting.` : `Overrun on wave ${this.wave}.${newBest ? ' New highest wave!' : ''}`,
-      lines: [['Wave reached', this.wave + (newBest ? ' (best)' : '')], ['Highest wave ever', A.bestWave], ['Enemies slain', this.kills], ['Towers built', this.towers.length],
-        ['Strongest tower', 'Lv ' + Math.max(0, ...this.towers.map((t) => t.lv))], ['Ascensions', A.count]] }), 1400);
+      lines: [['Wave reached', this.wave + (newBest ? ' (best)' : '')], ['Highest wave ever', this.A.bestWave], ['Enemies slain', this.kills], ['Towers built', this.towers.length],
+        ['Strongest tower', 'Lv ' + Math.max(0, ...this.towers.map((t) => t.lv))]] }), 1400);
   };
   Siege.prototype.giveUp = function () { this.end(false); };
 

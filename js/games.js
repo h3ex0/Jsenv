@@ -17,7 +17,7 @@ window.GAMES = [
     adj: 'Quantum', perks: ['Corp Charter', 'Warp Lanes', 'Galactic Monopoly'],
     prestige: 'Dark Matter', boss: 'Void Leviathan', twist: 'golden',
     lore: 'Claim the asteroid belts before rival corporations jump in.',
-    chat: ['pirates camping the jump gate again', 'WTS 40k tritanium', 'fleet op at 20:00, x up'] },
+    chat: ['pirates at the jump gate again', 'WTS 40k tritanium', 'fleet op at 20:00, x up'] },
 
   { id: 'shadowguild', name: 'Shadow Guild', icon: '🗡️', genre: 'Thieves', cat: 'Dark', hue: 270,
     cur: 'Coins', curIcon: '🪙', click: 'Pickpocket', clickIcon: '🤏',
@@ -83,12 +83,12 @@ window.GAMES = [
     lore: 'Invent your way to the top of the brass-plated skyline.',
     chat: ['airship race at noon', 'my automaton exploded again', 'WTB rare springs'] },
 
-  { id: 'celestial', name: 'Celestial Ascension', icon: '😇', genre: 'Angels', cat: 'Mythic', hue: 55,
+  { id: 'celestial', name: 'Celestial Choir', icon: '😇', genre: 'Angels', cat: 'Mythic', hue: 55,
     cur: 'Divinity', curIcon: '✨', click: 'Pray', clickIcon: '🙏',
     gens: ['🕯️ Acolyte', '👼 Cherub', '🪽 Seraph', '⛪ Cathedral', '😇 Archangel', '🌅 Celestial Throne'],
     adj: 'Holy', perks: ['Choir Eternal', 'Sacred Covenant', 'Halo of Light'],
     prestige: 'Grace', boss: 'Fallen Angel', twist: 'crit',
-    lore: 'Ascend through the heavens, one prayer at a time.',
+    lore: 'Climb the heavens, one prayer at a time.',
     chat: ['blessing buff up for anyone', 'heaven raid is LIT', 'need a priest for res'] },
 
   { id: 'abyssal', name: 'Abyssal Depths', icon: '🐚', genre: 'Underwater', cat: 'Nature', hue: 185,
