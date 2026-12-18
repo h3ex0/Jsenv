@@ -85,6 +85,7 @@
       for (const f of this.foes) { const d = (f.x - p.x) ** 2 + (f.y - p.y) ** 2; if (d < best) { best = d; tgt = f; } }
       if (best < 420 * 420) {
         p.cd = p.rate;
+        this.h.anim.lunge(p, tgt.x, tgt.y, 14);
         const a0 = Math.atan2(tgt.y - p.y, tgt.x - p.x);
         for (let i = 0; i < p.multi; i++) {
           const a = a0 + (i - (p.multi - 1) / 2) * 0.18;
@@ -104,7 +105,7 @@
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
       for (const f of this.foes) {
         if (s.life <= 0 || s.hit.has(f) || f.hp <= 0) continue;
-        if ((f.x - s.x) ** 2 + (f.y - f.h * 0.45 - s.y) ** 2 < (f.r + 8) ** 2) { s.hit.add(f); this.hurt(f, s.ally ? s.dmg : p.dmg); if (s.pierce-- <= 0) s.life = 0; }
+        if ((f.x - s.x) ** 2 + (f.y - f.h * 0.45 - s.y) ** 2 < (f.r + 8) ** 2) { s.hit.add(f); this.hurt(f, s.ally ? s.dmg : p.dmg, s.ally ? s.src : p); if (s.pierce-- <= 0) s.life = 0; }
       }
     }
     this.shots = this.shots.filter((s) => s.life > 0 && s.x > -20 && s.x < W + 20 && s.y > 0 && s.y < H + 20);
@@ -117,7 +118,7 @@
       const ddx = tx - f.x, ddy = ty - f.y, dl = Math.hypot(ddx, ddy) || 1;
       f.x += ddx / dl * f.speed * dt; f.y += ddy / dl * f.speed * dt;
       const dx = p.x - f.x, dy = p.y - f.y, dd = Math.hypot(dx, dy) || 1;
-      if (dd < f.r + 18 && p.inv <= 0) this.ouch(f.dmg * Math.sqrt(this.diff));
+      if (dd < f.r + 18 && p.inv <= 0) this.ouch(f.dmg * Math.sqrt(this.diff), f.x, f.y);
       for (const a of this.allies) if (a.down <= 0 && a.inv <= 0 && Math.hypot(a.x - f.x, a.y - f.y) < f.r + 16) this.allyHurt(a, f.dmg * Math.sqrt(this.diff));
       if (f.shooter || f.kind === 'boss') {
         f.shootT -= dt;
@@ -133,14 +134,14 @@
     }
     for (const b of this.bullets) {
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-      if ((b.x - p.x) ** 2 + (b.y - (p.y - 44)) ** 2 < 22 * 22 && p.inv <= 0) { this.ouch(b.dmg * Math.sqrt(this.diff)); b.life = 0; }
+      if ((b.x - p.x) ** 2 + (b.y - (p.y - 44)) ** 2 < 22 * 22 && p.inv <= 0) { this.ouch(b.dmg * Math.sqrt(this.diff), b.x, b.y); b.life = 0; }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0);
     // deaths + xp
     for (const f of this.foes) if (f.hp <= 0) {
       this.kills++;
       this.gems.push({ x: f.x, y: f.y - 10, v: f.xp });
-      this.h.burst(f.x, f.y - f.h / 2, f.kind === 'boss' ? 120 : 10, f.kind === 'boss' ? '#fde68a' : '#fb923c', f.kind === 'boss' ? 500 : 180);
+      this.h.anim.die(f, f.kind, f.h, { fromX: p.x, boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#fb923c', flip: f.x < p.x });
       if (f.kind === 'boss') { this.bossDead = true; this.boss = null; this.h.flash(0.6); this.h.shake(26); this.end(true); }
     }
     this.foes = this.foes.filter((f) => f.hp > 0);
@@ -184,10 +185,10 @@
       if (!tgt || best > a.range || a.cd > 0) continue;
       a.cd = a.rate;
       const dmg = p.dmg * a.dmg * a.mult;
-      if (a.kind === 'shot') { const an = Math.atan2(tgt.y - tgt.h * 0.45 - (a.y - 44), tgt.x - a.x); this.shots.push({ x: a.x, y: a.y - 44, vx: Math.cos(an) * 480, vy: Math.sin(an) * 480, life: 1, pierce: 0, hit: new Set(), ally: true, dmg }); }
+      if (a.kind === 'shot') { const an = Math.atan2(tgt.y - tgt.h * 0.45 - (a.y - 44), tgt.x - a.x); this.h.anim.lunge(a, tgt.x, tgt.y); this.shots.push({ x: a.x, y: a.y - 44, vx: Math.cos(an) * 480, vy: Math.sin(an) * 480, life: 1, pierce: 0, hit: new Set(), ally: true, src: a, dmg }); }
       else if (a.kind === 'lob') this.lobs.push({ sx: a.x, sy: a.y - 60, tx: tgt.x, ty: tgt.y - 10, p: 0, dmg, r: a.splash });
       else { // melee: strike, with a sweep for the heavy
-        this.hurt(tgt, dmg); this.h.burst(tgt.x, tgt.y - tgt.h * 0.5, 5, '#fff', 120);
+        this.hurt(tgt, dmg, a);
         if (a.splash) for (const f of this.foes) if (f !== tgt && Math.hypot(f.x - tgt.x, f.y - tgt.y) < a.splash) this.hurt(f, dmg * 0.6);
       }
     }
@@ -199,16 +200,18 @@
   };
   Arena.prototype.allyHurt = function (a, dmg) {
     a.hp -= dmg; a.inv = 0.5;
-    if (a.hp <= 0) { a.down = RESPAWN; this.h.burst(a.x, a.y - 30, 18, '#94a3b8', 200); this.h.text(a.x, a.y - 70, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); }
+    if (a.hp <= 0) { a.down = RESPAWN; this.h.anim.die(a, a.key, ALLY_H, { fromX: a.x + 30, color: '#94a3b8', flip: a.face < 0 }); this.h.text(a.x, a.y - 70, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); }
   };
-  Arena.prototype.hurt = function (f, dmg) {
+  Arena.prototype.hurt = function (f, dmg, src) {
     const d = dmg * rand(0.9, 1.1); f.hp -= d; f.flash = 0.08;
-    if (Math.random() < 0.35 || f.kind === 'boss') this.h.text(f.x + rand(-10, 10), f.y - f.h - 4, Math.round(d).toString(), '#fde68a', 13, 0.6);
+    const crit = d > 40 || Math.random() < 0.08;
+    if (src) this.h.anim.lunge(src, f.x, f.y);
+    this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.round(d), { crit: crit && (f.kind === 'boss' || Math.random() < 0.5) });
   };
-  Arena.prototype.ouch = function (dmg) {
+  Arena.prototype.ouch = function (dmg, fx, fy) {
     const p = this.p;
     p.hp -= dmg; p.inv = 0.6; this.h.shake(8);
-    this.h.text(p.x, p.y - 80, '-' + Math.round(dmg), '#f87171', 18);
+    this.h.anim.hit(p, fx == null ? p.x - 30 : fx, fy == null ? p.y : fy, '-' + Math.round(dmg), { color: '#f87171', size: 18 });
     if (p.hp <= 0) this.end(false);
   };
   Arena.prototype.gainXp = function (v) {
@@ -320,11 +323,11 @@
       if (a.ally) {
         const al = a.ally;
         if (al.kind === 'heal') { const k = (al.glowT || 0) % 1.6 / 1.6; ctx.strokeStyle = `rgba(134,239,172,${0.35 * (1 - k)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(al.x, al.y, 220 * k, 220 * k * 0.7, 0, 0, Math.PI * 2); ctx.stroke(); }
-        h.sprite(al.key, al.x, al.y, ALLY_H, { flip: al.face < 0, alpha: al.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.5 : 1, glow: 'rgba(0,0,0,.85)', glowSize: 8, shadow: 'soft' });
-        if (al.hp < al.max) h.bar(al.x - 20, al.y - ALLY_H - 8, 32, 4, al.hp / al.max, '#16a34a', '#4ade80');
+        h.anim.sprite(al.key, al, al.x, al.y, ALLY_H, { flip: al.face < 0, alpha: al.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.5 : 1, glow: 'rgba(0,0,0,.85)', glowSize: 8, shadow: 'soft' });
+        if (al.hp < al.max) h.anim.bar(al, al.x - 20, al.y - ALLY_H - 8, 32, 4, al.hp / al.max, '#16a34a', '#4ade80');
       }
-      else if (a.me) h.sprite('u' + this.hero, p.x, p.y, HERO_H, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)`, shadow: 'soft' });
-      else { const f = a.f; h.sprite(f.kind, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.shooter ? 'rgba(250,204,21,.6)' : 'rgba(0,0,0,.6)', glowSize: f.kind === 'boss' ? 40 : 8, shadow: 'soft' }); }
+      else if (a.me) h.anim.sprite('u' + this.hero, p, p.x, p.y, HERO_H, { flip: p.face < 0, alpha: p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1, glow: `hsla(${this.d.hue},90%,60%,.7)`, shadow: 'soft' });
+      else { const f = a.f; h.anim.sprite(f.kind, f, f.x, f.y, f.h, { flip: f.x < p.x, flash: f.flash, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.shooter ? 'rgba(250,204,21,.6)' : 'rgba(0,0,0,.6)', glowSize: f.kind === 'boss' ? 40 : 8, shadow: 'soft' }); }
     }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (const l of this.lobs) { const x = l.sx + (l.tx - l.sx) * l.p, y = l.sy + (l.ty - l.sy) * l.p - Math.sin(Math.PI * l.p) * 80; ctx.fillStyle = `hsl(${this.d.hue} 95% 65%)`; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill(); }
@@ -335,14 +338,14 @@
     ctx.restore(); ctx.globalAlpha = 1;
     // HUD
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, TOP - 6);
-    h.bar(12, 10, 200, 20, p.hp / p.max, '#16a34a', '#4ade80', `HP ${Math.max(0, Math.ceil(p.hp))} / ${p.max}`);
+    h.anim.bar(p, 12, 10, 200, 20, p.hp / p.max, '#16a34a', '#4ade80', `HP ${Math.max(0, Math.ceil(p.hp))} / ${p.max}`);
     h.bar(222, 10, 200, 20, p.xp / p.need, '#2563eb', '#67e8f9', `Level ${p.level}`);
     let x = 434;
     const left = Math.max(0, BOSS_AT - this.t);
     x += h.pill(this.boss ? '👹 BOSS FIGHT' : `⏱ Boss in ${Math.ceil(left)}s`, x, 9, this.boss ? '#fca5a5' : '#fde68a') + 6;
     x += h.pill(`☠ ${this.kills}`, x, 9) + 6;
     h.pill(`Lv ${this.lvl}`, x, 9);
-    if (this.boss) h.bar(W / 2 - 220, TOP + 8, 440, 16, this.boss.hp / this.boss.max, '#dc2626', '#f97316', this.d.boss);
+    if (this.boss) h.anim.bar(this.boss, W / 2 - 220, TOP + 8, 440, 16, this.boss.hp / this.boss.max, '#dc2626', '#f97316', this.d.boss);
     if (this.t < 5) h.label('WASD / arrows to move · attacks are automatic · collect gems to level up', W / 2, H - 30, 15, '#e5e7eb', 'center');
   };
 
