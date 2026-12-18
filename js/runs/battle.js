@@ -70,6 +70,7 @@
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     this.fort = { hp: 2000 * this.diff, max: 2000 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
+    this.ulvl = UNITS.map(() => 0); // each unit line carries its own level, bought with run gold
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
     this.abCd = ABILITIES.map(() => 0); this.abMax = ABILITIES.map((a) => a.cd / (1 + 0.08 * m('tactics')));
     this.aiming = -1; this.rallyT = 0; this.frostT = 0; this.castT = [0, 0, 0, 0];
@@ -92,6 +93,22 @@
   Battle.prototype.unlocked = function (t) { return t < FREE_TIERS || this.h.owned(t) > 0; };
   /* Every unit of the same kind that takes the field makes the next one dearer, so a single-button
      spam starves itself while a mixed line keeps its price. */
+  /* Per-unit levels: every line of yours levels on its own, paid from gold earned in this run. */
+  Battle.prototype.lvlMult = function (lv) { return { hp: 1 + 0.20 * lv, dmg: 1 + 0.18 * lv, speed: 1 + 0.04 * lv }; };
+  Battle.prototype.upCost = function (t) { return Math.round(70 * Math.pow(1.5, this.ulvl[t] || 0) * (1 + t * 0.45)); };
+  Battle.prototype.upgradeUnit = function (t) {
+    if (this.over || !UNITS[t]) return;
+    const c = this.upCost(t);
+    if (this.gold < c) return;
+    this.gold -= c; this.ulvl[t] = (this.ulvl[t] || 0) + 1;
+    const lv = this.ulvl[t], m = this.lvlMult(lv), prev = this.lvlMult(lv - 1);
+    // units of that line already on the field take the same step up
+    for (const u of this.units.concat(this.pending)) if (u.tier === t) {
+      u.lv = lv; u.max = u.max / prev.hp * m.hp; u.hp = Math.min(u.max, u.hp / prev.hp * m.hp);
+      u.dmg = u.dmg / prev.dmg * m.dmg; u.speed = u.speed / prev.speed * m.speed;
+    }
+    this.h.text(this.keep.x + 60, GROUND - 150, `${this.d.gens[t].name} Lv ${lv}`, '#a7f3d0', 16);
+  };
   Battle.prototype.costOf = function (t) { return Math.round(UNITS[t].cost * Math.pow(1.12, this.sent[t])); };
   Battle.prototype.deploy = function (t) {
     if (this.over || !this.unlocked(t)) return;
@@ -99,8 +116,9 @@
     if (this.gold < c) { this.h.text(160, GROUND - 120, 'Not enough gold', '#fca5a5', 14); return; }
     this.gold -= c; this.sent[t]++;
     const mult = this.arms * this.h.recruitBonus(t) * Math.pow(1.12, this.drillLv);
-    const unit = { side: 1, tier: t, key: 'u' + t, style: window.RunAnim.styleFor(this.d.gens[t].name), hp: u.hp * mult, max: u.hp * mult,
-      dmg: u.dmg * mult, rate: u.rate, range: u.range, speed: u.speed, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult : 0, cd: 0.3 };
+    const lv = this.ulvl[t] || 0, lm = this.lvlMult(lv);
+    const unit = { side: 1, tier: t, lv, key: 'u' + t, style: window.RunAnim.styleFor(this.d.gens[t].name), hp: u.hp * mult * lm.hp, max: u.hp * mult * lm.hp,
+      dmg: u.dmg * mult * lm.dmg, rate: u.rate, range: u.range, speed: u.speed * lm.speed, ranged: u.ranged, splash: u.splash, heal: u.heal ? u.heal * mult * lm.dmg : 0, cd: 0.3 };
     // no gate: an order takes the field at once, stepping in behind whoever is still near the keep
     const { uh, gap, lead } = this.sizes();
     unit.h = uh; unit.w = uh * this.h.aspect(unit.key); unit.y = GROUND;
@@ -258,6 +276,7 @@
         <span class="tb-key">${t + 1}</span>
         <img src="assets/sprites/${d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${d.gens[t].icon}')">
         <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-cost" data-cost="${t}">🪙 ${this.costOf(t)}</span>
+        <span class="tb-lvl" data-uup="${t}" title="Level up ${esc(d.gens[t].name)}: +20% HP, +18% damage, +4% speed, applies to units already out">Lv ${(this.ulvl[t] || 0) + 1} ⬆ ${this.upCost(t)}</span>
         ${this.unlocked(t) ? '' : ``}
       </button>`).join('')}</div>
       <div class="tb-group">
@@ -295,6 +314,11 @@
     this.h.text(160, GROUND - 150, 'Income +45%', '#fde68a', 16);
   };
   Battle.prototype.toolbarUpdate = function (tb) {
+    tb.querySelectorAll('[data-uup]').forEach((e2) => {
+      const t = +e2.dataset.uup, txt = `Lv ${(this.ulvl[t] || 0) + 1} ⬆ ${this.upCost(t)}`;
+      if (e2.textContent !== txt) e2.textContent = txt;
+      e2.classList.toggle('poor', this.gold < this.upCost(t));
+    });
     tb.querySelectorAll('[data-tool^="u"]').forEach((b) => { const t = +b.dataset.tool[1]; b.disabled = !this.unlocked(t) || this.gold < this.costOf(t);
       const c = b.querySelector('[data-cost]'); if (c) { const txt = '🪙 ' + this.costOf(t); if (c.textContent !== txt) c.textContent = txt; } });
     const dr = tb.querySelector('[data-tool="drill"]');
@@ -644,6 +668,14 @@
       }
       if (u.hp < u.max) h.anim.bar(u, u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
       if (u.tag) h.label(u.tag, u.x, u.y - u.h - 22, 13, '#e2e8f0', 'center');
+      if (u.side === 1 && u.lv > 0) { // your line wears its own level
+        const cy = u.y - u.h * 0.45, r = u.h * 0.72;
+        const g = ctx.createRadialGradient(u.x, cy, r * 0.2, u.x, cy, r);
+        g.addColorStop(0, `rgba(52,211,153,${0.20 + 0.05 * Math.min(5, u.lv)})`); g.addColorStop(1, 'rgba(52,211,153,0)');
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(u.x, cy, u.w * 0.72, u.h * 0.66, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        h.label('Lv ' + u.lv, u.x, u.y - u.h - (u.tag ? 36 : 22), 12, '#6ee7b7', 'center');
+      }
       if (u.rank > 1) { // a promoted mob wears its numeral and a purple aura
         const cy = u.y - u.h * 0.45, r = u.h * 0.78;
         const g = ctx.createRadialGradient(u.x, cy, r * 0.2, u.x, cy, r);

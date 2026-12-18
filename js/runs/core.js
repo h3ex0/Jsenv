@@ -128,6 +128,8 @@
     this.root.querySelector('[data-act="speed"]').onclick = () => this.cycleSpeed();
     this.root.querySelector('[data-act="pause"]').onclick = () => (this.state === 'play' ? this.pause() : this.state === 'paused' && this.resume());
     this.toolbar.addEventListener('click', (e) => {
+      const up = e.target.closest('[data-uup]');
+      if (up && this.state === 'play' && this.inst.upgradeUnit) { this.inst.upgradeUnit(+up.dataset.uup); return; }
       const b = e.target.closest('[data-tool]');
       if (b && this.state === 'play' && this.inst.tool) this.inst.tool(b.dataset.tool, b);
     });
