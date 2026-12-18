@@ -32,9 +32,9 @@
     const m = (k) => host.metaLv(k), pb = host.prestigeBonus();
     this.p = { x: W / 2, y: (H + TOP) / 2, hp: 0, max: Math.round((100 + 10 * m('hp')) * pb), speed: 200 * (1 + 0.05 * m('speed')), dmg: 10 * (1 + 0.1 * m('dmg')) * pb,
       rate: 0.55, cd: 0, multi: 1, pierce: 0, orbs: 0, magnet: 70, regen: 0, nova: 0, novaT: 4, inv: 0, face: 1, xp: 0, need: 5, level: 1, xpMul: 1 + 0.1 * m('xp'), picks: [],
-      dashCd: 0, dashT: 0, dashDir: { x: 1, y: 0 } };
+      dashCd: 0, dashT: 0, dashDir: { x: 1, y: 0 }, surgeT: 0, wardT: 0 };
     this.p.hp = this.p.max;
-    this.foes = []; this.shots = []; this.bullets = []; this.gems = []; this.rings = [];
+    this.foes = []; this.shots = []; this.bullets = []; this.gems = []; this.rings = []; this.drops = [];
     // the steered hero is one unit; the other five fill the ally roles in order
     this.hero = host.heroTier();
     this.tiers = [0, 1, 2, 3, 4, 5].filter((t) => t !== this.hero);
@@ -103,7 +103,7 @@
       let tgt = null, best = 1e9;
       for (const f of this.foes) { const d = (f.x - p.x) ** 2 + (f.y - p.y) ** 2; if (d < best) { best = d; tgt = f; } }
       if (best < 420 * 420) {
-        p.cd = p.rate;
+        p.cd = p.rate * (p.surgeT > 0 ? 0.5 : 1);
         this.h.anim.lunge(p, tgt.x, tgt.y, 14);
         const a0 = Math.atan2(tgt.y - p.y, tgt.x - p.x);
         for (let i = 0; i < p.multi; i++) {
@@ -161,6 +161,10 @@
       this.kills++;
       this.gems.push({ x: f.x, y: f.y - 10, v: f.xp });
       this.h.anim.die(f, f.kind, f.h, { fromX: p.x, boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#fb923c', flip: f.x < p.x });
+      if (f.elite) { // an elite leaves something worth crossing the field for
+        this.drops.push({ x: f.x, y: f.y - 16, kind: Math.random() < 0.5 ? 'surge' : 'ward', life: 16, bob: rand(0, 6) });
+        this.h.text(f.x, f.y - f.h - 30, 'PICKUP DROPPED', '#f0abfc', 13);
+      }
       if (f.kind === 'boss') { this.bossDead = true; this.boss = null; this.h.flash(0.6); this.h.shake(26); this.end(true); }
     }
     this.foes = this.foes.filter((f) => f.hp > 0);
@@ -171,6 +175,20 @@
     }
     this.gems = this.gems.filter((g) => !g.taken);
     if (this.gems.length > 200) this.gems.splice(0, this.gems.length - 200);
+    // pickups: walk over one and the run changes for ten seconds
+    for (const d of this.drops) {
+      d.life -= dt; d.bob += dt;
+      const dx = p.x - d.x, dy = p.y - 20 - d.y, dd = Math.hypot(dx, dy) || 1;
+      if (dd < 160) { d.x += dx / dd * 300 * dt; d.y += dy / dd * 300 * dt; }
+      if (dd < 26) {
+        d.taken = true;
+        if (d.kind === 'surge') { p.surgeT = 10; this.h.banner('OVERDRIVE', 'fire rate doubled for 10s', '#fde68a'); }
+        else { p.wardT = 10; this.h.banner('WARD', 'half damage taken for 10s', '#7dd3fc'); }
+        this.h.shake(6); this.h.burst(p.x, p.y - 40, 14, d.kind === 'surge' ? '#fde68a' : '#7dd3fc', 240);
+      }
+    }
+    this.drops = this.drops.filter((d) => !d.taken && d.life > 0);
+    p.surgeT = Math.max(0, p.surgeT - dt); p.wardT = Math.max(0, p.wardT - dt);
     for (const r of this.rings) r.life -= dt;
     this.rings = this.rings.filter((r) => r.life > 0);
   };
@@ -228,6 +246,7 @@
     this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.round(d), { crit: crit && (f.kind === 'boss' || Math.random() < 0.5) });
   };
   Arena.prototype.ouch = function (dmg, fx, fy) {
+    if (this.p.wardT > 0) dmg *= 0.5;
     const p = this.p;
     p.hp -= dmg; p.inv = 0.6; this.h.shake(8);
     this.h.anim.hit(p, fx == null ? p.x - 30 : fx, fy == null ? p.y : fy, '-' + Math.round(dmg), { color: '#f87171', size: 18 });
@@ -336,6 +355,14 @@
     vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.42)');
     ctx.fillStyle = vg; ctx.fillRect(0, TOP, W, H - TOP);
     this.drawFloor(ctx);
+    for (const d of this.drops) { // a pickup reads as a lantern on the floor, not a gem
+      const col = d.kind === 'surge' ? '#fde68a' : '#7dd3fc', yy = d.y - 10 + Math.sin(d.bob * 3) * 4;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const gr = ctx.createRadialGradient(d.x, yy, 2, d.x, yy, 26);
+      gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(d.x, yy, 26, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      h.label(d.kind === 'surge' ? '⚡' : '🛡', d.x, yy, 16, '#fff', 'center');
+    }
     for (const g of this.gems) { ctx.fillStyle = g.v > 3 ? '#f0abfc' : '#67e8f9'; ctx.beginPath(); ctx.moveTo(g.x, g.y - 6); ctx.lineTo(g.x + 5, g.y); ctx.lineTo(g.x, g.y + 6); ctx.lineTo(g.x - 5, g.y); ctx.fill(); }
     const actors = this.foes.map((f) => ({ y: f.y, f })).concat([{ y: p.y, me: true }], this.allies.filter((a) => a.down <= 0).map((a) => ({ y: a.y, ally: a }))).sort((a, b) => a.y - b.y);
     for (const a of actors) {
@@ -380,6 +407,8 @@
     x += h.pill(this.boss ? '👹 BOSS FIGHT' : `⏱ Boss in ${Math.ceil(left)}s`, x, 9, this.boss ? '#fca5a5' : '#fde68a') + 6;
     x += h.pill(`☠ ${this.kills}`, x, 9) + 6;
     x += h.pill(p.dashCd > 0 ? `💨 ${p.dashCd.toFixed(1)}s` : '💨 DASH ready', x, 9, p.dashCd > 0 ? '#94a3b8' : '#7dd3fc') + 6;
+    if (p.surgeT > 0) x += h.pill(`⚡ ${Math.ceil(p.surgeT)}s`, x, 9, '#fde68a') + 6;
+    if (p.wardT > 0) x += h.pill(`🛡 ${Math.ceil(p.wardT)}s`, x, 9, '#7dd3fc') + 6;
     h.pill(`Lv ${this.lvl}`, x, 9);
     if (this.boss) h.anim.bar(this.boss, W / 2 - 220, TOP + 8, 440, 16, this.boss.hp / this.boss.max, '#dc2626', '#f97316', this.d.boss);
     if (this.t < 5) h.label('WASD / arrows to move · attacks are automatic · collect gems to level up', W / 2, H - 30, 15, '#e5e7eb', 'center');
