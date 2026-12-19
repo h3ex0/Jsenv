@@ -460,3 +460,8 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 @keyframes cardIn { from { opacity: 0; transform: translateY(12px) scale(.965); } to { opacity: 1; transform: none; } }
 .mk-btns .btn.tiny { transition: transform .06s, background .12s; }
 .mk-btns .btn.tiny:not(:disabled):hover { background: hsl(var(--h) 60% 30%); }
+
+/* painted interface icons (generated set) */
+.ui-ic { width: 18px; height: 18px; vertical-align: -4px; margin-right: 2px; image-rendering: auto; }
+.tb-card .ui-ic { position: absolute; right: 6px; top: 6px; width: 16px; height: 16px; opacity: .9; }
+.tb-card { position: relative; }

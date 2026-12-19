@@ -194,7 +194,7 @@
       <button class="tb-card" data-tool="t${i}" title="${esc(d.gens[+tw.key[1]].name)}: ${tw.role}">
         <span class="tb-key">${i + 1}</span><img src="assets/sprites/${d.id}/${tw.key}.webp" alt="" onerror="this.replaceWith('${d.gens[+tw.key[1]].icon}')">
         <b>${esc(d.gens[+tw.key[1]].name)}</b><small>${tw.role}</small><span class="tb-cost">💠 ${tw.cost}</span>
-        <span class="tb-lock" data-lock></span>
+        <span class="tb-lock" data-lock></span><img class="ui-ic" src="assets/ui/build.png" alt="" onerror="this.style.display='none'">
       </button>`).join('')}</div>
       <div class="tb-group">
         <div class="tb-sel" data-sel></div>
@@ -284,10 +284,10 @@
           ? `<small class="muted">Level ${PATH_LV}: choose this tower's build (permanent)</small>` + PATHS['u' + t.type].map((pp, i) =>
             `<button class="btn tiny path" data-tool="path:${pp.k}">${i ? '②' : '①'} ${esc(pp.name)}<small>${esc(pp.desc)}</small></button>`).join('')
           : `<small class="muted">${path ? esc(path.name) + ' build · ' : ''}next level: ${grow}</small>`;
-        sel.innerHTML = `<b>${esc(nm)} · Lv ${t.lv}${path ? ' · ' + esc(path.name) : ''}</b>
+        sel.innerHTML = `<b><img class="ui-ic" src="assets/ui/level.png" alt="" onerror="this.style.display='none'"> ${esc(nm)} · Lv ${t.lv}${path ? ' · ' + esc(path.name) : ''}</b>
           ${pick}
-          <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}>⬆ Lv ${t.lv + 1} [U] 💠 ${this.upCost(t)}</button>
-          <button class="btn tiny" data-tool="sell">Sell [S] +${Math.round(t.spent * 0.7)}</button>
+          <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}><img class="ui-ic" src="assets/ui/upgrade.png" alt="" onerror="this.style.display='none'"> Lv ${t.lv + 1} [U] 💠 ${this.upCost(t)}</button>
+          <button class="btn tiny" data-tool="sell"><img class="ui-ic" src="assets/ui/sell.png" alt="" onerror="this.style.display='none'"> Sell [S] +${Math.round(t.spent * 0.7)}</button>
           <button class="btn tiny" data-tool="mode">🎯 ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>
           <button class="btn tiny" data-tool="comb" ${this.partner(t) ? '' : 'disabled'}>⇄ Combine [C] ${this.partner(t) ? '→ Lv ' + (t.lv + 1) : 'needs a neighbour'}</button>`;
       }
