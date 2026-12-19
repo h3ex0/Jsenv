@@ -7,7 +7,7 @@
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
      2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
-  const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8; // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
+  const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8, WAVE_CAP = 6; // the camp is spent after six waves: a line that survives them always converts into a push // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
   const CASTLE_SCALE = 1, CASTLE_HALF = 69 * CASTLE_SCALE, BOSS_SCALE = 1.6;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
@@ -90,7 +90,7 @@
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in
        Eldoria, 105s in Gladiator and no clear at all in Olympus, against idle-keep death times of 129-184s.
        Each value is set so a competent line clears at about 1.5x the time an untouched keep survives there. */
-    const FORT = { eldoria: 1200, samurai: 1200, necropolis: 1200, gladiator: 1200, olympus: 750 };
+    const FORT = { eldoria: 1200, samurai: 1200, necropolis: 1200, gladiator: 1200, olympus: 700 };
     const fortHP = (FORT[host.id] || 1200) * this.diff;
     this.fort = { hp: fortHP, max: fortHP, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
@@ -486,14 +486,18 @@
     if (this.lullT > 0) {
       this.lullT -= dt;
       if (this.lullT <= 0) { this.waveN++; this.waveLeft = WAVE_SIZE; this.waveKinds = {}; }
-    } else {
+    } else if (this.waveN <= WAVE_CAP) {
       this.spawnT -= dt;
       if (this.spawnT <= 0) {
         this.spawnT = Math.max(2.4, 6.6 - this.t * 0.02) * rand(0.85, 1.15) * (this.surgeEvT > 0 ? 0.6 : 1) * this.fw.spawn;
         this.spawnFoe(this.pickFoe());
         this.waveLeft--;
         if (this.t > 40 && Math.random() < 0.3) this.spawnFoe('f0');
-        if (this.waveLeft <= 0) { this.lullT = LULL; this.h.banner('THE LINE THINS', 'nothing new is coming for a moment - push now', '#a7f3d0'); }
+        if (this.waveLeft <= 0) {
+          this.lullT = LULL;
+          if (this.waveN >= WAVE_CAP) this.h.banner('THE CAMP IS SPENT', 'no more reinforcements - break the fortress', '#a7f3d0');
+          else this.h.banner('THE LINE THINS', 'nothing new is coming for a moment - push now', '#a7f3d0');
+        }
       }
     }
     if (!this.bossOut && (this.t > 120 || this.fort.hp < this.fort.max * 0.5)) { this.bossOut = true; this.spawnFoe('boss'); }
