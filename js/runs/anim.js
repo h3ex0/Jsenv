@@ -60,9 +60,16 @@
     if (lx != null && Math.abs(a.x - lx) + Math.abs(a.y - ly) > 1.2 && t - (s.dustAt || -9) > 0.26) {
       s.dustAt = t; this.h.burst(a.x, a.y - 2, 2, 'rgba(190,180,160,.55)', 40, 90);
     }
+    s.moving = lx != null && Math.abs(a.x - lx) > 0.35;
     s.px = a.x; s.py = a.y;
     const ph = (t / T.idle) * TAU + s.seed, br = still ? 0 : Math.sin(ph);
     let x = 0, y = br * -h * 0.02, sx = 1 - br * 0.008, sy = 1 + br * 0.02;
+    // a walking actor steps: two footfalls a beat, a small rise on each and a lean into the stride
+    if (!still && s.moving) {
+      const st = t * 9 + s.seed, step = Math.abs(Math.sin(st));
+      y -= step * h * 0.035; x += Math.sin(st) * h * 0.012 * (a.side || 1);
+      sy *= 1 + 0.02 * (1 - step); sx *= 1 - 0.012 * (1 - step);
+    }
     const lt = t - s.lungeAt, out = T.out, back = T.back;
     if (lt >= 0 && lt < out + back) { const k = lt < out ? easeOut(lt / out) : 1 - easeInOut((lt - out) / back); x += s.lx * k; y += s.ly * k; sx *= 1 + 0.06 * k; sy *= 1 - 0.04 * k; }
     const ht = t - s.hitAt;
@@ -166,10 +173,11 @@
       ctx.restore();
     }
     ctx.save();
-    for (const s of this.shots) drawShot(ctx, s, t);
+    for (const s of this.shots) drawShot(ctx, s, t, this.h);
     ctx.restore();
   };
-  function drawShot(ctx, s, t) {
+  const PROJ_ART = { arrow: 'proj_arrow', bolt: 'proj_bolt', fireball: 'proj_fire', shard: 'proj_shard' };
+  function drawShot(ctx, s, t, host) {
     const ang = s.ang || 0, z = s.size;
     // muzzle flash right where the shot left the hand, for a blink
     if (s.born != null && s.ox != null && t - s.born < 0.09) {
@@ -190,6 +198,15 @@
       ctx.beginPath(); ctx.arc(x, y, (s.style === 'fireball' ? 6 : s.style === 'orb' ? 4 : 2) * z * k, 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1;
+    const pk = PROJ_ART[s.style];
+    if (pk && host && host.hasArt(pk)) { // the painted missile, spun along its own flight path
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      host.sprite(pk, s.x, s.y + 11 * z, 22 * z, { rot: ang, shadow: false });
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over';
+      return;
+    }
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(ang);
     if (s.style === 'arrow') {
       ctx.globalCompositeOperation = 'source-over';

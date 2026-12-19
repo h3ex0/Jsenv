@@ -8,7 +8,7 @@
      the keep) must fit between the keep and the middle of the field. That is
      2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
   const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8, WAVE_CAP = 6; // the camp is spent after six waves: a line that survives them always converts into a push // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
-  const CASTLE_SCALE = 1, CASTLE_HALF = 69 * CASTLE_SCALE, BOSS_SCALE = 1.6;
+  const CASTLE_SCALE = 1, CASTLE_HALF = 84 * CASTLE_SCALE, BOSS_SCALE = 1.6, CASTLE_ART_H = 196;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
     { cost: 25, hp: 70, dmg: 9, rate: 0.9, range: 52, speed: 62, h: 70 },
@@ -478,6 +478,7 @@
     this.gold += this.income * dt;
     for (let i = 0; i < this.abCd.length; i++) { this.abCd[i] = Math.max(0, this.abCd[i] - dt); if (this.castT[i] > 0) this.castT[i] = Math.max(0, this.castT[i] - dt); }
     this.rallyT = Math.max(0, this.rallyT - dt); this.frostT = Math.max(0, this.frostT - dt); this.holdT = Math.max(0, this.holdT - dt);
+    this.keep.hitT = Math.max(0, (this.keep.hitT || 0) - dt); this.fort.hitT = Math.max(0, (this.fort.hitT || 0) - dt);
     if (!this.breachSeen && this.breaching()) { this.breachSeen = true; this.h.banner('THE WALL IS BREACHING', 'spend gold to hold the gate or repair', '#fca5a5'); this.h.shake(8); }
     // Enemies arrive in waves of WAVE_SIZE with a lull after each. Without the lull the stream never
     // stopped, so there was always a live enemy ahead and the player's line could never advance: the
@@ -609,12 +610,16 @@
   Battle.prototype.attackBase = function (u, base) {
     if (u.cd > 0) return;
     u.cd = u.rate; this.h.anim.lunge(u, base.x, u.y, Math.min(u.h * 0.2, 22));
+    // the wall answers: a flash where the blow lands, chips and sparks, and a heave of the whole castle on a big hit
+    base.hitT = 0.22; base.chipT = 0.3;
     const dmg = base === this.keep && this.holdT > 0 ? 0 : u.dmg * (u.boss ? 2 : 1) * (u.side === 1 && this.rallyT > 0 ? 1.6 : 1); // a held gate takes nothing
     base.hp -= dmg;
     if (u.side === 1) this.dealt += dmg;
     this.h.text(base.x + rand(-20, 20), GROUND - 170, dmg ? Math.round(dmg).toString() : 'HELD', dmg ? (u.side === 1 ? '#fde68a' : '#f87171') : '#93c5fd', 14, 0.7);
     this.h.burst(base.x - u.side * 30, GROUND - 90, 6, '#fbbf24', 160);
-    if (u.side === -1) this.h.shake(3);
+    this.h.burst(base.x - u.side * 34, GROUND - rand(40, 150), u.boss ? 10 : 4, '#d6d3d1', u.boss ? 240 : 150, 420);
+    if (dmg > 0) this.h.anim.hit(base, base.x - u.side * 40, GROUND - 100, null, { crit: false });
+    if (u.side === -1) this.h.shake(u.boss ? 9 : 4);
   };
   Battle.prototype.splash = function (center, dmg, r, side, from) {
     for (const e of (side === 1 ? this.foes : this.units)) if (e !== center && Math.abs(e.x - center.x) < r) this.hurt(e, dmg, false, from, false, true);
@@ -739,8 +744,31 @@
     ctx.restore();
   };
 
-  Battle.prototype.drawCastle = function (ctx, x, hp, max, side, col) {
-    const base = GROUND + 6, w = 110, h = 190;
+  /* The keeps are painted art now, four damage stages each: intact, cracked, badly damaged, ruined.
+     Which stage is drawn follows the keep's health, so a wall you are losing looks like a wall you are losing. */
+  Battle.prototype.castleArt = function (hp, max, side) {
+    const k = Math.max(0, hp / max);
+    const stage = k > 0.72 ? 1 : k > 0.46 ? 2 : k > 0.2 ? 3 : 4;
+    return (side === 1 ? 'keep' : 'fort') + stage;
+  };
+  Battle.prototype.drawCastle = function (ctx, bs, side, col) {
+    const x = bs.x, hp = bs.hp, max = bs.max, base = GROUND + 6, gy = GROUND + 6, w = 110, h = 190;
+    const art = this.castleArt(hp, max, side);
+    if (this.h.hasArt(art)) {
+      // each world keeps its own palette: the art is neutral stone, so it is rotated toward the world's hue
+      const rot = side === 1 ? Math.round(((col == null ? this.d.hue : col) - 36 + 540) % 360 - 180) : 0;
+      const tint = (side === 1 ? `hue-rotate(${rot}deg) saturate(${1.05})` : 'saturate(1.1) brightness(0.95)') + (bs.hitT > 0 ? ' brightness(1.45)' : '');
+      ctx.save();
+      const shakeX = bs.hitT > 0 ? Math.sin(this.t * 90) * 3 * bs.hitT : 0;
+      ctx.translate(shakeX, 0);
+      this.h.sprite(art, x, gy + 4, CASTLE_ART_H, { shadow: 'soft', tint: tint });
+      ctx.restore();
+      const k = 1 - hp / max;
+      // a badly damaged keep smoulders and throws dust off its broken wall
+      if (k > 0.3 && Math.random() < 0.5) this.h.burst(x + rand(-52, 52), gy - CASTLE_ART_H * rand(0.15, 0.55), 1, k > 0.6 ? '#f97316' : '#6b7280', 50, -70);
+      if (k > 0.65 && Math.random() < 0.35) this.h.burst(x + rand(-40, 40), gy - 6, 1, '#a8a29e', 40, -30);
+      return;
+    }
     ctx.save();
     // the castle is drawn at its design size, scaled about its base to stand up against bigger units
     ctx.translate(x, base); ctx.scale(CASTLE_SCALE, CASTLE_SCALE); ctx.translate(-x, -base);
@@ -770,8 +798,8 @@
     const h = this.h;
     h.drawBg(0.5, true, 2.5);
     this.drawField(ctx);
-    this.drawCastle(ctx, this.keep.x, this.keep.hp, this.keep.max, 1, this.field.castleHue != null ? this.field.castleHue : this.d.hue);
-    this.drawCastle(ctx, this.fort.x, this.fort.hp, this.fort.max, -1, 0);
+    this.drawCastle(ctx, this.keep, 1, this.field.castleHue != null ? this.field.castleHue : this.d.hue);
+    this.drawCastle(ctx, this.fort, -1, 0);
     if (this.line != null) { // where the armies meet, with the half of the field it favours tinted
       ctx.fillStyle = this.line > W / 2 ? 'rgba(250,204,21,.55)' : 'rgba(248,113,113,.55)';
       ctx.beginPath(); ctx.moveTo(this.line, GROUND + 10); ctx.lineTo(this.line - 7, GROUND + 22); ctx.lineTo(this.line + 7, GROUND + 22); ctx.fill();
