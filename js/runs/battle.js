@@ -286,13 +286,13 @@
       <button class="tb-card" data-tool="u${t}" title="${esc(d.gens[t].name)}: ${ROLES[t]}">
         <span class="tb-key">${t + 1}</span>
         <img src="assets/sprites/${d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${d.gens[t].icon}')">
-        <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-stats" data-stats="${t}">${this.statsLine(t)}</span><span class="tb-cost" data-cost="${t}">🪙 ${this.costOf(t)}</span>
+        <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-stats" data-stats="${t}">${this.statsLine(t)}</span><span class="tb-cost" data-cost="${t}">${this.costOf(t)}</span>
         <span class="tb-lvl" data-uup="${t}" title="Level up ${esc(d.gens[t].name)}: +20% HP, +18% damage, +4% speed, applies to units already out">Lv ${(this.ulvl[t] || 0) + 1} ⬆ ${this.upCost(t)}</span>
         ${this.unlocked(t) ? '' : ``}
       </button>`).join('')}</div>
       <div class="tb-group">
-        <button class="tb-card wide" data-tool="drill"><span class="tb-key">D</span><b>🛡️ Drill troops</b><small data-drill></small><span class="tb-cost" data-drillcost></span></button>
-        <button class="tb-card wide" data-tool="income"><span class="tb-key">I</span><b>📈 Raise income</b><small data-inc></small><span class="tb-cost" data-inccost></span></button>
+        <button class="tb-card wide" data-tool="drill"><span class="tb-key">D</span><b>Drill troops</b><small data-drill></small><span class="tb-cost" data-drillcost></span></button>
+        <button class="tb-card wide" data-tool="income"><span class="tb-key">I</span><b>Raise income</b><small data-inc></small><span class="tb-cost" data-inccost></span></button>
       </div>
       <div class="tb-group ab-row">${ABILITIES.map((a, i) => `
         <button class="tb-card ab" data-tool="ab${i}" data-ab="${i}" title="${esc(a.name)}: ${esc(a.desc)}">
@@ -334,15 +334,15 @@
       e2.classList.toggle('poor', this.gold < this.upCost(t));
     });
     tb.querySelectorAll('[data-tool^="u"]').forEach((b) => { const t = +b.dataset.tool[1]; b.disabled = !this.unlocked(t) || this.gold < this.costOf(t);
-      const c = b.querySelector('[data-cost]'); if (c) { const txt = '🪙 ' + this.costOf(t); if (c.textContent !== txt) c.textContent = txt; } });
+      const c = b.querySelector('[data-cost]'); if (c) { const txt = '' + this.costOf(t); if (c.textContent !== txt) c.textContent = txt; } });
     const dr = tb.querySelector('[data-tool="drill"]');
     dr.disabled = this.gold < this.drillCost();
     dr.querySelector('[data-drill]').textContent = `+12% all units (level ${this.drillLv})`;
-    dr.querySelector('[data-drillcost]').textContent = '🪙 ' + this.drillCost();
+    dr.querySelector('[data-drillcost]').textContent = '' + this.drillCost();
     const inc = tb.querySelector('[data-tool="income"]');
     inc.disabled = this.gold < this.incCost();
     inc.querySelector('[data-inc]').textContent = `+45% (now ${Math.round(this.income)}/s)`;
-    inc.querySelector('[data-inccost]').textContent = '🪙 ' + this.incCost();
+    inc.querySelector('[data-inccost]').textContent = '' + this.incCost();
     tb.querySelectorAll('[data-ab]').forEach((b) => {
       const i = +b.dataset.ab;
       b.disabled = this.abCd[i] > 0;
@@ -720,7 +720,7 @@
     h.anim.bar(this.keep, 20, 16, 300, 18, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))}`);
     h.anim.bar(this.fort, W - 440, 16, 300, 18, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
     let x = 20;
-    x += h.pill(`🪙 ${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, 44, '#fde68a') + 8;
+    x += h.pill(`${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, 44, '#fde68a') + 8;
     x += h.pill(`⚔️ ${this.kills} slain`, x, 44) + 8;
     x += h.pill(`⏱ ${Math.floor(this.t)}s · Lv ${this.lvl}`, x, 44) + 8;
     if (this.surgeEvT > 0) h.pill(`⚠️ SURGE ${Math.ceil(this.surgeEvT)}s`, x, 44, '#f87171');
