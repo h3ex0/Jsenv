@@ -2,12 +2,12 @@
 (function () {
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
-  const T = 60, COLS = 16, ROWS = 9, WAVES = 15;
+  const T = 60, COLS = 16, ROWS = 9, WAVES = 25;
   const LAYOUTS = [
-    [[-1, 2], [3, 2], [3, 7], [7, 7], [7, 3], [11, 3], [11, 7], [14, 7], [14, 4], [16, 4]],
-    [[-1, 7], [2, 7], [2, 2], [6, 2], [6, 6], [9, 6], [9, 2], [13, 2], [13, 7], [16, 7]],
-    [[5, 0], [5, 3], [1, 3], [1, 7], [8, 7], [8, 2], [12, 2], [12, 6], [14, 6], [14, 3], [16, 3]],
-    [[-1, 4], [4, 4], [4, 1], [8, 1], [8, 8], [11, 8], [11, 4], [16, 4]]
+    [[-1, 2], [3, 2], [3, 7], [7, 7], [7, 3], [11, 3], [11, 7], [14, 7], [14, 4], [15, 4]],
+    [[-1, 7], [2, 7], [2, 2], [6, 2], [6, 6], [9, 6], [9, 2], [13, 2], [13, 7], [15, 7]],
+    [[5, 0], [5, 3], [1, 3], [1, 7], [8, 7], [8, 2], [12, 2], [12, 6], [14, 6], [14, 3], [15, 3]],
+    [[-1, 4], [4, 4], [4, 1], [8, 1], [8, 8], [11, 8], [11, 4], [15, 4]]
   ];
   let PATH = LAYOUTS[0];
   const TOWERS = [
@@ -20,6 +20,23 @@
     { key: 'u5', cost: 260, dmg: 0, rate: 0, range: 135, kind: 'aura', boost: 0.3, role: '+30% damage to towers in range', wave: 10 }
   ];
 
+  /* Every tower picks a path at level 4: two named builds per tower, and the choice is visible on the
+     tower and in its panel, so a run is a plan rather than a pile of the same turret. */
+  const PATHS = {
+    u0: [{ k: 'rapid', name: 'Rapid Fire', desc: 'fires in 60% of the time', mod: { rate: 0.6 } },
+      { k: 'heavy', name: 'Heavy Bolts', desc: '+80% damage', mod: { dmg: 1.8 } }],
+    u1: [{ k: 'pierce', name: 'Piercer', desc: '+70% damage', mod: { dmg: 1.7 } },
+      { k: 'sight', name: 'Longshot', desc: '+45% range', mod: { range: 1.45 } }],
+    u2: [{ k: 'deep', name: 'Deep Freeze', desc: '+50% damage, longer slow', mod: { dmg: 1.5, slow: 2.4 } },
+      { k: 'nova', name: 'Frost Nova', desc: '+35% range', mod: { range: 1.35 } }],
+    u3: [{ k: 'siege', name: 'Siege', desc: '+30% damage, +50% splash', mod: { dmg: 1.3, splash: 1.5 } },
+      { k: 'cluster', name: 'Cluster', desc: '+80% splash, fires faster', mod: { rate: 0.75, splash: 1.8 } }],
+    u4: [{ k: 'storm', name: 'Storm', desc: '+3 chain jumps', mod: { chains: 3 } },
+      { k: 'volt', name: 'Volt', desc: '+80% damage', mod: { dmg: 1.8 } }],
+    u5: [{ k: 'command', name: 'Command', desc: '+0.2 boost to towers in range', mod: { boost: 0.2 } },
+      { k: 'wide', name: 'Wide Aura', desc: '+50% range', mod: { range: 1.5 } }]
+  };
+  const PATH_LV = 4;
   function buildPath() {
     PATH = LAYOUTS[TD_LAYOUT] || LAYOUTS[0];
     const pts = PATH.map(([c, r]) => [c * T + T / 2, r * T + T / 2]);
@@ -50,7 +67,9 @@
     this.dmgMul = (1 + 0.08 * m('dmg')) * host.prestigeBonus();
     this.goldMul = 1 + 0.1 * m('salvage');
     this.gold = 160 + 40 * m('gold');
-    this.lives = 20 + 2 * m('shield'); this.maxLives = this.lives;
+    this.maxLives = 20 + 2 * m('shield');
+    const exit = P.pts[P.pts.length - 1];
+    this.castle = { x: exit[0], y: exit[1], hp: this.maxLives * 6, max: this.maxLives * 6, hitT: 0, lvl: 0, spent: 0 };
     this.towers = []; this.foes = []; this.shots = []; this.fx = [];
     this.wave = 0; this.queue = []; this.spawnT = 0; this.breakT = 8; this.kills = 0; this.t = 0;
     this.place = null; this.sel = null; this.over = false;
@@ -72,26 +91,33 @@
     for (let i = 0; i < n; i++) {
       const r = Math.random();
       let kind = 'f0';
-      if (w >= 9 && r < 0.08) kind = 'healer';
-      else if (w >= 7 && r < 0.20) kind = 'shielded';
-      else if (w >= 5 && r < 0.34) kind = 'armored';
-      else if (w >= 3 && r < 0.52) kind = 'fast';
+      if (w >= 13 && r < 0.07) kind = 'brute';
+      else if (w >= 11 && r < 0.15) kind = 'splitter';
+      else if (w >= 9 && r < 0.23) kind = 'healer';
+      else if (w >= 8 && r < 0.33) kind = 'shielded';
+      else if (w >= 6 && r < 0.44) kind = 'armored';
+      else if (w >= 4 && r < 0.54) kind = 'swarm';
+      else if (w >= 3 && r < 0.66) kind = 'fast';
       else if (w % 3 === 0 && i % 3 === 2) kind = 'f1';
       this.queue.push(kind);
+      if (kind === 'swarm') { this.queue.push('swarm'); this.queue.push('swarm'); } // swarms come in threes
     }
     if (w === WAVES) this.queue.push('boss');
     if (w % 5 === 0 && w < WAVES) { this.queue.unshift('warden'); this.h.banner('WARDEN', 'it shields everything near it - kill it first', '#f0abfc'); }
     else this.h.banner(w === WAVES ? 'FINAL WAVE' : 'WAVE ' + w, w === WAVES ? this.d.boss + ' is coming!' : n + ' enemies incoming', w === WAVES ? '#ff6b6b' : '#93c5fd');
   };
   TD.prototype.spawn = function (kind) {
-    const w = this.wave, s = Math.pow(1.18, w - 1) * this.diff;
-    const b = kind === 'warden' ? { hp: 380, speed: 34, h: 82, gold: 140, leak: 6, armor: 2, art: 'boss', tag: '🛡 WARDEN', warden: true }
+    const w = this.wave, s = Math.pow(1.13, w - 1) * this.diff;
+    const b = kind === 'warden' ? { hp: 380, speed: 34, h: 82, gold: 140, leak: 6, armor: 2, art: 'f9', tag: '🛡 WARDEN', warden: true }
       : kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
       : kind === 'f1' ? { hp: 95, speed: 42, h: 58, gold: 12 + w, leak: 2, armor: 3, art: 'f1' }
-        : kind === 'fast' ? { hp: 16, speed: 112, h: 40, gold: 5 + Math.floor(w / 2), leak: 1, art: 'f0', tag: '💨' }
-          : kind === 'armored' ? { hp: 150, speed: 30, h: 66, gold: 16 + w, leak: 3, armor: 9, art: 'f1', tag: '🛡' }
-            : kind === 'shielded' ? { hp: 70, speed: 46, h: 54, gold: 13 + w, leak: 2, shield: 90, art: 'f0', tag: '🔷' }
-              : kind === 'healer' ? { hp: 80, speed: 38, h: 56, gold: 15 + w, leak: 2, mend: 10, art: 'f1', tag: '✚' }
+        : kind === 'fast' ? { hp: 16, speed: 112, h: 40, gold: 5 + Math.floor(w / 2), leak: 1, art: 'f6', tag: '💨' }
+          : kind === 'armored' ? { hp: 150, speed: 30, h: 66, gold: 16 + w, leak: 3, armor: 9, art: 'f4', tag: '🛡' }
+            : kind === 'shielded' ? { hp: 70, speed: 46, h: 54, gold: 13 + w, leak: 2, shield: 90, art: 'f7', tag: '🔷' }
+              : kind === 'healer' ? { hp: 80, speed: 38, h: 56, gold: 15 + w, leak: 2, mend: 10, art: 'f8', tag: '✚' }
+      : kind === 'swarm' ? { hp: 13, speed: 128, h: 34, gold: 3 + Math.floor(w / 3), leak: 1, art: 'f5', tag: '🐜' }
+      : kind === 'splitter' ? { hp: 190, speed: 40, h: 62, gold: 18 + w, leak: 2, split: 2, art: 'f3', tag: '🧬' }
+      : kind === 'brute' ? { hp: 520, speed: 22, h: 88, gold: 34 + w, leak: 5, armor: 6, art: 'f4', tag: '🦍' }
                 : { hp: 26, speed: 62, h: 44, gold: 4 + Math.floor(w / 2), leak: 1, art: 'f0' };
     this.foes.push(Object.assign({}, b, { kind, dist: -20, hp: b.hp * s, max: b.hp * s, slow: 0, flash: 0, shield: (b.shield || 0) * s, armor: (b.armor || 0) * Math.sqrt(s) }));
   };
@@ -104,6 +130,7 @@
   TD.prototype.pointer = function (type, x, y, e) {
     if (type !== 'down') return;
     if (e && e.button === 2) { this.place = null; this.sel = null; return; }
+    if (Math.abs(x - (this.castle.x - 16)) < 50 && Math.abs(y - (this.castle.y - 30)) < 80) { this.sel = 'castle'; this.place = null; return; }
     const [c, r] = this.cell(x, y);
     const t = this.towers.find((q) => q.c === c && q.r === r);
     if (t) { this.sel = t; this.place = null; return; }
@@ -121,6 +148,7 @@
     this.sel = null;
   };
   TD.prototype.key = function (e) {
+    if (this.sel === 'castle') { if (e.code === 'KeyU') this.repair(); else if (e.code === 'KeyS') this.fortify(); else if (e.code === 'KeyX') this.sel = null; else return false; return; }
     const n = +e.key;
     if (n >= 1 && n <= TOWERS.length) { if (this.unlocked(n - 1)) { this.place = n - 1; this.sel = null; } }
     else if (e.code === 'KeyN' || e.code === 'Space') this.startWave();
@@ -134,7 +162,7 @@
   };
   const MODES = [['first', 'first on the path'], ['last', 'last on the path'], ['strong', 'strongest'], ['close', 'nearest to the tower']];
   TD.prototype.cycleMode = function () {
-    const t = this.sel; if (!t) return;
+    const t = this.sel; if (!t || t === 'castle') return;
     const i = MODES.findIndex((m) => m[0] === (t.mode || 'first'));
     t.mode = MODES[(i + 1) % MODES.length][0];
     this.h.text(t.x, t.y - 40, 'Target: ' + MODES[(i + 1) % MODES.length][1], '#93c5fd', 14);
@@ -150,13 +178,13 @@
   };
   TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * Math.pow(t.lv, 1.35)); }; // no cap: each level costs more, none are forbidden
   TD.prototype.upgrade = function () {
-    const t = this.sel; if (!t) return;
+    const t = this.sel; if (!t || t === 'castle') return;
     const c = this.upCost(t); if (this.gold < c) return;
     this.gold -= c; t.spent += c; t.lv++;
     this.h.burst(t.x, t.y, 24, '#fde68a', 200); this.h.text(t.x, t.y - 40, 'LEVEL ' + t.lv, '#fde68a', 15);
   };
   TD.prototype.sell = function () {
-    const t = this.sel; if (!t) return;
+    const t = this.sel; if (!t || t === 'castle') return;
     this.gold += Math.round(t.spent * 0.7); this.towers.splice(this.towers.indexOf(t), 1); this.sel = null;
   };
 
@@ -180,14 +208,40 @@
     return this.towers.find((o) => o !== t && o.type === t.type && o.lv === t.lv && Math.abs(o.c - t.c) + Math.abs(o.r - t.r) === 1);
   };
   TD.prototype.combine = function () {
-    const t = this.sel; if (!t) return;
+    const t = this.sel; if (!t || t === 'castle') return;
     const o = this.partner(t); if (!o) return;
     this.towers = this.towers.filter((x) => x !== o);
     t.lv += 1; t.spent += o.spent;
     this.h.burst(t.x, t.y, 26, '#fde68a', 240); this.h.shake(6);
     this.h.text(t.x, t.y - 30, 'COMBINED · Lv ' + t.lv, '#fde68a', 16);
   };
+  TD.prototype.setPath = function (k) {
+    const t = this.sel; if (!t || t === 'castle' || t.path) return;
+    if (t.lv < PATH_LV) return;
+    if (!PATHS['u' + t.type].some((p) => p.k === k)) return;
+    t.path = k;
+    const nm = PATHS['u' + t.type].find((p) => p.k === k).name;
+    this.h.burst(t.x, t.y, 30, '#a7f3d0', 240); this.h.shake(5);
+    this.h.text(t.x, t.y - 44, nm.toUpperCase(), '#a7f3d0', 16);
+  };
+  TD.prototype.repairCost = function () { return 70 + 30 * this.castle.lvl; };
+  TD.prototype.fortCost = function () { return 140 + 70 * this.castle.lvl; };
+  TD.prototype.repair = function () {
+    const c = this.repairCost(); if (this.gold < c || this.castle.hp >= this.castle.max) return;
+    this.gold -= c; this.castle.hp = Math.min(this.castle.max, this.castle.hp + this.castle.max * 0.35);
+    this.h.burst(this.castle.x, this.castle.y - 40, 26, '#4ade80', 220); this.h.text(this.castle.x, this.castle.y - 90, 'WALLS REPAIRED', '#4ade80', 15);
+  };
+  TD.prototype.fortify = function () {
+    const c = this.fortCost(); if (this.gold < c) return;
+    this.gold -= c; this.castle.lvl++;
+    this.maxLives += 2; this.castle.max += 12; this.castle.hp = Math.min(this.castle.max, this.castle.hp + 12);
+    this.h.burst(this.castle.x, this.castle.y - 50, 34, '#93c5fd', 260); this.h.shake(6);
+    this.h.text(this.castle.x, this.castle.y - 96, 'FORTIFIED · ' + this.maxLives + ' lives', '#93c5fd', 15);
+  };
   TD.prototype.tool = function (t) {
+    if (t === 'repair') return this.repair();
+    if (t === 'fort') return this.fortify();
+    if (t.indexOf('path:') === 0) return this.setPath(t.slice(5));
     if (t[0] === 't') { const i = +t[1]; if (this.unlocked(i)) { this.place = this.place === i ? null : i; this.sel = null; } }
     if (t === 'wave') this.startWave();
     if (t === 'up') this.upgrade();
@@ -209,13 +263,29 @@
       oc.querySelector('[data-occd]').style.height = (this.ocCd / 45 * 100) + '%';
     }
     const sel = tb.querySelector('[data-sel]');
-    const sig = this.sel ? this.sel.type + ':' + this.sel.lv + ':' + (this.gold >= this.upCost(this.sel)) + ':' + (this.sel.mode || 'first') + ':' + (this.partner(this.sel) ? 'p' : '-') : 'none';
+    const t0 = this.sel;
+    const sig = !t0 ? 'none' : t0 === 'castle'
+      ? 'c:' + Math.round(this.castle.hp) + ':' + this.castle.lvl + ':' + this.gold
+      : t0.type + ':' + t0.lv + ':' + (t0.path || '-') + ':' + (this.gold >= this.upCost(t0)) + ':' + (t0.mode || 'first') + ':' + (this.partner(t0) ? 'p' : '-');
     if (sel.dataset.sig !== sig) {
       sel.dataset.sig = sig;
-      if (!this.sel) sel.innerHTML = '<small class="muted">Click a tower to upgrade or sell it.<br>Shift-click to place several.</small>';
-      else {
-        const t = this.sel, nm = this.d.gens[+TOWERS[t.type].key[1]].name;
-        sel.innerHTML = `<b>${esc(nm)} · Lv ${t.lv}</b>
+      if (!t0) sel.innerHTML = '<small class="muted">Click a tower to upgrade or sell it.<br>Click the castle to repair or fortify it.<br>Shift-click to place several.</small>';
+      else if (t0 === 'castle') {
+        const c = this.castle, hp = Math.max(0, Math.round(c.hp)), pct = Math.round(c.hp / c.max * 100);
+        sel.innerHTML = `<b>🏰 The castle · ${pct}%</b>
+          <small class="muted">${hp} / ${c.max} wall HP · ${this.livesNow()} of ${this.maxLives} lives</small>
+          <button class="btn tiny" data-tool="repair" ${this.gold < this.repairCost() || c.hp >= c.max ? 'disabled' : ''}>🔧 Repair 35% [U] 💠 ${this.repairCost()}</button>
+          <button class="btn tiny" data-tool="fort" ${this.gold < this.fortCost() ? 'disabled' : ''}>🧱 Fortify +2 lives [S] 💠 ${this.fortCost()}</button>`;
+      } else {
+        const t = t0, nm = this.d.gens[+TOWERS[t.type].key[1]].name, now = this.stats(t), nxt = this.stats(t, t.lv + 1);
+        const path = this.pathOf(t);
+        const grow = `dmg ${Math.round(now.dmg)} → ${Math.round(nxt.dmg)} · range ${Math.round(now.range)} → ${Math.round(nxt.range)}`;
+        const pick = this.pathUp(t)
+          ? `<small class="muted">Level ${PATH_LV}: choose this tower's build (permanent)</small>` + PATHS['u' + t.type].map((pp, i) =>
+            `<button class="btn tiny path" data-tool="path:${pp.k}">${i ? '②' : '①'} ${esc(pp.name)}<small>${esc(pp.desc)}</small></button>`).join('')
+          : `<small class="muted">${path ? esc(path.name) + ' build · ' : ''}next level: ${grow}</small>`;
+        sel.innerHTML = `<b>${esc(nm)} · Lv ${t.lv}${path ? ' · ' + esc(path.name) : ''}</b>
+          ${pick}
           <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}>⬆ Lv ${t.lv + 1} [U] 💠 ${this.upCost(t)}</button>
           <button class="btn tiny" data-tool="sell">Sell [S] +${Math.round(t.spent * 0.7)}</button>
           <button class="btn tiny" data-tool="mode">🎯 ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>
@@ -225,15 +295,19 @@
   };
 
   /* ---------- simulation ---------- */
-  TD.prototype.stats = function (t) {
-    const d = TOWERS[t.type], k = Math.pow(1.6, t.lv - 1);
+  TD.prototype.pathOf = function (t) { return t.path ? PATHS['u' + t.type].find((p) => p.k === t.path) : null; };
+  TD.prototype.stats = function (t, lv) {
+    const d = TOWERS[t.type], L = lv == null ? t.lv : lv, k = Math.pow(1.6, L - 1);
+    const pm = (this.pathOf(t) || { mod: {} }).mod;
     // support towers in range add their boost (each upgrade level adds half again)
     let boost = 1;
-    for (const a of this.towers) if (a !== t && TOWERS[a.type].kind === 'aura' && Math.hypot(a.x - t.x, a.y - t.y) <= this.auraRange(a)) boost += TOWERS[a.type].boost * (1 + 0.5 * (a.lv - 1));
-    return { dmg: d.dmg * k * this.dmgMul * this.h.recruitBonus(+d.key[1]) * boost, rate: d.rate, range: d.kind === 'aura' ? this.auraRange(t) : d.range * Math.min(2.2, 1 + 0.1 * (t.lv - 1)),
-      kind: d.kind, slow: d.slow, splash: d.splash, chains: d.chains, boost: boost > 1 };
+    for (const a of this.towers) if (a !== t && TOWERS[a.type].kind === 'aura' && Math.hypot(a.x - t.x, a.y - t.y) <= this.auraRange(a)) boost += (TOWERS[a.type].boost + ((this.pathOf(a) || { mod: {} }).mod.boost || 0)) * (1 + 0.5 * (a.lv - 1));
+    const range = d.kind === 'aura' ? this.auraRange(t, L) : d.range * Math.min(2.2, 1 + 0.1 * (L - 1));
+    return { dmg: d.dmg * k * this.dmgMul * this.h.recruitBonus(+d.key[1]) * boost * (pm.dmg || 1), rate: d.rate * (pm.rate || 1), range: range * (pm.range || 1),
+      kind: d.kind, slow: d.slow ? (pm.slow || d.slow) : 0, splash: d.splash ? d.splash * (pm.splash || 1) : 0, chains: (d.chains || 0) + (pm.chains || 0), boost: boost > 1 };
   };
-  TD.prototype.auraRange = function (a) { return TOWERS[a.type].range * (1 + 0.1 * (a.lv - 1)); };
+  TD.prototype.pathUp = function (t) { return t.lv >= PATH_LV && !t.path; };
+  TD.prototype.auraRange = function (a, lv) { const L = lv == null ? a.lv : lv; return TOWERS[a.type].range * (1 + 0.1 * (L - 1)) * ((this.pathOf(a) || { mod: {} }).mod.range || 1); };
   TD.prototype.update = function (dt) {
     if (this.over) return;
     this.t += dt;
@@ -246,12 +320,29 @@
     for (const f of this.foes) {
       f.flash = Math.max(0, f.flash - dt); f.slow = Math.max(0, f.slow - dt);
       f.dist += f.speed * (f.slow > 0 ? 0.55 : 1) * dt;
-      [f.x, f.y] = posAt(f.dist);
-      if (f.dist >= P.len) {
-        f.hp = 0; f.leaked = true; this.lives -= f.leak; this.h.shake(8); this.h.flash(0.15);
-        this.h.text(W - 60, f.y, '-' + f.leak + ' ❤', '#f87171', 18);
+      if (f.dist > P.len - 26) {
+        if (!f.atGate) { f.atGate = true; f.stop = P.len - 26 - (this.foes.filter((o) => o.atGate && o !== f).length % 4) * 16; }
+        f.dist = Math.min(f.dist, f.stop);
       }
+      [f.x, f.y] = posAt(f.dist);
     }
+    // only a body standing at the wall and swinging takes the castle down
+    for (const f of this.foes) {
+      if (!f.atGate || f.hp <= 0) continue;
+      f.cd = (f.cd || 0) - dt;
+      if (f.cd > 0) continue;
+      f.cd = 1.1;
+      f.hits = (f.hits || 0) + 1;
+      this.h.anim.lunge(f, this.castle.x, f.y, f.h * 0.22);
+      const dmg = f.leak * 2;
+      this.castle.hp -= dmg; this.castle.hitT = 0.3;
+      this.h.text(this.castle.x - 34 + rand(-8, 8), this.castle.y - 74, '-' + Math.round(dmg), '#f87171', 16, 0.7);
+      this.h.burst(this.castle.x - 26, this.castle.y - 6, 9, '#f87171', 190);
+      this.h.shake(4); this.h.flash(0.05);
+      // three swings and it is inside: the wall pays for the breach, then the enemy is gone
+      if (f.hits >= 3) { f.hp = 0; f.leaked = true; this.h.text(this.castle.x - 40, this.castle.y - 40, 'BREACH', '#fca5a5', 13, 0.6); }
+    }
+    if (this.castle.hitT > 0) this.castle.hitT = Math.max(0, this.castle.hitT - dt);
     this.ocT = Math.max(0, this.ocT - dt); this.ocCd = Math.max(0, this.ocCd - dt);
     for (const t of this.towers) {
       const s = this.stats(t);
@@ -298,6 +389,13 @@
     this.shots = this.shots.filter((s) => !s.done);
     for (const f of this.foes) if (f.hp <= 0 && !f.leaked && !f.paid) {
       f.paid = true; this.kills++;
+      if (f.split && !f.splitting) {
+        for (let i = 0; i < f.split; i++) {
+          const hp = Math.max(12, f.max * 0.26);
+          this.foes.push({ kind: 'swarm', art: 'f5', tag: '🐜', hp, max: hp, speed: 108, h: 34, gold: 3, leak: 1, armor: 0, shield: 0, slow: 0, flash: 0, dist: f.dist, atGate: f.atGate, splitting: true, x: f.x, y: f.y });
+        }
+        this.h.text(f.x, f.y - f.h - 22, 'SPLIT', '#f0abfc', 14);
+      }
       const g = Math.round(f.gold * this.goldMul); this.gold += g;
       this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
       this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.kind, f.h, { boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#c4b5fd', flip: f.x > W / 2 });
@@ -306,7 +404,7 @@
     this.foes = this.foes.filter((f) => f.hp > 0);
     for (const x of this.fx) x.life -= dt;
     this.fx = this.fx.filter((x) => x.life > 0);
-    if (this.lives <= 0) this.end(false);
+    if (this.castle.hp <= 0) this.end(false);
     else if (this.wave >= WAVES && !this.queue.length && !this.foes.length) this.end(true);
   };
   TD.prototype.rankUp = function (f) {
@@ -329,16 +427,51 @@
     f.hp -= d; f.flash = 0.08;
     if (!quiet) this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.random() < 0.55 ? Math.round(d).toString() : null, { color: '#fff', size: 12 });
   };
+  TD.prototype.livesNow = function () { return Math.max(0, Math.ceil(this.castle.hp / 6)); };
   TD.prototype.end = function (win) {
     this.over = true;
-    const score = win ? 1500 * this.lvl + this.lives * 60 + this.kills * 6 + Math.round(this.gold * 0.5) : this.wave * 120 + this.kills * 6;
+    const score = win ? 1500 * this.lvl + this.livesNow() * 60 + this.kills * 6 + Math.round(this.gold * 0.5) : this.wave * 120 + this.kills * 6;
     this.h.banner(win ? (this.th.won || 'DEFENSES HELD') : 'DEFENSES BREACHED', '', win ? '#fde68a' : '#f87171');
     setTimeout(() => this.h.finish({ win, score, sub: win ? 'All 15 waves repelled.' : `Overrun on wave ${this.wave}.`,
-      lines: [['Waves', this.wave + ' / ' + WAVES], ['Lives left', Math.max(0, this.lives) + ' / ' + this.maxLives], ['Enemies destroyed', this.kills], ['Towers built', this.towers.length], ['Gold left', Math.floor(this.gold)]] }), 1400);
+      lines: [['Waves', this.wave + ' / ' + WAVES], ['Lives left', this.livesNow() + ' / ' + this.maxLives], ['Enemies destroyed', this.kills], ['Towers built', this.towers.length], ['Gold left', Math.floor(this.gold)]] }), 1400);
   };
   TD.prototype.giveUp = function () { this.end(false); };
 
   /* ---------- drawing ---------- */
+  /** A tower's art changes with its tier, so an upgraded tower looks upgraded on the board. */
+  TD.prototype.towerArt = function (t) {
+    const tier = t.lv >= 7 ? 3 : t.lv >= 4 ? 2 : 1;
+    return 'tw' + t.type + (tier > 1 ? '_t' + tier : '');
+  };
+  TD.prototype.castleArt = function () { const k = this.castle.hp / this.castle.max; return k > 0.66 ? 'castle' : k > 0.33 ? 'castle2' : 'castle3'; };
+  /** The castle at the end of the route: it takes the damage, so it is on screen taking it. */
+  TD.prototype.drawCastle = function (ctx) {
+    const c = this.castle, hue = this.d.hue, base = c.y + T * 0.4, art = this.castleArt(), cx = c.x - 16;
+    const k = Math.max(0, c.hp / c.max);
+    // wall health over the gate
+    this.h.bar(cx - 46, base - 136, 92, 7, k, '#f87171', '#fbbf24', Math.round(k * 100) + '%');
+    if (this.sel === 'castle') { ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.setLineDash([5, 6]); ctx.lineWidth = 2; ctx.strokeRect(cx - 50, base - 146, 100, 150); ctx.setLineDash([]); }
+    if (this.h.hasArt(art)) {
+      ctx.save();
+      if (c.hitT > 0) ctx.filter = 'brightness(1.7) saturate(0.7)';
+      this.h.sprite(art, cx, base, 120, { shadow: 'soft' });
+      ctx.restore();
+    } else {
+      // geometric keep until the art loads: same silhouette, so the scene reads either way
+      const dmg = 1 - k;
+      ctx.save();
+      ctx.fillStyle = `hsl(${hue} 22% ${30 - dmg * 10}%)`; ctx.strokeStyle = `hsl(${hue} 30% ${52 - dmg * 14}%)`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx - 44, base); ctx.lineTo(cx - 44, base - 84); ctx.lineTo(cx - 30, base - 84); ctx.lineTo(cx - 30, base - 96);
+      ctx.lineTo(cx - 12, base - 96); ctx.lineTo(cx - 12, base - 84); ctx.lineTo(cx + 12, base - 84); ctx.lineTo(cx + 12, base - 96);
+      ctx.lineTo(cx + 30, base - 96); ctx.lineTo(cx + 30, base - 84); ctx.lineTo(cx + 44, base - 84); ctx.lineTo(cx + 44, base); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = `hsl(${hue} 20% ${18 - dmg * 6}%)`; ctx.fillRect(cx - 10, base - 40, 20, 40);
+      if (dmg > 0.4) { ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx - 26, base - 78); ctx.lineTo(cx - 18, base - 54); ctx.lineTo(cx - 28, base - 30); ctx.stroke(); }
+      if (dmg > 0.7) { ctx.beginPath(); ctx.moveTo(cx + 20, base - 70); ctx.lineTo(cx + 12, base - 46); ctx.lineTo(cx + 24, base - 22); ctx.stroke(); }
+      ctx.restore();
+    }
+    if (c.hitT > 0) { ctx.save(); ctx.globalAlpha = c.hitT / 0.3; ctx.fillStyle = 'rgba(248,113,113,.25)'; ctx.fillRect(cx - 48, base - 132, 96, 132); ctx.restore(); }
+  };
   TD.prototype.draw = function (ctx) {
     const h = this.h, hue = this.d.hue, th = this.th || {};
     const pathHue = th.pathHue != null ? th.pathHue : hue;
@@ -369,8 +502,8 @@
     }
     ctx.setLineDash([]);
     ctx.restore();
-    // exit gate
-    const ex = P.pts[P.pts.length - 1]; ctx.fillStyle = 'rgba(248,113,113,.3)'; ctx.fillRect(ex[0] - 8, ex[1] - T / 2, 16, T);
+    // the castle stands where the route ends
+    this.drawCastle(ctx);
     // hover placement
     const p = h.pointer, [pc, pr] = this.cell(p.x, p.y);
     if (this.place != null) {
@@ -393,7 +526,9 @@
         ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.x, t.y - 4);
         ctx.lineTo(t.x + Math.cos(t.ang) * (22 - t.kick * 6), t.y - 4 + Math.sin(t.ang) * (22 - t.kick * 6)); ctx.stroke();
       }
-      h.sprite(TOWERS[t.type].key, t.x, t.y + 24, 56, { shadow: false });
+      h.sprite(this.towerArt(t), t.x, t.y + 24, 56 + (t.lv >= 4 ? 4 : 0) + (t.lv >= 7 ? 4 : 0), { shadow: false });
+      const pt = this.pathOf(t);
+      if (pt) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(t.x + 22, t.y - 18, 9, 0, Math.PI * 2); ctx.fill(); this.h.label(pt.name[0], t.x + 22, t.y - 18, 12, '#a7f3d0', 'center'); }
       if (s.boost) { ctx.fillStyle = `hsl(${hue} 95% 70%)`; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('▲', t.x + 20, t.y - 22); }
       for (let i = 0; i < t.lv; i++) { ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(t.x - 10 + i * 10, t.y + 36, 3, 0, Math.PI * 2); ctx.fill(); }
     }
@@ -426,7 +561,7 @@
     // HUD
     let x = 10;
     x += h.pill(`💠 ${Math.floor(this.gold)} gold`, x, 16, '#fde68a') + 8;
-    x += h.pill(`❤ ${Math.max(0, this.lives)} lives`, x, 16, '#fca5a5') + 8;
+    x += h.pill(`🏰 ${this.livesNow()} / ${this.maxLives} lives`, x, 16, '#fca5a5') + 8;
     x += h.pill(`🌊 Wave ${this.wave} / ${WAVES}`, x, 16, '#93c5fd') + 8;
     h.pill(`☠ ${this.kills} · Lv ${this.lvl}`, x, 16);
     if (this.wave === 0) h.label('Build towers (keys 1–4), then press N to send the first wave', W / 2, 90, 16, '#e5e7eb', 'center');

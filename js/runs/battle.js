@@ -7,7 +7,7 @@
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
      2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
-  const GATE = 2, PRESS = 150, GROW = 1.15, MIN_LEAD = 2; // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
+  const GATE = 2, GROW = 1.15, MIN_LEAD = 2; // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
   const CASTLE_SCALE = 1, CASTLE_HALF = 69 * CASTLE_SCALE, BOSS_SCALE = 1.6;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
@@ -33,13 +33,15 @@
   const FOES = {
     f0: { hp: 50, dmg: 7, rate: 0.9, range: 50, speed: 52, h: 72, gold: 10, art: 'f0' },
     f1: { hp: 200, dmg: 19, rate: 1.1, range: 56, speed: 40, h: 96, gold: 30, art: 'f1' },
-    swift: { hp: 38, dmg: 9, rate: 0.7, range: 46, speed: 98, h: 64, gold: 14, art: 'f0', tag: '💨' },
-    armor: { hp: 170, dmg: 12, rate: 1.3, range: 54, speed: 30, h: 88, gold: 26, art: 'f1', armor: 0.45, tag: '🛡' },
-    shield: { hp: 120, dmg: 10, rate: 1.0, range: 52, speed: 44, h: 80, gold: 24, art: 'f0', shield: 95, tag: '🔷' },
-    healer: { hp: 95, dmg: 6, rate: 1.4, range: 48, speed: 38, h: 78, gold: 22, art: 'f1', heal: 10, tag: '✚' },
-    flyer: { hp: 72, dmg: 11, rate: 1.0, range: 52, speed: 80, h: 66, gold: 20, art: 'f0', fly: true, tag: '🪶' },
-    juggernaut: { hp: 420, dmg: 26, rate: 1.5, range: 58, speed: 22, h: 110, gold: 40, art: 'f1', armor: 0.35, tag: '🗿' },
-    warlock: { hp: 110, dmg: 22, rate: 1.4, range: 190, speed: 34, h: 80, gold: 34, art: 'f1', ranged: true, splash: 60, tag: '🔮' }
+    swift: { hp: 38, dmg: 9, rate: 0.7, range: 46, speed: 98, h: 64, gold: 14, art: 'f6', tag: '💨' },
+    armor: { hp: 170, dmg: 12, rate: 1.3, range: 54, speed: 30, h: 88, gold: 26, art: 'f4', armor: 0.45, tag: '🛡' },
+    shield: { hp: 120, dmg: 10, rate: 1.0, range: 52, speed: 44, h: 80, gold: 24, art: 'f7', shield: 95, tag: '🔷' },
+    healer: { hp: 95, dmg: 6, rate: 1.4, range: 48, speed: 38, h: 78, gold: 22, art: 'f8', heal: 10, tag: '✚' },
+    flyer: { hp: 72, dmg: 11, rate: 1.0, range: 52, speed: 80, h: 66, gold: 20, art: 'f6', fly: true, tag: '🪶' },
+    juggernaut: { hp: 420, dmg: 26, rate: 1.5, range: 58, speed: 22, h: 110, gold: 40, art: 'f4', armor: 0.35, tag: '🗿' },
+    warlock: { hp: 110, dmg: 22, rate: 1.4, range: 190, speed: 34, h: 80, gold: 34, art: 'f10', ranged: true, splash: 60, tag: '🔮' },
+    bomber: { hp: 85, dmg: 8, rate: 1.0, range: 44, speed: 92, h: 74, gold: 26, art: 'f2', bomb: 74, tag: '💣' },
+    splitter: { hp: 165, dmg: 12, rate: 1.1, range: 52, speed: 46, h: 84, gold: 28, art: 'f3', split: 2, tag: '🧬' }
   };
   /* Mid-run events. They do not add a stat: they change what the next thirty seconds is for,
      so a plan made at t=0 has to be remade on the way. */
@@ -57,7 +59,9 @@
     armor: ['ARMOURED', 'melee barely scratches it: bring ranged or the meteor'],
     shield: ['SHIELDED', 'it eats the first burst, so hit it twice'],
     healer: ['HEALER', 'it mends the line behind it: kill it first'],
-    flyer: ['FLYER', 'your melee cannot reach it, only ranged and towers']
+    flyer: ['FLYER', 'your melee cannot reach it, only ranged and towers'],
+    bomber: ['BOMBER', 'it sprints at your front rank and bursts: spread out or shoot it early'],
+    splitter: ['SPLITTER', 'kill it and it becomes two: splash beats single hits']
   };
 
   function Battle(host, o) {
@@ -159,6 +163,8 @@
     if (t > 80) pool.push('flyer');
     if (t > 95) pool.push('juggernaut');
     if (t > 110) pool.push('warlock');
+    if (t > 58) pool.push('splitter');
+    if (t > 88) pool.push('bomber');
     if (t > 50) pool.push('f1');
     return pool[Math.floor(Math.random() * pool.length)];
   };
@@ -411,16 +417,11 @@
       // healers mend nearby friends
       if (u.heal) for (const f of (u.side === 1 ? this.units : this.foes)) if (f !== u && Math.abs(f.x - u.x) < 90 && f.hp < f.max) f.hp = Math.min(f.max, f.hp + u.heal * dt);
     }
-    // front-line pressure: an army pushed back to its own gate cannot stop the attackers battering its walls
-    this.press(this.keep, this.foes, -1, dt); this.press(this.fort, this.units, 1, dt);
-    // tug of war: the side holding the line past the middle of the field bleeds the far castle,
-    // harder the further it has pushed and the longer the battle runs
+    // Walls only take damage from a body standing at them and swinging (attackBase). Holding the
+    // middle of the field no longer bleeds a castle: a castle that dies with nobody at it reads as a bug.
     if (this.units.length && this.foes.length) {
       const ours = Math.max(...this.units.map((u) => u.x)), theirs = Math.min(...this.foes.map((u) => u.x));
-      const line = (ours + theirs) / 2, push = (line - W / 2) / (W / 2 - CASTLE_HALF - this.keep.x);
-      const bleed = Math.abs(push) * 14 * (1 + this.t / 90) * dt;
-      if (push > 0.08) { this.fort.hp -= bleed; this.dealt += bleed; } else if (push < -0.08) this.keep.hp -= bleed;
-      this.line = line;
+      this.line = (ours + theirs) / 2;
     } else this.line = null;
     // base turrets
     this.turret(this.keep, this.foes, 1, dt);
@@ -431,6 +432,16 @@
       this.h.text(f.x, f.y - f.h - 20, '+' + f.gold + ' 🪙', '#fde68a', 14);
       this.h.anim.die(f, f.key, f.h, { fromX: f.x - 10, boss: f.boss, color: '#fca5a5' });
       if (f.boss) { this.h.banner('CHAMPION SLAIN', '+' + f.gold + ' gold', '#fde68a'); this.h.shake(18); }
+      if (f.split && !f.splitting) {
+        for (let i = 0; i < f.split; i++) {
+          const base = FOES.f0, hh = f.h * 0.62;
+          const k = Object.assign({}, base, { kind: 'f0', side: -1, key: 'f0', rank: 1, kills: 0, style: 'orb', cd: 0.4, splitting: true });
+          k.h = hh; k.w = hh * this.h.aspect('f0'); k.y = GROUND; k.x = f.x + (i ? 16 : -16);
+          k.max = Math.max(24, f.max * 0.3); k.hp = k.max; k.dmg = Math.max(5, (f.dmg || 7) * 0.6);
+          this.foes.push(k);
+        }
+        this.h.text(f.x, f.y - f.h - 26, 'SPLIT', '#f0abfc', 15);
+      }
     }
     for (const u of this.units) if (u.hp <= 0) {
       this.h.anim.die(u, u.key, u.h, { fromX: u.x + 10, color: `hsl(${this.d.hue} 80% 70%)` });
@@ -460,6 +471,12 @@
   Battle.prototype.attack = function (u, tgt) {
     if (u.cd > 0) return;
     u.cd = u.rate;
+    if (u.bomb) { // a bomber does not duel: it gets one swing, and the swing is a blast
+      for (const e of this.units) if (Math.abs(e.x - u.x) < 84) this.hurt(e, u.bomb * (1 + this.t / 240), true, u);
+      for (let i = 0; i < 5; i++) this.h.burst(u.x + rand(-46, 46), GROUND - rand(6, 52), 18, '#fb923c', 320);
+      this.h.text(u.x, GROUND - u.h - 20, 'BOOM', '#fb923c', 16);
+      this.h.shake(9); u.hp = 0; return;
+    }
     const { dmg, crit } = this.roll(u);
     if (u.ranged) {
       // a short draw-and-release toward the target, then the missile travels
@@ -485,19 +502,6 @@
   };
   Battle.prototype.splash = function (center, dmg, r, side, from) {
     for (const e of (side === 1 ? this.foes : this.units)) if (e !== center && Math.abs(e.x - center.x) < r) this.hurt(e, dmg, false, from);
-  };
-  /** Attackers whose front is within PRESS of the enemy gate batter the walls with part of their strength. */
-  Battle.prototype.press = function (base, attackers, side, dt) {
-    if (!attackers.length) return;
-    const gate = base.x - side * CASTLE_HALF;
-    const front = side === 1 ? Math.max(...attackers.map((a) => a.x + a.w / 2)) : Math.min(...attackers.map((a) => a.x - a.w / 2));
-    if ((gate - front) * side > PRESS) return;
-    const lead = attackers.slice().sort((a, b) => (b.x - a.x) * side).slice(0, 3);
-    const dps = lead.reduce((a, u) => a + u.dmg / u.rate, 0) * 0.5;
-    base.hp -= dps * dt;
-    if (side === 1) this.dealt += dps * dt;
-    base.pressT = (base.pressT || 0) - dt;
-    if (base.pressT <= 0) { base.pressT = 0.8; this.h.text(gate + rand(-10, 10) - side * 20, GROUND - 120, Math.round(dps * 0.8).toString(), side === 1 ? '#fde68a' : '#f87171', 13, 0.7); if (side === -1) this.h.shake(2); }
   };
   Battle.prototype.turret = function (base, enemies, side, dt) {
     base.cd -= dt;
