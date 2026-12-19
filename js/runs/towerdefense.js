@@ -1,4 +1,4 @@
-/* Engine: Tower Defense — build and upgrade towers along a path, survive 15 waves and the boss. */
+/* Engine: Tower Defense — build and upgrade towers along a path, survive 25 waves and the boss. */
 (function () {
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
@@ -432,7 +432,7 @@
     this.over = true;
     const score = win ? 1500 * this.lvl + this.livesNow() * 60 + this.kills * 6 + Math.round(this.gold * 0.5) : this.wave * 120 + this.kills * 6;
     this.h.banner(win ? (this.th.won || 'DEFENSES HELD') : 'DEFENSES BREACHED', '', win ? '#fde68a' : '#f87171');
-    setTimeout(() => this.h.finish({ win, score, sub: win ? 'All 15 waves repelled.' : `Overrun on wave ${this.wave}.`,
+    setTimeout(() => this.h.finish({ win, score, sub: win ? `All ${WAVES} waves repelled.` : `Overrun on wave ${this.wave}.`,
       lines: [['Waves', this.wave + ' / ' + WAVES], ['Lives left', this.livesNow() + ' / ' + this.maxLives], ['Enemies destroyed', this.kills], ['Towers built', this.towers.length], ['Gold left', Math.floor(this.gold)]] }), 1400);
   };
   TD.prototype.giveUp = function () { this.end(false); };
@@ -616,7 +616,7 @@
 
   window.RunEngines.td = {
     label: 'Tower Defense', icon: '🗼',
-    goal: (d) => `Hold the line for 15 waves. Build and upgrade towers along the route and stop ${d.boss} in the final wave.`,
+    goal: (d) => `Hold the line for ${WAVES} waves. Build and upgrade towers along the route and stop ${d.boss} in the final wave.`,
     controls: ['<kbd>1</kbd>–<kbd>6</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell, <kbd>T</kbd> targeting', '<kbd>N</kbd> call next wave early', '<kbd>R</kbd> overcharge (all towers double rate 6s)', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: Infinity },
