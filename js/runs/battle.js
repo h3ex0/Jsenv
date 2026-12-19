@@ -77,7 +77,7 @@
     this.income = 14 * (1 + 0.1 * m('tactics'));
     this.incLv = 0; this.drillLv = 0; this.fortLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
-    this.fort = { hp: 2400 * this.diff, max: 2400 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
+    this.fort = { hp: 1600 * this.diff, max: 1600 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff }; // a run should be winnable in a few minutes, not a war of attrition
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
     this.ulvl = UNITS.map(() => 0); // each unit line carries its own level, bought with run gold
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
@@ -159,7 +159,19 @@
       }
     }
   };
+  /* At most one heavy kind per wave. Without this the run was decided by the dice: the same policy
+     killed 22 to 57 enemies at the same timestamp depending on how many banners and juggernauts fell
+     into one wave. One heavy per wave makes a wave a shape the player can answer. */
+  const HEAVY = { juggernaut: 1, banner: 1, warlock: 1 };
   Battle.prototype.pickFoe = function () {
+    const k = this.pickFoeKind();
+    if (!HEAVY[k]) return k;
+    const seen = this.waveKinds || (this.waveKinds = {});
+    if ((seen[k] || 0) >= 1) return this.pickFoeKind(true); // one of each heavy kind per wave, at most
+    seen[k] = (seen[k] || 0) + 1;
+    return k;
+  };
+  Battle.prototype.pickFoeKind = function (lightOnly) {
     const t = this.t, pool = ['f0', 'f0', 'f0'];
     if (t > 10) pool.push('f1');
     if (t > 24) pool.push('swift', 'swift');
@@ -173,6 +185,7 @@
     if (t > 88) pool.push('bomber');
     if (t > 50) pool.push('f1');
     if (t > 70 && Math.random() < 0.5) pool.push('banner'); // low weight: half a slot in a pool of a dozen
+    if (lightOnly) { const light = pool.filter((k) => !HEAVY[k]); return light[Math.floor(Math.random() * light.length)]; }
     return pool[Math.floor(Math.random() * pool.length)];
   };
   Battle.prototype.spawnFoe = function (kind) {
@@ -457,7 +470,7 @@
     this.events(dt);
     if (this.lullT > 0) {
       this.lullT -= dt;
-      if (this.lullT <= 0) { this.waveN++; this.waveLeft = WAVE_SIZE; }
+      if (this.lullT <= 0) { this.waveN++; this.waveLeft = WAVE_SIZE; this.waveKinds = {}; }
     } else {
       this.spawnT -= dt;
       if (this.spawnT <= 0) {
