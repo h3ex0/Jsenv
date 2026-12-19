@@ -104,7 +104,7 @@
   /* Every unit of the same kind that takes the field makes the next one dearer, so a single-button
      spam starves itself while a mixed line keeps its price. */
   /* Per-unit levels: every line of yours levels on its own, paid from gold earned in this run. */
-  Battle.prototype.lvlMult = function (lv) { return { hp: 1 + 0.30 * lv, dmg: 1 + 0.28 * lv, speed: 1 + 0.06 * lv }; };
+  Battle.prototype.lvlMult = function (lv) { return { hp: 1 + 0.45 * lv, dmg: 1 + 0.42 * lv, speed: 1 + 0.06 * lv }; }; // a level bought has to out-scale the enemy ramp, or a held line never becomes a push
   /* The numbers on the card, at the line's current level, so a level you buy is visible before you send it. */
   Battle.prototype.statsLine = function (t) {
     const u = UNITS[t], m = this.lvlMult(this.ulvl[t] || 0);
