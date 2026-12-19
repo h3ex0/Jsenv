@@ -47,9 +47,11 @@
   /* Per world enemy strength. The five lane worlds share this engine, and the same player line walks Gladiator
      in 105 seconds while it cannot finish Olympus at all, so the foes are what differs, not only the wall.
      hp: how much more they take, dmg: how much harder they hit, spawn: spawn-interval multiplier (below 1 is faster). */
+  /* Measured and left at 1 for now: +18% hp on Necropolis gave a 137s clear on one run and a stall with 575 of the
+     wall left on the next, so enemy strength is not a usable dial until a held line always converts into a push. */
   const FOE_WORLD = {
     gladiator: { hp: 1, dmg: 1, spawn: 1 },
-    necropolis: { hp: 1.18, dmg: 1.08, spawn: 0.95 }
+    necropolis: { hp: 1, dmg: 1, spawn: 1 }
   };
   const BANNER_R = 130, BANNER_K = 0.15; // a living banner: enemies near it take 15% less and deal 15% more
   /* Keep emergency actions: one-off spends at the wall, open below 60% keep, each with two uses at a rising price. */
@@ -88,7 +90,7 @@
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in
        Eldoria, 105s in Gladiator and no clear at all in Olympus, against idle-keep death times of 129-184s.
        Each value is set so a competent line clears at about 1.5x the time an untouched keep survives there. */
-    const FORT = { eldoria: 1200, samurai: 1200, necropolis: 1200, gladiator: 1600, olympus: 750 };
+    const FORT = { eldoria: 1200, samurai: 1200, necropolis: 1200, gladiator: 1200, olympus: 750 };
     const fortHP = (FORT[host.id] || 1200) * this.diff;
     this.fort = { hp: fortHP, max: fortHP, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
