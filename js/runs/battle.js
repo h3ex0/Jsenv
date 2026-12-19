@@ -345,7 +345,8 @@
   Battle.prototype.drillCost = function () { return Math.round(150 * Math.pow(1.45, this.drillLv)); };
   Battle.prototype.drill = function () {
     const c = this.drillCost();
-    if (this.over || this.gold < c) return;
+    if (this.over) return;
+    if (this.gold < c) { this.h.text(160, GROUND - 120, 'Need ' + c + ' gold', '#fca5a5', 14); return; }
     this.gold -= c; this.drillLv++;
     for (const u of this.units.concat(this.pending)) { u.dmg *= 1.12; u.hp *= 1.12; u.max *= 1.12; }
     this.h.text(160, GROUND - 150, 'Troops drilled: +12%', '#93c5fd', 16);
@@ -373,7 +374,7 @@
   };
   Battle.prototype.raiseIncome = function () {
     const c = this.incCost();
-    if (this.gold < c) return;
+    if (this.gold < c) { this.h.text(160, GROUND - 120, 'Need ' + c + ' gold', '#fca5a5', 14); return; }
     this.gold -= c; this.incLv++; this.income *= 1.45;
     this.h.text(160, GROUND - 150, 'Income +45%', '#fde68a', 16);
   };
