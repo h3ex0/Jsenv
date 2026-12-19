@@ -7,7 +7,7 @@
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
      2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
-  const GATE = 2, GROW = 1.15, MIN_LEAD = 2; // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
+  const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8; // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
   const CASTLE_SCALE = 1, CASTLE_HALF = 69 * CASTLE_SCALE, BOSS_SCALE = 1.6;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
@@ -83,7 +83,7 @@
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
     this.abCd = ABILITIES.map(() => 0); this.abMax = ABILITIES.map((a) => a.cd / (1 + 0.08 * m('tactics')));
     this.aiming = -1; this.rallyT = 0; this.frostT = 0; this.castT = [0, 0, 0, 0];
-    this.evIdx = 0; this.surgeEvT = 0; this.rushEvT = 0;
+    this.evIdx = 0; this.surgeEvT = 0; this.rushEvT = 0; this.waveN = 1; this.waveLeft = WAVE_SIZE; this.lullT = 0;
     this.emUses = { holdgate: 0, repair: 0 }; this.holdT = 0; this.breachSeen = false;
     this.over = false;
     this.field = Object.assign({ skyA: null, skyB: null, groundA: null, groundB: null, motif: null, castleHue: null },
@@ -451,13 +451,22 @@
     for (let i = 0; i < this.abCd.length; i++) { this.abCd[i] = Math.max(0, this.abCd[i] - dt); if (this.castT[i] > 0) this.castT[i] = Math.max(0, this.castT[i] - dt); }
     this.rallyT = Math.max(0, this.rallyT - dt); this.frostT = Math.max(0, this.frostT - dt); this.holdT = Math.max(0, this.holdT - dt);
     if (!this.breachSeen && this.breaching()) { this.breachSeen = true; this.h.banner('THE WALL IS BREACHING', 'spend gold to hold the gate or repair', '#fca5a5'); this.h.shake(8); }
-    // enemy spawns, escalating
+    // Enemies arrive in waves of WAVE_SIZE with a lull after each. Without the lull the stream never
+    // stopped, so there was always a live enemy ahead and the player's line could never advance: the
+    // enemy fortress stayed untouched for 425 seconds of measured play. The gap is the window to push.
     this.events(dt);
-    this.spawnT -= dt;
-    if (this.spawnT <= 0) {
-      this.spawnT = Math.max(2.4, 6.6 - this.t * 0.02) * rand(0.85, 1.15) * (this.surgeEvT > 0 ? 0.6 : 1);
-      this.spawnFoe(this.pickFoe());
-      if (this.t > 40 && Math.random() < 0.3) this.spawnFoe('f0');
+    if (this.lullT > 0) {
+      this.lullT -= dt;
+      if (this.lullT <= 0) { this.waveN++; this.waveLeft = WAVE_SIZE; }
+    } else {
+      this.spawnT -= dt;
+      if (this.spawnT <= 0) {
+        this.spawnT = Math.max(2.4, 6.6 - this.t * 0.02) * rand(0.85, 1.15) * (this.surgeEvT > 0 ? 0.6 : 1);
+        this.spawnFoe(this.pickFoe());
+        this.waveLeft--;
+        if (this.t > 40 && Math.random() < 0.3) this.spawnFoe('f0');
+        if (this.waveLeft <= 0) { this.lullT = LULL; this.h.banner('THE LINE THINS', 'nothing new is coming for a moment - push now', '#a7f3d0'); }
+      }
     }
     if (!this.bossOut && (this.t > 120 || this.fort.hp < this.fort.max * 0.5)) { this.bossOut = true; this.spawnFoe('boss'); }
 
