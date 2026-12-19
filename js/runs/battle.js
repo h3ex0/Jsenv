@@ -794,6 +794,15 @@
     if (k > 0.5 && Math.random() < 0.3) this.h.burst(x + rand(-40, 40), base - h + rand(0, 60), 1, '#f97316', 60, -60);
   };
 
+  /* Frame art, where a world has it: f1 standing, f2/f3 the two walking strides, f4 the attack swing.
+     A world without frame art asks for the same keys and the sprite loader falls back to its single frame,
+     so adding art for one world changes nothing in the others. */
+  Battle.prototype.unitFrame = function (u) {
+    const s = this.h.anim.st(u), t = this.h.t;
+    if (t - s.lungeAt < 0.3) return u.key + '_f4';
+    if (s.moving) return u.key + '_f' + ((Math.floor(t * 7 + s.seed) % 2) ? '2' : '3');
+    return u.key + '_f1';
+  };
   Battle.prototype.draw = function (ctx) {
     const h = this.h;
     h.drawBg(0.5, true, 2.5);
@@ -827,7 +836,7 @@
     }
     const all = this.units.concat(this.foes).sort((a, b) => a.y - b.y);
     for (const u of all) {
-      h.anim.sprite(u.key, u, u.x, u.y, u.h, { glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 });
+      h.anim.sprite(this.unitFrame(u), u, u.x, u.y, u.h, { glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 });
       // abilities read on the units themselves: a chilled enemy turns blue, a rallied line glows gold
       if (u.side === 1 && this.rallyT > 0) {
         const cy = u.y - u.h * 0.45, r = u.h * 0.8;
