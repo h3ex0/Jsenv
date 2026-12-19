@@ -233,7 +233,7 @@
   /* Enemy ranks. A mob that kills one of yours is promoted: more health, more damage, a bigger
      body and a numeral over its head, so the same grunt you ignored can become the problem. */
   Battle.prototype.promote = function (f) {
-    if (f.boss || (f.rank || 1) >= 5) return;
+    if (f.boss || (f.rank || 1) >= 3) return; // rank 3 is the ceiling: endless promotion made late lines unbreakable
     f.rank = (f.rank || 1) + 1; f.kills = (f.kills || 0) + 1;
     f.max *= 1.28; f.hp = Math.min(f.max, f.hp * 1.28 + f.max * 0.12);
     f.dmg *= 1.2; f.h *= 1.06; f.w = f.h * this.h.aspect(f.key);
@@ -490,7 +490,7 @@
         else if (ahead && !u.ranged && ahead.ranged && ahead.cd > -0.5) this.leapfrog(u, ahead, friends, gap);
       }
       // healers mend nearby friends
-      if (u.heal) for (const f of (u.side === 1 ? this.units : this.foes)) if (f !== u && Math.abs(f.x - u.x) < 90 && f.hp < f.max) f.hp = Math.min(f.max, f.hp + u.heal * dt);
+      if (u.heal) { const rate = u.side === -1 && this.bannered(u) ? 0.5 : 1; for (const f of (u.side === 1 ? this.units : this.foes)) if (f !== u && Math.abs(f.x - u.x) < 90 && f.hp < f.max) f.hp = Math.min(f.max, f.hp + u.heal * rate * dt); } // a banner in reach halves the mend: kill the banner
     }
     // Walls only take damage from a body standing at them and swinging (attackBase). Holding the
     // middle of the field no longer bleeds a castle: a castle that dies with nobody at it reads as a bug.
