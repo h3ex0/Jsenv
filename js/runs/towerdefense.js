@@ -79,8 +79,8 @@
   TD.prototype.unlocked = function (i) { const d = TOWERS[i]; return (!d.tier || this.h.owned(d.tier) > 0) && (!d.wave || this.wave >= d.wave); };
   TD.prototype.lockText = function (i) {
     const d = TOWERS[i];
-    if (d.tier && !(this.h.owned(d.tier) > 0)) return '🔒 Unlock ' + this.d.gens[d.tier].name;
-    if (d.wave && this.wave < d.wave) return '🔒 From wave ' + d.wave;
+    if (d.tier && !(this.h.owned(d.tier) > 0)) return 'Locked: unlock ' + this.d.gens[d.tier].name;
+    if (d.wave && this.wave < d.wave) return 'Locked: from wave ' + d.wave;
     return '';
   };
   TD.prototype.startWave = function () {
@@ -193,13 +193,13 @@
     return `<div class="tb-group">${TOWERS.map((tw, i) => `
       <button class="tb-card" data-tool="t${i}" title="${esc(d.gens[+tw.key[1]].name)}: ${tw.role}">
         <span class="tb-key">${i + 1}</span><img src="assets/sprites/${d.id}/${tw.key}.webp" alt="" onerror="this.replaceWith('${d.gens[+tw.key[1]].icon}')">
-        <b>${esc(d.gens[+tw.key[1]].name)}</b><small>${tw.role}</small><span class="tb-cost">💠 ${tw.cost}</span>
+        <b>${esc(d.gens[+tw.key[1]].name)}</b><small>${tw.role}</small><span class="tb-cost">${tw.cost}</span>
         <span class="tb-lock" data-lock></span><img class="ui-ic" src="assets/ui/build.png" alt="" onerror="this.style.display='none'">
       </button>`).join('')}</div>
       <div class="tb-group">
         <div class="tb-sel" data-sel></div>
-        <button class="tb-card wide ult" data-tool="wave"><span class="tb-key">N</span><b>⏩ Call next wave</b><small data-wv></small></button>
-        <button class="tb-card wide" data-tool="oc"><span class="tb-key">R</span><b>⚡ Overcharge</b><small data-oc></small><i class="tb-cd" data-occd></i></button>
+        <button class="tb-card wide ult" data-tool="wave"><span class="tb-key">N</span><b>Call next wave</b><small data-wv></small></button>
+        <button class="tb-card wide" data-tool="oc"><span class="tb-key">R</span><b>Overcharge</b><small data-oc></small><i class="tb-cd" data-occd></i></button>
       </div>`;
   };
   /* Two towers of the same kind standing next to each other merge into one a level higher: the pair
@@ -272,10 +272,10 @@
       if (!t0) sel.innerHTML = '<small class="muted">Click a tower to upgrade or sell it.<br>Click the castle to repair or fortify it.<br>Shift-click to place several.</small>';
       else if (t0 === 'castle') {
         const c = this.castle, hp = Math.max(0, Math.round(c.hp)), pct = Math.round(c.hp / c.max * 100);
-        sel.innerHTML = `<b>🏰 The castle · ${pct}%</b>
+        sel.innerHTML = `<b>The castle · ${pct}%</b>
           <small class="muted">${hp} / ${c.max} wall HP · ${this.livesNow()} of ${this.maxLives} lives</small>
-          <button class="btn tiny" data-tool="repair" ${this.gold < this.repairCost() || c.hp >= c.max ? 'disabled' : ''}>🔧 Repair 35% [U] 💠 ${this.repairCost()}</button>
-          <button class="btn tiny" data-tool="fort" ${this.gold < this.fortCost() ? 'disabled' : ''}>🧱 Fortify +2 lives [S] 💠 ${this.fortCost()}</button>`;
+          <button class="btn tiny" data-tool="repair" ${this.gold < this.repairCost() || c.hp >= c.max ? 'disabled' : ''}>Repair 35% [U] ${this.repairCost()}</button>
+          <button class="btn tiny" data-tool="fort" ${this.gold < this.fortCost() ? 'disabled' : ''}>Fortify +2 lives [S] ${this.fortCost()}</button>`;
       } else {
         const t = t0, nm = this.d.gens[+TOWERS[t.type].key[1]].name, now = this.stats(t), nxt = this.stats(t, t.lv + 1);
         const path = this.pathOf(t);
@@ -286,10 +286,10 @@
           : `<small class="muted">${path ? esc(path.name) + ' build · ' : ''}next level: ${grow}</small>`;
         sel.innerHTML = `<b><img class="ui-ic" src="assets/ui/level.png" alt="" onerror="this.style.display='none'"> ${esc(nm)} · Lv ${t.lv}${path ? ' · ' + esc(path.name) : ''}</b>
           ${pick}
-          <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}><img class="ui-ic" src="assets/ui/upgrade.png" alt="" onerror="this.style.display='none'"> Lv ${t.lv + 1} [U] 💠 ${this.upCost(t)}</button>
+          <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}><img class="ui-ic" src="assets/ui/upgrade.png" alt="" onerror="this.style.display='none'"> Lv ${t.lv + 1} [U] ${this.upCost(t)}</button>
           <button class="btn tiny" data-tool="sell"><img class="ui-ic" src="assets/ui/sell.png" alt="" onerror="this.style.display='none'"> Sell [S] +${Math.round(t.spent * 0.7)}</button>
-          <button class="btn tiny" data-tool="mode">🎯 ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>
-          <button class="btn tiny" data-tool="comb" ${this.partner(t) ? '' : 'disabled'}>⇄ Combine [C] ${this.partner(t) ? '→ Lv ' + (t.lv + 1) : 'needs a neighbour'}</button>`;
+          <button class="btn tiny" data-tool="mode">Target: ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>
+          <button class="btn tiny" data-tool="comb" ${this.partner(t) ? '' : 'disabled'}>Combine [C] ${this.partner(t) ? '→ Lv ' + (t.lv + 1) : 'needs a neighbour'}</button>`;
       }
     }
   };
@@ -560,10 +560,10 @@
     ctx.restore(); ctx.globalAlpha = 1;
     // HUD
     let x = 10;
-    x += h.pill(`💠 ${Math.floor(this.gold)} gold`, x, 16, '#fde68a') + 8;
-    x += h.pill(`🏰 ${this.livesNow()} / ${this.maxLives} lives`, x, 16, '#fca5a5') + 8;
-    x += h.pill(`🌊 Wave ${this.wave} / ${WAVES}`, x, 16, '#93c5fd') + 8;
-    h.pill(`☠ ${this.kills} · Lv ${this.lvl}`, x, 16);
+    x += h.pill(`${Math.floor(this.gold)} gold`, x, 16, '#fde68a') + 8;
+    x += h.pill(`${this.livesNow()} / ${this.maxLives} lives`, x, 16, '#fca5a5') + 8;
+    x += h.pill(`Wave ${this.wave} / ${WAVES}`, x, 16, '#93c5fd') + 8;
+    h.pill(`${this.kills} · Lv ${this.lvl}`, x, 16);
     if (this.wave === 0) h.label('Build towers (keys 1–4), then press N to send the first wave', W / 2, 90, 16, '#e5e7eb', 'center');
   };
 
