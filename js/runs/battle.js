@@ -90,7 +90,7 @@
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in
        Eldoria, 105s in Gladiator and no clear at all in Olympus, against idle-keep death times of 129-184s.
        Each value is set so a competent line clears at about 1.5x the time an untouched keep survives there. */
-    const FORT = { eldoria: 1550, samurai: 1200, necropolis: 1200, gladiator: 1200, olympus: 700 };
+    const FORT = { eldoria: 1550, samurai: 1200, necropolis: 1000, gladiator: 1200, olympus: 700 };
     const fortHP = (FORT[host.id] || 1200) * this.diff;
     this.fort = { hp: fortHP, max: fortHP, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
