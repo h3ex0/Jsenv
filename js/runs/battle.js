@@ -44,6 +44,13 @@
     splitter: { hp: 165, dmg: 12, rate: 1.1, range: 52, speed: 46, h: 84, gold: 28, art: 'f3', split: 2, tag: '🧬' },
     banner: { hp: 140, dmg: 8, rate: 1.2, range: 50, speed: 34, h: 86, gold: 32, art: 'f9', tag: 'BANNER' }
   };
+  /* Per world enemy strength. The five lane worlds share this engine, and the same player line walks Gladiator
+     in 105 seconds while it cannot finish Olympus at all, so the foes are what differs, not only the wall.
+     hp: how much more they take, dmg: how much harder they hit, spawn: spawn-interval multiplier (below 1 is faster). */
+  const FOE_WORLD = {
+    gladiator: { hp: 1, dmg: 1, spawn: 1 },
+    necropolis: { hp: 1.18, dmg: 1.08, spawn: 0.95 }
+  };
   const BANNER_R = 130, BANNER_K = 0.15; // a living banner: enemies near it take 15% less and deal 15% more
   /* Keep emergency actions: one-off spends at the wall, open below 60% keep, each with two uses at a rising price. */
   const EMERGENCY = { holdgate: [140, 220], repair: [120, 200] }, BREACH = 0.6;
@@ -71,6 +78,7 @@
 
   function Battle(host, o) {
     this.h = host; this.lvl = o.level; this.diff = o.diff; this.d = host.d; this.G = host.G;
+    this.fw = FOE_WORLD[host.id] || { hp: 1, dmg: 1, spawn: 1 };
     const m = (k) => host.metaLv(k);
     this.arms = (1 + 0.08 * m('arms')) * host.prestigeBonus();
     this.gold = 120 + 40 * m('gold');
@@ -80,7 +88,7 @@
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in
        Eldoria, 105s in Gladiator and no clear at all in Olympus, against idle-keep death times of 129-184s.
        Each value is set so a competent line clears at about 1.5x the time an untouched keep survives there. */
-    const FORT = { eldoria: 1200, samurai: 1200, necropolis: 1200, gladiator: 1200, olympus: 750 };
+    const FORT = { eldoria: 1200, samurai: 1200, necropolis: 1200, gladiator: 1600, olympus: 750 };
     const fortHP = (FORT[host.id] || 1200) * this.diff;
     this.fort = { hp: fortHP, max: fortHP, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
@@ -201,8 +209,8 @@
     if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += 0.05; return; }
     const sg = 1 + this.surge; this.surge = 0;
     const f = Object.assign({}, base, { kind, side: -1, key: base.art, rank: 1, kills: 0, style: kind === 'boss' ? 'fireball' : 'orb',
-      hp: base.hp * k * ramp * sg, max: base.hp * k * ramp * sg, shield: base.shield ? base.shield * k : 0, maxShield: base.shield ? base.shield * k : 0,
-      dmg: base.dmg * k * Math.sqrt(ramp) * Math.sqrt(sg), cd: 0.5, boss: kind === 'boss' });
+      hp: base.hp * k * ramp * sg * this.fw.hp, max: base.hp * k * ramp * sg * this.fw.hp, shield: base.shield ? base.shield * k * this.fw.hp : 0, maxShield: base.shield ? base.shield * k * this.fw.hp : 0,
+      dmg: base.dmg * k * Math.sqrt(ramp) * Math.sqrt(sg) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
     this.seen = this.seen || {};
     if (kind !== 'boss' && FOE_INTRO[kind] && !this.seen[kind]) {
       this.seen[kind] = true;
@@ -479,7 +487,7 @@
     } else {
       this.spawnT -= dt;
       if (this.spawnT <= 0) {
-        this.spawnT = Math.max(2.4, 6.6 - this.t * 0.02) * rand(0.85, 1.15) * (this.surgeEvT > 0 ? 0.6 : 1);
+        this.spawnT = Math.max(2.4, 6.6 - this.t * 0.02) * rand(0.85, 1.15) * (this.surgeEvT > 0 ? 0.6 : 1) * this.fw.spawn;
         this.spawnFoe(this.pickFoe());
         this.waveLeft--;
         if (this.t > 40 && Math.random() < 0.3) this.spawnFoe('f0');
