@@ -28,14 +28,14 @@
     { id: 'mend', key: 'R', icon: '💚', name: 'Mend', cd: 55, tint: '#4ade80', desc: 'heal your units 35%, your keep 8%' }
   ];
   /* Enemy kinds that ask a different question. None of them is just a stat bump:
-     armour punishes a melee-only line, a shield eats your first burst, a flyer walks past
+     armour punishes a melee-only line, a shield eats most of each hit until splash breaks through, a flyer walks past
      your front rank, a healer undoes your chip damage, a swift one outruns your archers. */
   const FOES = {
     f0: { hp: 50, dmg: 7, rate: 0.9, range: 50, speed: 52, h: 72, gold: 10, art: 'f0' },
     f1: { hp: 200, dmg: 19, rate: 1.1, range: 56, speed: 40, h: 96, gold: 30, art: 'f1' },
     swift: { hp: 38, dmg: 9, rate: 0.7, range: 46, speed: 98, h: 64, gold: 14, art: 'f6', tag: '💨' },
     armor: { hp: 170, dmg: 12, rate: 1.3, range: 54, speed: 30, h: 88, gold: 26, art: 'f4', armor: 0.45, tag: '🛡' },
-    shield: { hp: 120, dmg: 10, rate: 1.0, range: 52, speed: 44, h: 80, gold: 24, art: 'f7', shield: 95, tag: '🔷' },
+    shield: { hp: 120, dmg: 10, rate: 1.0, range: 52, speed: 44, h: 80, gold: 24, art: 'f7', shield: 80, tag: '🔷' },
     healer: { hp: 95, dmg: 6, rate: 1.4, range: 48, speed: 38, h: 78, gold: 22, art: 'f8', heal: 10, tag: '✚' },
     flyer: { hp: 72, dmg: 11, rate: 1.0, range: 52, speed: 80, h: 66, gold: 20, art: 'f6', fly: true, tag: '🪶' },
     juggernaut: { hp: 420, dmg: 26, rate: 1.5, range: 58, speed: 22, h: 110, gold: 40, art: 'f4', armor: 0.35, tag: '🗿' },
@@ -61,7 +61,7 @@
     juggernaut: ['JUGGERNAUT', 'armoured wall: it walks through your line'],
     warlock: ['WARLOCK', 'shells your line from range, so close the gap'],
     armor: ['ARMOURED', 'melee barely scratches it: bring ranged or the meteor'],
-    shield: ['SHIELDED', 'it eats the first burst, so hit it twice'],
+    shield: ['SHIELDED', 'its shield eats 60% of every hit - splash and the meteor go straight through'],
     healer: ['HEALER', 'it mends the line behind it: kill it first'],
     flyer: ['FLYER', 'your melee cannot reach it, only ranged and towers'],
     bomber: ['BOMBER', 'it sprints at your front rank and bursts: spread out or shoot it early'],
@@ -75,7 +75,7 @@
     this.arms = (1 + 0.08 * m('arms')) * host.prestigeBonus();
     this.gold = 120 + 40 * m('gold');
     this.income = 14 * (1 + 0.1 * m('tactics'));
-    this.incLv = 0; this.drillLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
+    this.incLv = 0; this.drillLv = 0; this.fortLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     this.fort = { hp: 2400 * this.diff, max: 2400 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
@@ -114,7 +114,7 @@
   Battle.prototype.upgradeUnit = function (t) {
     if (this.over || !UNITS[t]) return;
     const c = this.upCost(t);
-    if (this.gold < c) return;
+    if (this.gold < c) { this.h.text(this.keep.x + 60, GROUND - 150, `Need ${c} gold`, '#fca5a5', 14); return; }
     this.gold -= c; this.ulvl[t] = (this.ulvl[t] || 0) + 1;
     const lv = this.ulvl[t], m = this.lvlMult(lv), prev = this.lvlMult(lv - 1);
     // units of that line already on the field take the same step up
@@ -253,7 +253,7 @@
       this.h.flash(0.35);
       this.h.banner(this.G[11].toUpperCase(), 'The sky answers', '#f0abfc');
       for (const f of this.foes) {
-        if (Math.abs(f.x - x) < 150) this.hurt(f, f.boss ? f.max * 0.12 : f.max * 0.45 + 60, true);
+        if (Math.abs(f.x - x) < 150) this.hurt(f, f.boss ? f.max * 0.12 : f.max * 0.45 + 60, true, null, false, true); // the meteor goes through shields
       }
       for (let k = 0; k < 6; k++) this.h.burst(x + rand(-120, 120), GROUND - rand(10, 60), 25, '#f0abfc', 380);
     } else if (a.id === 'rally') {
@@ -277,11 +277,12 @@
     if (u.side !== -1 || u.kind === 'banner') return false;
     return this.foes.some((o) => o.kind === 'banner' && o.hp > 0 && Math.abs(o.x - u.x) < BANNER_R);
   };
-  Battle.prototype.hurt = function (u, dmg, big, from, crit) {
+  /** pierce: splash and the meteor pass a shield untouched (full damage to HP, the shield keeps its value). */
+  Battle.prototype.hurt = function (u, dmg, big, from, crit, pierce) {
     if (this.bannered(u)) dmg *= 1 - BANNER_K;
     if (u.armor) dmg *= 1 - u.armor;
-    if (u.shield > 0) { // a shield soaks what it can and then breaks
-      const soak = Math.min(u.shield, dmg); u.shield -= soak; dmg -= soak;
+    if (u.shield > 0 && !pierce) { // a shield soaks 60% of a hit, 40% always reaches HP, and it breaks when spent
+      const soak = Math.min(u.shield, dmg * 0.6); u.shield -= soak; dmg -= soak;
       if (u.shield <= 0) { this.h.burst(u.x, u.y - u.h * 0.6, 12, '#93c5fd', 220); this.h.text(u.x, u.y - u.h - 26, 'SHIELD DOWN', '#93c5fd', 13); }
     }
     u.hp -= dmg;
@@ -318,16 +319,16 @@
   Battle.prototype.toolbarHTML = function () {
     const d = this.d;
     return `<div class="tb-group">${UNITS.map((u, t) => `
-      <button class="tb-card" data-tool="u${t}" title="${esc(d.gens[t].name)}: ${ROLES[t]}">
+      <div class="tb-card" role="button" tabindex="0" data-tool="u${t}" title="${esc(d.gens[t].name)}: ${ROLES[t]}">
         <span class="tb-key">${t + 1}</span>
         <img src="assets/sprites/${d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${d.gens[t].icon}')">
         <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-stats" data-stats="${t}">${this.statsLine(t)}</span><span class="tb-cost" data-cost="${t}">${this.costOf(t)}</span>
-        <span class="tb-lvl" data-uup="${t}" title="Level up ${esc(d.gens[t].name)}: +20% HP, +18% damage, +4% speed, applies to units already out">Lv ${(this.ulvl[t] || 0) + 1} ⬆ ${this.upCost(t)}</span>
-        ${this.unlocked(t) ? '' : ``}
-      </button>`).join('')}</div>
+        <button type="button" class="tb-lvl" data-uup="${t}" title="Level up ${esc(d.gens[t].name)} (Shift+${t + 1}): +30% HP, +28% damage, +6% speed, applies to units already out">${this.upLabel(t)}</button>
+      </div>`).join('')}</div>
       <div class="tb-group">
         <button class="tb-card wide" data-tool="drill"><span class="tb-key">D</span><b>Drill troops</b><small data-drill></small><span class="tb-cost" data-drillcost></span></button>
         <button class="tb-card wide" data-tool="income"><span class="tb-key">I</span><b>Raise income</b><small data-inc></small><span class="tb-cost" data-inccost></span></button>
+        <button class="tb-card wide" data-tool="fort" title="+15% keep max HP, healed by the same amount"><span class="tb-key">K</span><b>Fortify keep</b><small data-fort></small><span class="tb-cost" data-fortcost></span></button>
       </div>
       <div class="tb-group">
         <button class="tb-card wide" data-tool="holdgate" title="Keep below 60%: no keep damage for 8s, enemies at the wall pushed back"><span class="tb-key">G</span><b>Hold the gate</b><small data-emlabel="holdgate"></small><span class="tb-cost" data-emcost="holdgate"></span></button>
@@ -349,12 +350,25 @@
     for (const u of this.units.concat(this.pending)) { u.dmg *= 1.12; u.hp *= 1.12; u.max *= 1.12; }
     this.h.text(160, GROUND - 150, 'Troops drilled: +12%', '#93c5fd', 16);
   };
+  /* Fortify: the keep grows 15% sturdier per level and is healed by what it gained. Uncapped, priced to bite. */
+  Battle.prototype.fortCost = function () { return Math.round(180 * Math.pow(1.6, this.fortLv)); };
+  Battle.prototype.fortify = function () {
+    const c = this.fortCost(), k = this.keep;
+    if (this.over) return;
+    if (this.gold < c) { this.h.text(k.x + 60, GROUND - 150, `Need ${c} gold`, '#fca5a5', 14); return; }
+    this.gold -= c; this.fortLv++;
+    const add = k.max * 0.15; k.max += add; k.hp = Math.min(k.max, k.hp + add);
+    this.h.text(k.x + 60, GROUND - 200, 'Keep fortified +15%', '#4ade80', 16);
+    for (let i = 0; i < 4; i++) this.h.burst(k.x + rand(-40, 40), GROUND - rand(30, 160), 8, '#4ade80', 160);
+  };
+  Battle.prototype.upLabel = function (t) { return `Upgrade Lv ${(this.ulvl[t] || 0) + 1} - ${this.upCost(t)} gold`; };
   Battle.prototype.incCost = function () { return Math.round(90 * Math.pow(1.45, this.incLv)); };
   Battle.prototype.tool = function (t) {
     if (t.slice(0, 2) === 'ab') this.castAbility(+t.slice(2));
     else if (t[0] === 'u') this.deploy(+t[1]);
     if (t === 'income') this.raiseIncome();
     else if (t === 'drill') this.drill();
+    else if (t === 'fort') this.fortify();
     else if (EMERGENCY[t]) this.emergency(t);
   };
   Battle.prototype.raiseIncome = function () {
@@ -368,11 +382,16 @@
       const txt = this.statsLine(+e2.dataset.stats); if (e2.textContent !== txt) e2.textContent = txt;
     });
     tb.querySelectorAll('[data-uup]').forEach((e2) => {
-      const t = +e2.dataset.uup, txt = `Lv ${(this.ulvl[t] || 0) + 1} ⬆ ${this.upCost(t)}`;
+      const t = +e2.dataset.uup, txt = this.upLabel(t), poor = this.gold < this.upCost(t);
       if (e2.textContent !== txt) e2.textContent = txt;
-      e2.classList.toggle('poor', this.gold < this.upCost(t));
+      e2.classList.toggle('poor', poor); e2.setAttribute('aria-disabled', poor); // stays clickable so a short purse says so
     });
-    tb.querySelectorAll('[data-tool^="u"]').forEach((b) => { const t = +b.dataset.tool[1]; b.disabled = !this.unlocked(t) || this.gold < this.costOf(t);
+    tb.querySelectorAll('[data-tool^="u"]').forEach((b) => { const t = +b.dataset.tool[1], off = !this.unlocked(t) || this.gold < this.costOf(t);
+      if (b._off !== off) { // a div card cannot be :disabled, so dim it by hand and leave the upgrade button readable
+        b._off = off; b.setAttribute('aria-disabled', off);
+        b.style.cursor = off ? 'not-allowed' : 'pointer'; b.style.transform = off ? 'none' : ''; b.style.boxShadow = off ? 'none' : '';
+        for (const ch of b.children) if (!ch.matches('[data-uup]')) ch.style.opacity = off ? '.5' : '';
+      }
       const c = b.querySelector('[data-cost]'); if (c) { const txt = '' + this.costOf(t); if (c.textContent !== txt) c.textContent = txt; } });
     const dr = tb.querySelector('[data-tool="drill"]');
     dr.disabled = this.gold < this.drillCost();
@@ -382,6 +401,10 @@
     inc.disabled = this.gold < this.incCost();
     inc.querySelector('[data-inc]').textContent = `+45% (now ${Math.round(this.income)}/s)`;
     inc.querySelector('[data-inccost]').textContent = '' + this.incCost();
+    const ft = tb.querySelector('[data-tool="fort"]');
+    ft.disabled = this.gold < this.fortCost();
+    ft.querySelector('[data-fort]').textContent = `+15% keep HP (level ${this.fortLv})`;
+    ft.querySelector('[data-fortcost]').textContent = '' + this.fortCost();
     for (const id in EMERGENCY) {
       const b = tb.querySelector(`[data-tool="${id}"]`), c = this.emCost(id), left = this.emLeft(id);
       b.disabled = this.over || !this.breaching() || c == null || this.gold < c;
@@ -401,10 +424,12 @@
     });
   };
   Battle.prototype.key = function (e) {
-    const n = +e.key;
-    if (n >= 1 && n <= 6) this.deploy(n - 1);
+    const n = +e.key, dig = /^(Digit|Numpad)([1-6])$/.exec(e.code);
+    if (e.shiftKey && dig) this.upgradeUnit(+dig[2] - 1); // Shift+1..6 levels up that line
+    else if (n >= 1 && n <= 6) this.deploy(n - 1);
     else if (e.code === 'KeyI') this.raiseIncome();
     else if (e.code === 'KeyD') this.drill();
+    else if (e.code === 'KeyK') this.fortify();
     else if (e.code === 'KeyQ') this.castAbility(0);
     else if (e.code === 'KeyW') this.castAbility(1);
     else if (e.code === 'KeyE') this.castAbility(2);
@@ -550,7 +575,7 @@
     if (u.side === -1) this.h.shake(3);
   };
   Battle.prototype.splash = function (center, dmg, r, side, from) {
-    for (const e of (side === 1 ? this.foes : this.units)) if (e !== center && Math.abs(e.x - center.x) < r) this.hurt(e, dmg, false, from);
+    for (const e of (side === 1 ? this.foes : this.units)) if (e !== center && Math.abs(e.x - center.x) < r) this.hurt(e, dmg, false, from, false, true);
   };
   Battle.prototype.turret = function (base, enemies, side, dt) {
     base.cd -= dt;
@@ -787,7 +812,7 @@
       }
     }
     // HUD
-    h.anim.bar(this.keep, 20, 16, 300, 18, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))}`);
+    h.anim.bar(this.keep, 20, 16, 300, 18, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))} / ${Math.round(this.keep.max)}`);
     h.anim.bar(this.fort, W - 440, 16, 300, 18, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
     let x = 20;
     x += h.pill(`${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, 44, '#fde68a') + 8;
@@ -807,7 +832,7 @@
   window.RunEngines.battle = {
     label: 'Lane Battle', icon: '⚔️',
     goal: (d) => `Deploy your army down the lane and destroy the enemy fortress before ${d.boss}'s forces break your keep.`,
-    controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>I</kbd> raise income', '<kbd>D</kbd> drill troops', '<kbd>Q</kbd> meteor, then click the lane', '<kbd>W</kbd> rally · <kbd>E</kbd> frost · <kbd>R</kbd> mend', '<kbd>G</kbd> hold the gate · <kbd>Y</kbd> repair walls (keep under 60%)', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>6</kbd> upgrade that unit line', '<kbd>I</kbd> raise income', '<kbd>D</kbd> drill troops', '<kbd>K</kbd> fortify keep', '<kbd>Q</kbd> meteor, then click the lane', '<kbd>W</kbd> rally · <kbd>E</kbd> frost · <kbd>R</kbd> mend', '<kbd>G</kbd> hold the gate · <kbd>Y</kbd> repair walls (keep under 60%)', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'War Chest', icon: '💰', desc: '+40 starting gold', base: 120, max: Infinity },
       { k: 'arms', name: 'Forge ' + G[1] + 's', icon: G[2], desc: '+8% unit damage and HP', base: 200, max: Infinity },
