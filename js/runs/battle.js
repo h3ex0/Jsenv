@@ -77,7 +77,7 @@
     this.income = 14 * (1 + 0.1 * m('tactics'));
     this.incLv = 0; this.drillLv = 0; this.fortLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
-    this.fort = { hp: 1600 * this.diff, max: 1600 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff }; // a run should be winnable in a few minutes, not a war of attrition
+    this.fort = { hp: 1200 * this.diff, max: 1200 * this.diff, x: 890, cd: 0, dmg: 13 * this.diff }; // a run should be winnable in about three minutes, not a war of attrition
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
     this.ulvl = UNITS.map(() => 0); // each unit line carries its own level, bought with run gold
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
