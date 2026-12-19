@@ -495,7 +495,7 @@
       <div class="run-wrap" id="run-root"></div>
       <div class="layout">
         <div class="col">
-          <div class="panel"><h2>🛡️ Armory <span class="muted">permanent run upgrades</span></h2><div class="armory" id="armory"></div></div>
+          <div class="panel"><h2>Armory <span class="muted">permanent run upgrades</span></h2><div class="armory" id="armory"></div></div>
         </div>
         <div class="col">
           <div class="panel"><h2>How a run works</h2>
@@ -542,15 +542,15 @@
     $('#armory').innerHTML = metas.map((m) => {
       const lv = r.meta[m.k] || 0, cost = window.RunHost.metaCost(m, lv), max = lv >= m.max, inf = !isFinite(m.max);
       return `<button class="up arm" data-m="${m.k}" ${max || s.cur < cost ? 'disabled' : ''}>
-        <b>${m.icon} ${esc(m.name)} <span class="lvl">${inf ? 'Lv ' + lv + ' · no cap' : lv + '/' + m.max}</span></b>${esc(m.desc)}
+        <b>${esc(m.name)} <span class="lvl">${inf ? 'Lv ' + lv + ' · no cap' : lv + '/' + m.max}</span></b>${esc(m.desc)}
         ${inf ? '' : `<div class="pips">${Array.from({ length: m.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div>`}
-        <div class="cost">${max ? 'MAX' : d.curIcon + ' ' + fmt(cost)}</div></button>`;
+        <div class="cost">${max ? 'MAX' : fmt(cost) + ' ' + esc(d.cur)}</div></button>`;
     }).join('');
     $('#armory').querySelectorAll('[data-m]').forEach((b) => b.onclick = () => {
       const m = metas.find((x) => x.k === b.dataset.m), lv = r.meta[m.k] || 0, cost = window.RunHost.metaCost(m, lv);
       if (lv >= m.max || s.cur < cost) return;
       s.cur -= cost; r.meta[m.k] = lv + 1; E.save();
-      toast(`${m.icon} ${esc(m.name)} → level ${lv + 1}`); current.armSig = ''; updateGame();
+      toast(`${esc(m.name)} → level ${lv + 1}`); current.armSig = ''; updateGame();
     });
   }
 
