@@ -41,8 +41,12 @@
     juggernaut: { hp: 420, dmg: 26, rate: 1.5, range: 58, speed: 22, h: 110, gold: 40, art: 'f4', armor: 0.35, tag: '🗿' },
     warlock: { hp: 110, dmg: 22, rate: 1.4, range: 190, speed: 34, h: 80, gold: 34, art: 'f10', ranged: true, splash: 60, tag: '🔮' },
     bomber: { hp: 85, dmg: 8, rate: 1.0, range: 44, speed: 92, h: 74, gold: 26, art: 'f2', bomb: 74, tag: '💣' },
-    splitter: { hp: 165, dmg: 12, rate: 1.1, range: 52, speed: 46, h: 84, gold: 28, art: 'f3', split: 2, tag: '🧬' }
+    splitter: { hp: 165, dmg: 12, rate: 1.1, range: 52, speed: 46, h: 84, gold: 28, art: 'f3', split: 2, tag: '🧬' },
+    banner: { hp: 140, dmg: 8, rate: 1.2, range: 50, speed: 34, h: 86, gold: 32, art: 'f9', tag: 'BANNER' }
   };
+  const BANNER_R = 130, BANNER_K = 0.15; // a living banner: enemies near it take 15% less and deal 15% more
+  /* Keep emergency actions: one-off spends at the wall, open below 60% keep, each with two uses at a rising price. */
+  const EMERGENCY = { holdgate: [140, 220], repair: [120, 200] }, BREACH = 0.6;
   /* Mid-run events. They do not add a stat: they change what the next thirty seconds is for,
      so a plan made at t=0 has to be remade on the way. */
   const EVENTS = [
@@ -61,7 +65,8 @@
     healer: ['HEALER', 'it mends the line behind it: kill it first'],
     flyer: ['FLYER', 'your melee cannot reach it, only ranged and towers'],
     bomber: ['BOMBER', 'it sprints at your front rank and bursts: spread out or shoot it early'],
-    splitter: ['SPLITTER', 'kill it and it becomes two: splash beats single hits']
+    splitter: ['SPLITTER', 'kill it and it becomes two: splash beats single hits'],
+    banner: ['BANNER', 'it hardens every enemy near it - kill the banner first']
   };
 
   function Battle(host, o) {
@@ -79,6 +84,7 @@
     this.abCd = ABILITIES.map(() => 0); this.abMax = ABILITIES.map((a) => a.cd / (1 + 0.08 * m('tactics')));
     this.aiming = -1; this.rallyT = 0; this.frostT = 0; this.castT = [0, 0, 0, 0];
     this.evIdx = 0; this.surgeEvT = 0; this.rushEvT = 0;
+    this.emUses = { holdgate: 0, repair: 0 }; this.holdT = 0; this.breachSeen = false;
     this.over = false;
     this.field = Object.assign({ skyA: null, skyB: null, groundA: null, groundB: null, motif: null, castleHue: null },
       (window.RUN_THEMES[host.id] || {}).lane || {});
@@ -166,6 +172,7 @@
     if (t > 58) pool.push('splitter');
     if (t > 88) pool.push('bomber');
     if (t > 50) pool.push('f1');
+    if (t > 70 && Math.random() < 0.5) pool.push('banner'); // low weight: half a slot in a pool of a dozen
     return pool[Math.floor(Math.random() * pool.length)];
   };
   Battle.prototype.spawnFoe = function (kind) {
@@ -265,7 +272,13 @@
   };
 
   /** from: the attacker (for recoil direction); crit and big hits read larger and shake the screen. */
+  /** True for an enemy (not a banner itself) standing within reach of a living banner. */
+  Battle.prototype.bannered = function (u) {
+    if (u.side !== -1 || u.kind === 'banner') return false;
+    return this.foes.some((o) => o.kind === 'banner' && o.hp > 0 && Math.abs(o.x - u.x) < BANNER_R);
+  };
   Battle.prototype.hurt = function (u, dmg, big, from, crit) {
+    if (this.bannered(u)) dmg *= 1 - BANNER_K;
     if (u.armor) dmg *= 1 - u.armor;
     if (u.shield > 0) { // a shield soaks what it can and then breaks
       const soak = Math.min(u.shield, dmg); u.shield -= soak; dmg -= soak;
@@ -275,8 +288,30 @@
     this.h.anim.hit(u, from ? from.x : u.x - u.side * 10, u.y, dmg, { crit, big: big || (from && from.boss), color: u.side === 1 ? '#fca5a5' : '#fff', size: 13 });
   };
   Battle.prototype.roll = function (u) {
-    const crit = Math.random() < 0.08, rally = u.side === 1 && this.rallyT > 0 ? 1.6 : 1;
-    return { dmg: u.dmg * rand(0.9, 1.1) * (crit ? 1.5 : 1) * rally, crit };
+    const crit = Math.random() < 0.08, rally = u.side === 1 && this.rallyT > 0 ? 1.6 : 1, flag = this.bannered(u) ? 1 + BANNER_K : 1;
+    return { dmg: u.dmg * rand(0.9, 1.1) * (crit ? 1.5 : 1) * rally * flag, crit };
+  };
+  /* ---------- keep emergency actions ---------- */
+  Battle.prototype.breaching = function () { return this.keep.hp < this.keep.max * BREACH; };
+  Battle.prototype.emCost = function (id) { return EMERGENCY[id][this.emUses[id]]; }; // undefined once both uses are spent
+  Battle.prototype.emLeft = function (id) { return EMERGENCY[id].length - this.emUses[id]; };
+  Battle.prototype.emergency = function (id) {
+    const c = this.emCost(id);
+    if (this.over || !this.breaching() || c == null) return;
+    if (this.gold < c) { this.h.text(160, GROUND - 120, 'Not enough gold', '#fca5a5', 14); return; }
+    this.gold -= c; this.emUses[id]++;
+    const k = this.keep;
+    if (id === 'holdgate') {
+      this.holdT = 8;
+      const wall = k.x + CASTLE_HALF; // measured from the wall face, where attackers stand
+      for (const f of this.foes) if (f.x - f.w / 2 - wall < 60) { f.x += 50; this.h.burst(f.x, GROUND - f.h * 0.5, 6, '#93c5fd', 160); }
+      this.h.banner('HOLD THE GATE', 'the keep takes no damage for 8s', '#93c5fd');
+      this.h.shake(8);
+    } else {
+      k.hp = Math.min(k.max, k.hp + k.max * 0.2);
+      this.h.text(k.x + 60, GROUND - 200, 'Walls repaired +20%', '#4ade80', 16);
+      for (let i = 0; i < 4; i++) this.h.burst(k.x + rand(-40, 40), GROUND - rand(30, 160), 8, '#4ade80', 160);
+    }
   };
 
   /* ---------- toolbar ---------- */
@@ -293,6 +328,10 @@
       <div class="tb-group">
         <button class="tb-card wide" data-tool="drill"><span class="tb-key">D</span><b>Drill troops</b><small data-drill></small><span class="tb-cost" data-drillcost></span></button>
         <button class="tb-card wide" data-tool="income"><span class="tb-key">I</span><b>Raise income</b><small data-inc></small><span class="tb-cost" data-inccost></span></button>
+      </div>
+      <div class="tb-group">
+        <button class="tb-card wide" data-tool="holdgate" title="Keep below 60%: no keep damage for 8s, enemies at the wall pushed back"><span class="tb-key">G</span><b>Hold the gate</b><small data-emlabel="holdgate"></small><span class="tb-cost" data-emcost="holdgate"></span></button>
+        <button class="tb-card wide" data-tool="repair" title="Keep below 60%: the keep regains 20% of its max HP"><span class="tb-key">Y</span><b>Repair walls</b><small data-emlabel="repair"></small><span class="tb-cost" data-emcost="repair"></span></button>
       </div>
       <div class="tb-group ab-row">${ABILITIES.map((a, i) => `
         <button class="tb-card ab" data-tool="ab${i}" data-ab="${i}" title="${esc(a.name)}: ${esc(a.desc)}">
@@ -316,7 +355,7 @@
     else if (t[0] === 'u') this.deploy(+t[1]);
     if (t === 'income') this.raiseIncome();
     else if (t === 'drill') this.drill();
-
+    else if (EMERGENCY[t]) this.emergency(t);
   };
   Battle.prototype.raiseIncome = function () {
     const c = this.incCost();
@@ -343,6 +382,13 @@
     inc.disabled = this.gold < this.incCost();
     inc.querySelector('[data-inc]').textContent = `+45% (now ${Math.round(this.income)}/s)`;
     inc.querySelector('[data-inccost]').textContent = '' + this.incCost();
+    for (const id in EMERGENCY) {
+      const b = tb.querySelector(`[data-tool="${id}"]`), c = this.emCost(id), left = this.emLeft(id);
+      b.disabled = this.over || !this.breaching() || c == null || this.gold < c;
+      const txt = c == null ? 'no uses left' : `${c} gold, ${left} of 2 left${this.breaching() ? '' : ' (keep under 60%)'}`;
+      const lab = b.querySelector('[data-emlabel]'); if (lab.textContent !== txt) lab.textContent = txt;
+      const cost = c == null ? '' : '' + c, ce = b.querySelector('[data-emcost]'); if (ce.textContent !== cost) ce.textContent = cost;
+    }
     tb.querySelectorAll('[data-ab]').forEach((b) => {
       const i = +b.dataset.ab;
       b.disabled = this.abCd[i] > 0;
@@ -363,6 +409,8 @@
     else if (e.code === 'KeyW') this.castAbility(1);
     else if (e.code === 'KeyE') this.castAbility(2);
     else if (e.code === 'KeyR') this.castAbility(3);
+    else if (e.code === 'KeyG') this.emergency('holdgate');
+    else if (e.code === 'KeyY') this.emergency('repair');
     else return false;
   };
   Battle.prototype.pointer = function (type, x) {
@@ -375,7 +423,8 @@
     this.t += dt;
     this.gold += this.income * dt;
     for (let i = 0; i < this.abCd.length; i++) { this.abCd[i] = Math.max(0, this.abCd[i] - dt); if (this.castT[i] > 0) this.castT[i] = Math.max(0, this.castT[i] - dt); }
-    this.rallyT = Math.max(0, this.rallyT - dt); this.frostT = Math.max(0, this.frostT - dt);
+    this.rallyT = Math.max(0, this.rallyT - dt); this.frostT = Math.max(0, this.frostT - dt); this.holdT = Math.max(0, this.holdT - dt);
+    if (!this.breachSeen && this.breaching()) { this.breachSeen = true; this.h.banner('THE WALL IS BREACHING', 'spend gold to hold the gate or repair', '#fca5a5'); this.h.shake(8); }
     // enemy spawns, escalating
     this.events(dt);
     this.spawnT -= dt;
@@ -493,10 +542,10 @@
   Battle.prototype.attackBase = function (u, base) {
     if (u.cd > 0) return;
     u.cd = u.rate; this.h.anim.lunge(u, base.x, u.y, Math.min(u.h * 0.2, 22));
-    const dmg = u.dmg * (u.boss ? 2 : 1) * (u.side === 1 && this.rallyT > 0 ? 1.6 : 1);
+    const dmg = base === this.keep && this.holdT > 0 ? 0 : u.dmg * (u.boss ? 2 : 1) * (u.side === 1 && this.rallyT > 0 ? 1.6 : 1); // a held gate takes nothing
     base.hp -= dmg;
     if (u.side === 1) this.dealt += dmg;
-    this.h.text(base.x + rand(-20, 20), GROUND - 170, Math.round(dmg).toString(), u.side === 1 ? '#fde68a' : '#f87171', 14, 0.7);
+    this.h.text(base.x + rand(-20, 20), GROUND - 170, dmg ? Math.round(dmg).toString() : 'HELD', dmg ? (u.side === 1 ? '#fde68a' : '#f87171') : '#93c5fd', 14, 0.7);
     this.h.burst(base.x - u.side * 30, GROUND - 90, 6, '#fbbf24', 160);
     if (u.side === -1) this.h.shake(3);
   };
@@ -660,6 +709,27 @@
       ctx.fillStyle = this.line > W / 2 ? 'rgba(250,204,21,.55)' : 'rgba(248,113,113,.55)';
       ctx.beginPath(); ctx.moveTo(this.line, GROUND + 10); ctx.lineTo(this.line - 7, GROUND + 22); ctx.lineTo(this.line + 7, GROUND + 22); ctx.fill();
     }
+    if (this.holdT > 0) { // a held gate rings blue, so you can see the keep is protected
+      const k = this.keep, p = 0.5 + 0.5 * Math.sin(this.t * 8), cy = GROUND - 100;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(k.x, cy, 20, k.x, cy, 130);
+      g.addColorStop(0, `rgba(147,197,253,${0.10 + 0.10 * p})`); g.addColorStop(1, 'rgba(147,197,253,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(k.x, cy, 110, 130, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(147,197,253,${0.45 + 0.35 * p})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(k.x, cy, 100 + 6 * p, 118 + 6 * p, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      h.label('HELD ' + Math.ceil(this.holdT) + 's', k.x, GROUND - 250, 14, '#bfdbfe', 'center');
+    }
+    for (const f of this.foes) if (f.kind === 'banner' && f.hp > 0) { // the aura it projects is drawn, so you can see who it hardens
+      const cy = GROUND - 6;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(f.x, cy, 10, f.x, cy, BANNER_R);
+      g.addColorStop(0, 'rgba(251,146,60,.20)'); g.addColorStop(0.7, 'rgba(251,146,60,.08)'); g.addColorStop(1, 'rgba(251,146,60,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(f.x, cy, BANNER_R, 34, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(251,146,60,${0.35 + 0.15 * Math.sin(this.t * 4)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(f.x, cy, BANNER_R, 34, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
     const all = this.units.concat(this.foes).sort((a, b) => a.y - b.y);
     for (const u of all) {
       h.anim.sprite(u.key, u, u.x, u.y, u.h, { glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 });
@@ -737,7 +807,7 @@
   window.RunEngines.battle = {
     label: 'Lane Battle', icon: '⚔️',
     goal: (d) => `Deploy your army down the lane and destroy the enemy fortress before ${d.boss}'s forces break your keep.`,
-    controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>I</kbd> raise income', '<kbd>D</kbd> drill troops', '<kbd>Q</kbd> meteor, then click the lane', '<kbd>W</kbd> rally · <kbd>E</kbd> frost · <kbd>R</kbd> mend', '<kbd>P</kbd> pause'],
+    controls: ['<kbd>1</kbd>–<kbd>6</kbd> deploy units', '<kbd>I</kbd> raise income', '<kbd>D</kbd> drill troops', '<kbd>Q</kbd> meteor, then click the lane', '<kbd>W</kbd> rally · <kbd>E</kbd> frost · <kbd>R</kbd> mend', '<kbd>G</kbd> hold the gate · <kbd>Y</kbd> repair walls (keep under 60%)', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'War Chest', icon: '💰', desc: '+40 starting gold', base: 120, max: Infinity },
       { k: 'arms', name: 'Forge ' + G[1] + 's', icon: G[2], desc: '+8% unit damage and HP', base: 200, max: Infinity },
