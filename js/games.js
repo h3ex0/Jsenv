@@ -3,7 +3,7 @@
  * twist: crit | golden | combo | boss | season
  */
 window.GAMES = [
-  { id: 'eldoria', name: 'Eldoria Online', icon: '🏰', genre: 'High Fantasy', cat: 'Fantasy', hue: 45,
+  { id: 'eldoria', iconImg: 'assets/worlds/eldoria.png', name: 'Eldoria Online', icon: '🏰', genre: 'High Fantasy', cat: 'Fantasy', hue: 45,
     cur: 'Gold', curIcon: '🪙', click: 'Slay Goblin', clickIcon: '⚔️',
     gens: ['🛡️ Squire', '🏹 Ranger', '🐴 Knight', '🔮 Battlemage', '✨ Paladin', '🐉 Dragon Rider'],
     adj: 'Enchanted', perks: ['Guild Charter', 'Royal Decree', 'Crown of Eldoria'],
@@ -51,7 +51,7 @@ window.GAMES = [
     lore: 'Dig deeper than any dwarf before. Beware what slumbers below.',
     chat: ['found a mithril vein!!', 'beard check', 'need 3 for deep mines run'] },
 
-  { id: 'necropolis', name: 'Necropolis', icon: '💀', genre: 'Undead', cat: 'Dark', hue: 120,
+  { id: 'necropolis', iconImg: 'assets/worlds/necropolis.png', name: 'Necropolis', icon: '💀', genre: 'Undead', cat: 'Dark', hue: 120,
     cur: 'Souls', curIcon: '👻', click: 'Harvest Soul', clickIcon: '🪦',
     gens: ['🦴 Skeleton', '🧟 Ghoul', '🦇 Vampire', '☠️ Lich', '🐎 Death Knight', '🌘 Dread Lord'],
     adj: 'Cursed', perks: ['Crypt Network', 'Black Grimoire', 'Throne of Bones'],
@@ -139,7 +139,7 @@ window.GAMES = [
     lore: 'Rebuild civilization from the ashes, one scrap at a time.',
     chat: ['raiders at the north gate', 'clean water for trade', 'rad storm incoming'] },
 
-  { id: 'olympus', name: 'Mythic Olympus', icon: '⚡', genre: 'Greek Myth', cat: 'Mythic', hue: 50,
+  { id: 'olympus', iconImg: 'assets/worlds/olympus.png', name: 'Mythic Olympus', icon: '⚡', genre: 'Greek Myth', cat: 'Mythic', hue: 50,
     cur: 'Ambrosia', curIcon: '🍯', click: 'Offer Tribute', clickIcon: '🏺',
     gens: ['🏛️ Temple', '🦉 Oracle', '🐎 Pegasus', '🦸 Demigod', '🌊 Titan', '⚡ Olympian'],
     adj: 'Divine', perks: ['Pantheon', 'Golden Fleece', 'Thunderbolt'],
@@ -147,7 +147,7 @@ window.GAMES = [
     lore: 'Win the favor of the gods and claim a seat on Olympus.',
     chat: ['zeus is mad again', 'hydra grew 3 more heads', 'trading golden apples'] },
 
-  { id: 'samurai', name: 'Samurai Dynasty', icon: '🏯', genre: 'Feudal Japan', cat: 'Historical', hue: 355,
+  { id: 'samurai', iconImg: 'assets/worlds/samurai.png', name: 'Samurai Dynasty', icon: '🏯', genre: 'Feudal Japan', cat: 'Historical', hue: 355,
     cur: 'Ryo', curIcon: '💴', click: 'Train Katana', clickIcon: '🗡️',
     gens: ['🥋 Ashigaru', '🏹 Archer', '🥷 Ninja', '👺 Ronin', '⚔️ Daimyo', '🏯 Shogunate'],
     adj: 'Honed', perks: ['Bushido Code', 'Imperial Seal', 'Dragon Banner'],
@@ -187,7 +187,7 @@ window.GAMES = [
     lore: 'Balance the four elements and master the Nexus.',
     chat: ['fire vs water debate again', 'nexus surge!!', 'need earth runes'] },
 
-  { id: 'gladiator', name: 'Gladiator Arena', icon: '🏟️', genre: 'Arena', cat: 'Action', hue: 10,
+  { id: 'gladiator', iconImg: 'assets/worlds/gladiator.png', name: 'Gladiator Arena', icon: '🏟️', genre: 'Arena', cat: 'Action', hue: 10,
     cur: 'Glory', curIcon: '🏆', click: 'Fight', clickIcon: '🥊',
     gens: ['🧑 Recruit', '🛡️ Hoplite', '🔱 Retiarius', '🦁 Beast Tamer', '🐘 War Elephant', '👑 Champion'],
     adj: 'Veteran', perks: ['Ludus School', 'Emperor Favor', 'Laurel Crown'],

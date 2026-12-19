@@ -465,3 +465,8 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .ui-ic { width: 18px; height: 18px; vertical-align: -4px; margin-right: 2px; image-rendering: auto; }
 .tb-card .ui-ic { position: absolute; right: 6px; top: 6px; width: 16px; height: 16px; opacity: .9; }
 .tb-card { position: relative; }
+
+/* generated world emblems on the hub and in the game header */
+.w-ic { width: 40px; height: 40px; object-fit: contain; display: block; }
+.card-icon .w-ic { width: 44px; height: 44px; margin: 0 auto; }
+.icon .w-ic.big { width: 46px; height: 46px; }

@@ -10,6 +10,10 @@
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
   /* ---------- seeded helpers for the fake MMO world ---------- */
+  /* A world's hub icon: the generated emblem when it has one, its emoji otherwise. */
+  function wIcon(d, cls) {
+    return d.iconImg ? `<img class="w-ic ${cls || ''}" src="${d.iconImg}" alt="" onerror="this.replaceWith('${d.icon}')">` : d.icon;
+  }
   function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function seeded(seed) { let s = seed || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
   const NA = ['Shadow', 'Frost', 'Iron', 'Dark', 'Storm', 'Moon', 'Blood', 'Night', 'Star', 'Fire', 'Grim', 'Silver', 'Wolf', 'Raven', 'Thunder', 'Mystic', 'Void', 'Ember', 'Crystal', 'Doom'];
@@ -163,7 +167,7 @@
         <button class="fav ${favs[d.id] ? 'on' : ''}" data-fav="${d.id}" title="Favorite">★</button>
         <div class="card-art" style="background-image:url(assets/art/${d.id}-sm.webp)"></div>
         <div class="card-top">
-          <div class="card-icon">${d.icon}</div>
+          <div class="card-icon">${wIcon(d)}</div>
           <div><h3>${esc(d.name)}</h3><div class="genre">${esc(d.genre)}</div><div class="online" data-pop></div></div>
         </div>
         <p class="lore">${esc(d.lore)}</p>
@@ -209,7 +213,7 @@
     app.innerHTML = `
       <div class="game-head">
         <a class="btn back" href="#/">← Worlds</a>
-        <span class="icon">${d.icon}</span>
+        <span class="icon">${wIcon(d, 'big')}</span>
         <div><h1>${esc(d.name)}</h1><div class="sub">${esc(d.genre)} · ${TWIST[d.twist].icon} ${TWIST[d.twist].label} · <span id="g-level"></span></div></div>
         <div class="server">Server: <b>● Online</b><br><span id="g-pop"></span> players</div>
       </div>
@@ -488,7 +492,7 @@
     app.innerHTML = `
       <div class="game-head">
         <a class="btn back" href="#/">← Worlds</a>
-        <span class="icon">${d.icon}</span>
+        <span class="icon">${wIcon(d, 'big')}</span>
         <div><h1>${esc(d.name)}</h1><div class="sub">${esc(d.genre)} · ${eng.icon} ${eng.label} · <span id="g-level"></span></div></div>
         <div class="server">Server: <b>● Online</b><br><span id="g-pop"></span> players</div>
       </div>
