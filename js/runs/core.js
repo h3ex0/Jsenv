@@ -54,6 +54,9 @@
     this.ctx = this.canvas.getContext('2d');
     this.overlay = root.querySelector('.run-overlay');
     this.toolbar = root.querySelector('.run-toolbar');
+    /* The field's coordinate system. Every engine sizes its actors, keeps and lane from this one
+       object, so a size is either a grid fraction or a number that does not belong. */
+    this.grid = window.RunGrid ? window.RunGrid.make(W, H, NARROW) : null;
     this.state = 'menu'; this.inst = null; this.t = 0;
     this.speed = SPEEDS.includes(+localStorage.getItem(SPEED_KEY)) ? +localStorage.getItem(SPEED_KEY) : 1;
     this.showSpeed();
@@ -240,6 +243,7 @@
     ctx.save();
     if (this.fx.shake > 0) ctx.translate(rand(-1, 1) * this.fx.shake * 0.5, rand(-1, 1) * this.fx.shake * 0.5);
     if (this.inst) this.inst.draw(ctx); else this.drawBg(0.6);
+    if (this.grid && this.grid.debug) window.RunGrid.draw(ctx, this.grid); // dev only: ?grid=1
     this.anim.draw(ctx);
     this.drawFx(ctx);
     ctx.restore();
@@ -489,5 +493,10 @@
   };
 
   window.RunEngines = window.RunEngines || {};
+  /* Per-unit upgrade levels live in the run save, not in the run: a level you bought is yours to keep
+     across the next level and the next attempt, the way a generator's level already was. */
+  Host.prototype.unitsLv = function () { const r = rs(this.id); return Array.isArray(r.units) && r.units.length === 6 ? r.units : null; };
+  Host.prototype.saveUnitsLv = function (lv) { const r = rs(this.id); r.units = lv.slice(0, 6); E.save(); };
+
   window.RunHost = { Host, W, H, img, rs, metaCost, rand, TAU, esc, heroTier: (id) => HERO_TIER[id] || 0 };
 })();

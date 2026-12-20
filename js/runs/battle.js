@@ -9,7 +9,10 @@
   /* Where the armies walk. The ground band under the line used to be a fifth of the field on a desktop
      and a seventh on a phone, all of it empty; the line now sits low so the ground reads as a thin
      foreground strip and the sky, the plate and the castles get the height instead. */
-  const GROUND = Math.round(H * (NARROW ? 0.92 : 0.90)), LANE_ZOOM = 1.45;
+  /* The field grid owns the camera and the yardstick (js/runs/grid.js): the ground line is twelve units
+     down, and every size below is a fraction of that unit rather than a percentage of the height. */
+  const G = window.RunGrid.make(W, H, NARROW);
+  const GROUND = G.ground, LANE_ZOOM = 1.45;
   /* Unit size is worked out per game from its sprites: six units, one of each type, standing
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
@@ -17,7 +20,7 @@
   const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8, WAVE_CAP = 6; // the camp is spent after six waves: a line that survives them always converts into a push // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
   /* Every actor's size comes from the field height, so the whole lane zooms with the frame: 100px tall
      units on a 540 field, 133px on the 720 field a phone gets. */
-  const UNIT_H = Math.round(H * 0.115), CASTLE_ART_H = Math.round(H * 0.42), BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
+  const UNIT_H = G.unitH, CASTLE_ART_H = G.castleH, BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
   /* Every actor-relative piece of furniture - the health bar over a head, its tag, the level numeral - is
      measured from the actor height, not from fixed pixels, so shrinking the yardstick does not leave a
      big bar floating over a small body. ACT is that factor: 1 at the old 100 px unit, 0.62 at today's. */
@@ -27,7 +30,7 @@
   const PROJ = Math.max(0.35, Math.min(1.15, UNIT_H / 120));
   /* The castle's collision half-width and the art's half-width are separate: the art must sit inside the
      frame (keep.x = art half + margin) while the gate units walk out of stays a little narrower. */
-  const CASTLE_HALF = 100, CASTLE_ART_HALF = Math.round(CASTLE_ART_H * 1.11 / 2);
+  const CASTLE_HALF = G.castleHalf, CASTLE_ART_HALF = G.castleArtHalf;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
     { cost: 25, hp: 70, dmg: 9, rate: 0.9, range: 52, speed: 62, h: 70 },
@@ -114,15 +117,18 @@
     this.gold = 120 + 40 * m('gold');
     this.income = 14 * (1 + 0.1 * m('tactics'));
     this.incLv = 0; this.drillLv = 0; this.fortLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
-    this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: CASTLE_ART_HALF + 8, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
+    this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: G.lane.keepX, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in
        Eldoria, 105s in Gladiator and no clear at all in Olympus, against idle-keep death times of 129-184s.
        Each value is set so a competent line clears at about 1.5x the time an untouched keep survives there. */
     const FORT = { eldoria: 1550, samurai: 1200, necropolis: 920, gladiator: 1200, olympus: 850 };
     const fortHP = (FORT[host.id] || 1200) * this.diff;
-    this.fort = { hp: fortHP, max: fortHP, x: W - CASTLE_ART_HALF - 8, cd: 0, dmg: 13 * this.diff };
+    this.fort = { hp: fortHP, max: fortHP, x: G.lane.fortX, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
-    this.ulvl = UNITS.map(() => 0); // each unit line carries its own level, bought with run gold
+    /* Each unit line carries its own level. It used to live only in this instance, so every new level -
+       and every retry of the same level - put all six lines back to zero and the gold spent on them was
+       gone. It now lives in the run save, so a level bought is kept. */
+    this.ulvl = (host.unitsLv() || UNITS.map(() => 0)).slice();
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
     this.abCd = ABILITIES.map(() => 0); this.abMax = ABILITIES.map((a) => a.cd / (1 + 0.08 * m('tactics')));
     this.aiming = -1; this.rallyT = 0; this.frostT = 0; this.castT = [0, 0, 0, 0];
@@ -168,6 +174,7 @@
     const c = this.upCost(t);
     if (this.gold < c) { this.h.text(this.keep.x + 60, GROUND - 150, `Need ${c} gold`, '#fca5a5', 14); return; }
     this.gold -= c; this.ulvl[t] = (this.ulvl[t] || 0) + 1;
+    this.h.saveUnitsLv(this.ulvl); // a bought level is kept past this run, not spent and lost
     const lv = this.ulvl[t], m = this.lvlMult(lv), prev = this.lvlMult(lv - 1);
     // units of that line already on the field take the same step up
     for (const u of this.units.concat(this.pending)) if (u.tier === t) {
@@ -902,7 +909,12 @@
       // stages were the ones being sliced by the frame edge
       const aArt = this.h.aspect(art) || 1.1, slot = side === 1 ? W * 0.34 : W * 0.30;
       const artH = Math.min(CASTLE_ART_H, slot / aArt);
-      this.h.sprite(art, x, gy, artH, { shadow: 'soft', tint: tint });
+      /* The enemy fortress is the same art as the player keep, so it was also facing right - away from
+         the lane, with its gate and its one lit face pointing off the right edge of the frame. Mirroring it
+         about its own centre puts its gate toward the fight and gives the two keeps the symmetry the map
+         reads as: on a field drawn straight on, the keep on the left shows its right face and the one on
+         the right shows its left. Its base does not move: it still stands on the same ground row. */
+      this.h.sprite(art, x, gy, artH, { shadow: 'soft', tint: tint, flip: side === -1 });
       ctx.restore();
       const k = 1 - hp / max;
       // a badly damaged keep smoulders and throws dust off its broken wall
@@ -944,6 +956,30 @@
     if (s.moving) return u.key + '_f' + ((Math.floor(t * 7 + s.seed) % 2) ? '2' : '3');
     return u.key + '_f1';
   };
+  /* Rank marks for a levelled line: bronze at tier 2, gold at tier 3. The main read is the aura, because
+     it is the only thing that survives the phone's scale - at 390 the whole field is 382 screen px, so a
+     body is about 25px tall and a detail drawn on it disappears. A levelled unit carries a metal halo
+     behind the body (the way an upgraded weapon glows in the games this one borrows from) and stands on a
+     thin ring in the same metal. Both are drawn before the sprite, so they sit behind and under the body. */
+  const RANK = ['#c98b3f', '#c98b3f', '#ffcf4d']; // bronze at tier 2, gold at tier 3
+  Battle.prototype.drawRank = function (u, tier) {
+    const ctx = this.h.ctx, col = RANK[Math.min(tier, 3) - 1];
+    const cy = u.y - u.h * 0.5, r = u.h * 0.6;
+    ctx.save();
+    /* a tight halo hugging the body rather than a blob behind it: it keeps the metal reading as metal
+       instead of washing out to white on a bright wall */
+    const pulse = 0.85 + 0.15 * Math.sin(this.t * 4 + u.x * 0.04);
+    const g = ctx.createRadialGradient(u.x, cy, r * 0.35, u.x, cy, r);
+    g.addColorStop(0, rgba(col, 0.30 * pulse));
+    g.addColorStop(0.7, rgba(col, 0.12 * pulse));
+    g.addColorStop(1, rgba(col, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(u.x, cy, r * 0.7, r, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.95; ctx.lineWidth = Math.max(1.8, 2.6 * ACT);
+    ctx.beginPath(); ctx.ellipse(u.x, u.y - 1, u.w * 0.5, Math.max(2.5, u.w * 0.16), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  };
+
   Battle.prototype.draw = function (ctx) {
     const h = this.h;
     h.drawBg(0.5, true, 2.5);
@@ -979,9 +1015,14 @@
     for (const u of all) {
       const tier = u.tier == null ? 1 : this.unitTier(u.tier);
       const look = { glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 };
-      if (tier === 2) { look.tint = 'saturate(1.18) brightness(1.07)'; look.glow = 'rgba(253,224,71,.5)'; look.glowSize = 16; }
-      else if (tier === 3) { look.tint = 'saturate(1.3) brightness(1.14)'; look.glow = 'rgba(253,224,71,.85)'; look.glowSize = 26; }
-      h.anim.sprite(this.unitFrame(u), u, u.x, u.y, u.h * (tier === 3 ? 1.07 : 1), look);
+      /* What a bought tier does to the look. A tint alone was invisible: at 390 the whole field is 382
+         screen px wide, so a 7% brightness step on a 25px body is nothing. The tier now changes the two
+         things that survive that scale - the body's size and its metal - and puts a rank plate under the
+         feet, so a levelled line reads as levelled from across the lane. */
+      if (tier === 2) { look.tint = 'saturate(1.4) sepia(.45) hue-rotate(-18deg) brightness(1.05)'; look.glow = 'rgba(201,139,63,.9)'; look.glowSize = 20; }
+      else if (tier === 3) { look.tint = 'saturate(1.6) sepia(.75) hue-rotate(-22deg) brightness(1.12)'; look.glow = 'rgba(255,207,77,1)'; look.glowSize = 32; }
+      if (u.side === 1 && tier > 1) this.drawRank(u, tier);
+      h.anim.sprite(this.unitFrame(u), u, u.x, u.y, u.h * (tier === 3 ? 1.18 : tier === 2 ? 1.08 : 1), look);
       // abilities read on the units themselves: a chilled enemy turns blue, a rallied line glows gold
       if (u.side === 1 && this.rallyT > 0) {
         const cy = u.y - u.h * 0.45, r = u.h * 0.8;
