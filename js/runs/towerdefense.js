@@ -107,12 +107,13 @@
       if (kind === 'swarm') { this.queue.push('swarm'); this.queue.push('swarm'); } // swarms come in threes
     }
     if (w === WAVES) this.queue.push('boss');
-    if (w === 15) this.h.banner('FROM THE WALL', 'climbers come up at the gate itself - the road cannot stop them', '#fbbf24');
     if (w >= 28) { this.queue.push('breacher'); if (w % 2 === 0) this.queue.push('breacher'); } // one from wave 28, and a second on the even waves
     const champWave = w === 10 || w === 20;
     if (champWave) this.queue.push('champion');
     if (w % 5 === 0 && w < WAVES) { this.queue.unshift('warden'); this.h.banner(champWave ? 'CHAMPION WAVE' : 'WARDEN', champWave ? 'a champion walks with this one - break the escort first' : 'it shields everything near it - kill it first', champWave ? '#fbbf24' : '#f0abfc'); }
     else this.h.banner(w === WAVES ? 'FINAL WAVE' : 'WAVE ' + w, w === WAVES ? this.d.boss + ' is coming!' : n + ' enemies incoming', w === WAVES ? '#ff6b6b' : '#93c5fd');
+    /* The climbers get the banner on the wave they first appear, even when that wave is also a warden wave. */
+    if (w === 15) this.h.banner('FROM THE WALL', 'they come up at the gate itself', '#fbbf24');
   };
   TD.prototype.spawn = function (kind) {
     /* One ramp for the whole run: 13% a wave. Waves 26-30 used to run at 6% so they would not double the
