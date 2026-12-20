@@ -390,7 +390,16 @@
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, y - 36, W, 76);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '900 36px system-ui'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
+    /* A banner never runs off the field: the title and its line step down in size until they fit.
+       Before this, a long second line was simply cut at the right edge. */
+    const fit = (text, size, weight, max) => {
+      let sz = size;
+      ctx.font = `${weight} ${sz}px system-ui`;
+      while (sz > 9 && ctx.measureText(text).width > max) { sz -= 1; ctx.font = `${weight} ${sz}px system-ui`; }
+      return sz;
+    };
+    fit(b.title, 36, '900', W - 80);
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
     ctx.strokeText(b.title, W / 2, y - 6); ctx.fillStyle = b.color || '#fff'; ctx.fillText(b.title, W / 2, y - 6);
     if (sweep < 1) { // a bright edge rides the front of the sweep
       ctx.globalCompositeOperation = 'lighter';
@@ -398,7 +407,7 @@
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.restore();
-    ctx.font = '700 14px system-ui'; ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, y + 23);
+    fit(b.sub || '', 14, '700', W - 48); ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, y + 23);
     ctx.globalAlpha = 1;
   };
 
