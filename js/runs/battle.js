@@ -681,7 +681,7 @@
       sky.addColorStop(0, rgba(f.skyA, 0.52)); sky.addColorStop(0.62, rgba(f.skyB, 0.34)); sky.addColorStop(1, rgba(f.skyB, 0.1));
       ctx.fillStyle = sky; ctx.fillRect(0, 0, W, GROUND + 8);
     }
-    if (f.motif) this.drawMotif(ctx, f.motif);
+    if (!this.drawArch(ctx) && f.motif) this.drawMotif(ctx, f.motif); // a painted backdrop wins over the drawn one
     // ground: a band of the world's own material under the line the armies walk on
     const g = ctx.createLinearGradient(0, GROUND - 60, 0, H);
     if (f.groundA) {
@@ -693,6 +693,29 @@
     if (f.motif) this.drawGroundTexture(ctx, f.motif, f.groundB || '#0b0d12');
     ctx.fillStyle = `hsla(${f.castleHue != null ? f.castleHue : this.d.hue}, 30%, 35%, .35)`;
     ctx.fillRect(0, GROUND + 4, W, 3);
+  };
+
+  /* A world's backdrop is a painted plate, not geometry: one image of the architecture that belongs behind
+     the lane, keyed off its magenta sheet, standing on the ground line behind every unit with a pool of
+     shadow under it and its base hazed into the ground band so it never reads as a sticker. A world with no
+     plate keeps the drawn motif. */
+  Battle.prototype.drawArch = function (ctx) {
+    const h = this.h, a = h.aspect('arch');
+    if (!a) return false;
+    const hh = Math.min(H * 0.40, (W * 0.74) / a), y = GROUND - 34, x = W / 2; // kept small and low: the units own the lane
+    ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.16); // the shadow the plate casts on the lane
+    const sg = ctx.createRadialGradient(0, 0, hh * 0.06, 0, 0, hh * 0.95);
+    sg.addColorStop(0, 'rgba(0,0,0,.55)'); sg.addColorStop(0.55, 'rgba(0,0,0,.28)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 0, hh * 0.95, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    h.sprite('arch', x, y, hh, { shadow: false });
+    // knocked back with a soft vignette, never a hard rectangle, so it reads as distance
+    const vg = ctx.createRadialGradient(x, y - hh * 0.5, hh * 0.2, x, y - hh * 0.5, hh * 0.95);
+    vg.addColorStop(0, 'rgba(10,12,20,.34)'); vg.addColorStop(0.75, 'rgba(10,12,20,.26)'); vg.addColorStop(1, 'rgba(10,12,20,0)');
+    ctx.fillStyle = vg; ctx.fillRect(x - hh, y - hh * 1.4, hh * 2, hh * 1.6);
+    const fade = ctx.createLinearGradient(0, y - 34, 0, y + 2); // haze at the base
+    fade.addColorStop(0, 'rgba(8,10,18,0)'); fade.addColorStop(1, 'rgba(8,10,18,.55)');
+    ctx.fillStyle = fade; ctx.fillRect(0, y - 34, W, 36);
+    return true;
   };
 
   Battle.prototype.drawMotif = function (ctx, motif) {
