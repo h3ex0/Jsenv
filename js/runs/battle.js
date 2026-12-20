@@ -6,7 +6,10 @@
      lane and the actors own most of the frame and the floor ends where the fight ends instead of leaving an
      empty band under it. NARROW is the tall phone field, which needs the extra room for its two HUD rows. */
   const NARROW = H > 600;
-  const GROUND = Math.round(H * (NARROW ? 0.86 : 0.80)), LANE_ZOOM = 1.45;
+  /* Where the armies walk. The ground band under the line used to be a fifth of the field on a desktop
+     and a seventh on a phone, all of it empty; the line now sits low so the ground reads as a thin
+     foreground strip and the sky, the plate and the castles get the height instead. */
+  const GROUND = Math.round(H * (NARROW ? 0.92 : 0.90)), LANE_ZOOM = 1.45;
   /* Unit size is worked out per game from its sprites: six units, one of each type, standing
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
