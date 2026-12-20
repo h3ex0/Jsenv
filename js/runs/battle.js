@@ -986,7 +986,7 @@
     // HUD
     /* On a tall phone field the two wall bars stack on the left instead of sitting at either end, because the
        speed and pause buttons own the top right corner and used to slice the fortress bar in half. */
-    const barW = NARROW ? W - 250 : 300, barY = NARROW ? 10 : 16, barH = NARROW ? 24 : 17;
+    const barW = NARROW ? W - 300 : 300, barY = NARROW ? 10 : 16, barH = NARROW ? 24 : 17;
     h.anim.bar(this.keep, NARROW ? 16 : 20, barY, barW, barH, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))} / ${Math.round(this.keep.max)}`);
     h.anim.bar(this.fort, NARROW ? 16 : W - 440, NARROW ? barY + 28 : 16, barW, barH, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
     const pillY = NARROW ? 70 : 44;
