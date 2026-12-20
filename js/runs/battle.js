@@ -2,13 +2,19 @@
 (function () {
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
-  const GROUND = 470;
+  /* The camera: the ground line sits at 62% of the field, so the lane and the actors own the lower
+     half of the frame instead of a thin strip at the bottom, and every actor is drawn LANE_ZOOM times
+     larger so units, mobs and castles read at the same scale against the backdrop. */
+  const GROUND = Math.round(H * 0.62), LANE_ZOOM = 1.45;
   /* Unit size is worked out per game from its sprites: six units, one of each type, standing
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
      2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
   const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8, WAVE_CAP = 6; // the camp is spent after six waves: a line that survives them always converts into a push // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
-  const CASTLE_SCALE = 1, CASTLE_HALF = 84 * CASTLE_SCALE, BOSS_SCALE = 1.6, CASTLE_ART_H = 196;
+  const UNIT_H = 100, CASTLE_ART_H = 265, BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
+  /* The castle's collision half-width and the art's half-width are separate: the art must sit inside the
+     frame (keep.x = art half + margin) while the gate units walk out of stays a little narrower. */
+  const CASTLE_HALF = 100, CASTLE_ART_HALF = Math.round(CASTLE_ART_H * 1.11 / 2);
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
   const UNITS = [
     { cost: 25, hp: 70, dmg: 9, rate: 0.9, range: 52, speed: 62, h: 70 },
@@ -86,13 +92,13 @@
     this.gold = 120 + 40 * m('gold');
     this.income = 14 * (1 + 0.1 * m('tactics'));
     this.incLv = 0; this.drillLv = 0; this.fortLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
-    this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: 70, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
+    this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: CASTLE_ART_HALF + 8, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in
        Eldoria, 105s in Gladiator and no clear at all in Olympus, against idle-keep death times of 129-184s.
        Each value is set so a competent line clears at about 1.5x the time an untouched keep survives there. */
     const FORT = { eldoria: 1550, samurai: 1200, necropolis: 920, gladiator: 1200, olympus: 850 };
     const fortHP = (FORT[host.id] || 1200) * this.diff;
-    this.fort = { hp: fortHP, max: fortHP, x: 890, cd: 0, dmg: 13 * this.diff };
+    this.fort = { hp: fortHP, max: fortHP, x: W - CASTLE_ART_HALF - 8, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
     this.ulvl = UNITS.map(() => 0); // each unit line carries its own level, bought with run gold
     this.spawnT = 3; this.t = 0; this.kills = 0; this.bossOut = false; this.dealt = 0;
@@ -108,13 +114,12 @@
   }
 
   /** Largest unit height at which six units on one side do not touch (see top of file). */
+  /* One yardstick for the whole lane: every actor - unit, mob, boss - is drawn at UNIT_H, and the line
+     spaces itself from that height. Before this, unit height came from a fit formula that shrank every
+     unit to whatever six of them could squeeze between the keep and mid-field, which is why a mob that
+     says 72 px drew at about 50 and read as a speck. Units that do not fit simply stand closer. */
   Battle.prototype.sizes = function () {
-    const sum = [0, 1, 2, 3, 4, 5].reduce((a, t) => a + this.h.aspect('u' + t), 0);
-    const space = W / 2 - (this.keep.x + CASTLE_HALF);
-    const base = space / (2 * sum), gap = base * sum / 6;
-    // 15% larger with the same gaps fits if the rear unit may stand close to (never against) the keep
-    const big = base * GROW, lead = space - (big * sum + 5 * gap);
-    return lead >= MIN_LEAD ? { uh: big, gap, lead } : { uh: base, gap, lead: gap };
+    return { uh: UNIT_H, gap: Math.round(UNIT_H * 0.26), lead: Math.round(UNIT_H * 0.5) };
   };
   /* Troops arrive during the run, not all at once: the basic line is there from the first second and the stronger
      kinds open as the fight goes on, so a new player starts with enough and still has something to unlock.
@@ -702,7 +707,7 @@
   Battle.prototype.drawArch = function (ctx) {
     const h = this.h, a = h.aspect('arch');
     if (!a) return false;
-    const hh = Math.min(H * 0.40, (W * 0.74) / a), y = GROUND - 34, x = W / 2; // kept small and low: the units own the lane
+    const hh = Math.min(H * 0.58, (W * 0.88) / a), y = GROUND - 6, x = W / 2; // stands on the ground line, base inside the frame
     ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.16); // the shadow the plate casts on the lane
     const sg = ctx.createRadialGradient(0, 0, hh * 0.06, 0, 0, hh * 0.95);
     sg.addColorStop(0, 'rgba(0,0,0,.55)'); sg.addColorStop(0.55, 'rgba(0,0,0,.28)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -828,7 +833,11 @@
       ctx.save();
       const shakeX = bs.hitT > 0 ? Math.sin(this.t * 90) * 3 * bs.hitT : 0;
       ctx.translate(shakeX, 0);
-      this.h.sprite(art, x, gy + 4, CASTLE_ART_H, { shadow: 'soft', tint: tint });
+      // fit the plate to its slot: a ruined wall is painted much wider than an intact one, and the wide
+      // stages were the ones being sliced by the frame edge
+      const aArt = this.h.aspect(art) || 1.1, slot = side === 1 ? W * 0.34 : W * 0.30;
+      const artH = Math.min(CASTLE_ART_H, slot / aArt);
+      this.h.sprite(art, x, gy + 4, artH, { shadow: 'soft', tint: tint });
       ctx.restore();
       const k = 1 - hp / max;
       // a badly damaged keep smoulders and throws dust off its broken wall
