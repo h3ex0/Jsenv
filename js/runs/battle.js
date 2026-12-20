@@ -14,7 +14,7 @@
   const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8, WAVE_CAP = 6; // the camp is spent after six waves: a line that survives them always converts into a push // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
   /* Every actor's size comes from the field height, so the whole lane zooms with the frame: 100px tall
      units on a 540 field, 133px on the 720 field a phone gets. */
-  const UNIT_H = Math.round(H * 0.115), CASTLE_ART_H = Math.round(H * 0.49), BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
+  const UNIT_H = Math.round(H * 0.115), CASTLE_ART_H = Math.round(H * 0.42), BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
   /* Every actor-relative piece of furniture - the health bar over a head, its tag, the level numeral - is
      measured from the actor height, not from fixed pixels, so shrinking the yardstick does not leave a
      big bar floating over a small body. ACT is that factor: 1 at the old 100 px unit, 0.62 at today's. */
