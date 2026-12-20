@@ -73,6 +73,9 @@
     gladiator: { hp: 1, dmg: 1, spawn: 1 },
     necropolis: { hp: 1, dmg: 1, spawn: 1 }
   };
+  /* How many sappers a world's last stand sends. The five worlds are not the same fight: a world whose
+     line already holds the lane without losing a body gets one more, so the end costs something there too. */
+  const LAST_STAND = { samurai: 5, gladiator: 4 };
   const BANNER_R = 130, BANNER_K = 0.15; // a living banner: enemies near it take 15% less and deal 15% more
   /* Keep emergency actions: one-off spends at the wall, open below 60% keep, each with two uses at a rising price. */
   const EMERGENCY = { holdgate: [140, 220], repair: [120, 200] }, BREACH = 0.6;
@@ -554,7 +557,8 @@
       this.h.banner('LAST STAND', 'the fortress empties itself: sappers run at your wall', '#fbbf24', 2);
       this.h.shake(14); this.h.flash(0.08);
       this.h.burst(this.fort.x - CASTLE_HALF, GROUND - 40, 34, '#fbbf24', 320);
-      for (let i = 0; i < 3; i++) this.spawnFoe('sapper');
+      const sappers = (LAST_STAND[this.h.id] || 3);
+      for (let i = 0; i < sappers; i++) this.spawnFoe('sapper');
       this.spawnFoe('shaman');
       this.spawnFoe('juggernaut');
     }
