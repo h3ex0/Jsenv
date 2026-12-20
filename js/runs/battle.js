@@ -884,7 +884,9 @@
     return (side === 1 ? 'keep' : 'fort') + stage;
   };
   Battle.prototype.drawCastle = function (ctx, bs, side, col) {
-    const x = bs.x, hp = bs.hp, max = bs.max, base = GROUND + 6, gy = GROUND + 6, w = 110, h = 190;
+    /* Both castles stand on the ground line the units stand on. They used to be drawn ten pixels below
+       it, which at the smaller 0.42 art height read as the keep sunk and the dark enemy wall sunk further. */
+    const x = bs.x, hp = bs.hp, max = bs.max, base = GROUND + 1, gy = GROUND + 1, w = 110, h = 190;
     const art = this.castleArt(hp, max, side);
     if (this.h.hasArt(art)) {
       // each world keeps its own palette: the art is neutral stone, so it is rotated toward the world's hue
@@ -897,7 +899,7 @@
       // stages were the ones being sliced by the frame edge
       const aArt = this.h.aspect(art) || 1.1, slot = side === 1 ? W * 0.34 : W * 0.30;
       const artH = Math.min(CASTLE_ART_H, slot / aArt);
-      this.h.sprite(art, x, gy + 4, artH, { shadow: 'soft', tint: tint });
+      this.h.sprite(art, x, gy, artH, { shadow: 'soft', tint: tint });
       ctx.restore();
       const k = 1 - hp / max;
       // a badly damaged keep smoulders and throws dust off its broken wall
