@@ -354,7 +354,13 @@
   /** Freeze the simulation for a beat so a heavy hit lands. Seconds of game time. */
   Host.prototype.hitStop = function (s) { this.stop = Math.max(this.stop || 0, s); };
   Host.prototype.flash = function (n) { this.fx.flash = Math.max(this.fx.flash, n); };
-  Host.prototype.banner = function (title, sub, color) { this.fx.banner = { title, sub, color, life: 2.2 }; };
+  /* Banners have a priority: a big moment keeps the band for its two seconds instead of being replaced
+     by the next thing that happens in the same frame. Everything defaults to 1. */
+  Host.prototype.banner = function (title, sub, color, pri) {
+    const cur = this.fx.banner;
+    if (cur && (cur.pri || 1) > (pri || 1)) return;
+    this.fx.banner = { title, sub, color, life: 2.2, pri: pri || 1 };
+  };
   Host.prototype.updateFx = function (dt) {
     const f = this.fx;
     this.anim.update(dt);

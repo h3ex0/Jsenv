@@ -58,7 +58,11 @@
     warlock: { hp: 110, dmg: 22, rate: 1.4, range: 190, speed: 34, h: 80, gold: 34, art: 'f10', ranged: true, splash: 60, tag: '🔮' },
     bomber: { hp: 85, dmg: 8, rate: 1.0, range: 44, speed: 92, h: 74, gold: 26, art: 'f2', bomb: 74, tag: '💣' },
     splitter: { hp: 165, dmg: 12, rate: 1.1, range: 52, speed: 46, h: 84, gold: 28, art: 'f3', split: 2, tag: '🧬' },
-    banner: { hp: 140, dmg: 8, rate: 1.2, range: 50, speed: 34, h: 86, gold: 32, art: 'f9', tag: 'BANNER' }
+    banner: { hp: 140, dmg: 8, rate: 1.2, range: 50, speed: 34, h: 86, gold: 32, art: 'f9', tag: 'BANNER' },
+    /* The sapper is the one enemy your front line does not stop: it runs past the fight and blows a hole
+       in your wall. The shaman is the opposite - it keeps the line in front of you alive. */
+    sapper: { hp: 165, dmg: 0, rate: 1, range: 0, speed: 132, h: 62, gold: 22, art: 'f2', tag: '💣', sapper: true, bombDmg: 110, shield: 150 },
+    shaman: { hp: 115, dmg: 9, rate: 1.2, range: 50, speed: 40, h: 78, gold: 26, art: 'f8', heal: 15, tag: '🪬' }
   };
   /* Per world enemy strength. The five lane worlds share this engine, and the same player line walks Gladiator
      in 105 seconds while it cannot finish Olympus at all, so the foes are what differs, not only the wall.
@@ -91,7 +95,9 @@
     flyer: ['FLYER', 'your melee cannot reach it, only ranged and towers'],
     bomber: ['BOMBER', 'it sprints at your front rank and bursts: spread out or shoot it early'],
     splitter: ['SPLITTER', 'kill it and it becomes two: splash beats single hits'],
-    banner: ['BANNER', 'it hardens every enemy near it - kill the banner first']
+    banner: ['BANNER', 'it hardens every enemy near it - kill the banner first'],
+    sapper: ['SAPPER', 'it runs past your line for the wall - shoot it before it arrives'],
+    shaman: ['SHAMAN', 'it mends the line in front of it, so kill it first']
   };
 
   function Battle(host, o) {
@@ -226,6 +232,8 @@
     if (t > 88) pool.push('bomber');
     if (t > 50) pool.push('f1');
     if (t > 70 && Math.random() < 0.5) pool.push('banner'); // low weight: half a slot in a pool of a dozen
+    if (t > 62) pool.push('sapper');
+    if (t > 84) pool.push('shaman');
     if (lightOnly) { const light = pool.filter((k) => !HEAVY[k]); return light[Math.floor(Math.random() * light.length)]; }
     return pool[Math.floor(Math.random() * pool.length)];
   };
@@ -535,6 +543,21 @@
         }
       }
     }
+    /* The camp is spent, so the fortress empties itself: sappers go straight for your wall and a shaman
+       keeps them alive. It reads the moment it starts - banner, a burst at the enemy gate, and the gate
+       itself flashes - because it is the moment the fight changes shape. */
+    /* It waits for a clear screen: the champion's SLAM banner sits on the same band, and a last stand
+       announced under someone else's banner is not an announcement. */
+    if (!this.lastStand && this.fort.hp > 0 && !(this.h.fx && this.h.fx.banner)
+      && (this.waveN > WAVE_CAP || this.fort.hp < this.fort.max * 0.35)) {
+      this.lastStand = true;
+      this.h.banner('LAST STAND', 'the fortress empties itself: sappers run at your wall', '#fbbf24', 2);
+      this.h.shake(14); this.h.flash(0.08);
+      this.h.burst(this.fort.x - CASTLE_HALF, GROUND - 40, 34, '#fbbf24', 320);
+      for (let i = 0; i < 3; i++) this.spawnFoe('sapper');
+      this.spawnFoe('shaman');
+      this.spawnFoe('juggernaut');
+    }
     if (!this.bossOut && (this.t > 120 || this.fort.hp < this.fort.max * 0.5)) { this.bossOut = true; this.spawnFoe('boss'); }
 
     this.release();
@@ -554,6 +577,11 @@
       }
       const base = u.side === 1 ? this.fort : this.keep;
       const baseDist = (base.x - u.x) * u.side - CASTLE_HALF - u.w / 2;
+      if (u.sapper) { // it never stops to fight: straight at the wall, then it blows
+        if (baseDist <= 8) this.detonate(u);
+        else u.x -= Math.min(u.speed * dt, baseDist);
+        continue;
+      }
       const reach = u.ranged ? u.range : 6 + (u.splash ? 8 : 0);
       if (tgt && best <= reach) this.attack(u, tgt, dt);
       else if (baseDist <= reach) this.attackBase(u, base);
@@ -606,6 +634,17 @@
 
     if (this.fort.hp <= 0) this.end(true);
     else if (this.keep.hp <= 0) this.end(false);
+  };
+  /* A sapper that reaches your wall: the wall pays, the sapper is gone. It does not duel, so a line that
+     only holds the middle of the field cannot stop it - ranged and the keep's own turret can. */
+  Battle.prototype.detonate = function (u) {
+    const dmg = u.bombDmg || 120;
+    this.keep.hp -= dmg; this.keep.hitT = 0.3;
+    const wx = this.keep.x + CASTLE_HALF;
+    this.h.burst(wx, GROUND - 24, 30, '#fb923c', 300); this.h.burst(wx, GROUND - 24, 14, '#fff7d6', 380);
+    this.h.text(wx + 26, GROUND - 96, '-' + Math.round(dmg), '#f87171', 18, 1);
+    this.h.shake(9); this.h.flash(0.07);
+    u.hp = 0; u.gold = 0;
   };
   /** A melee unit stuck behind a ranged friend trades places with it: the pair keeps its outer edges and gap. */
   Battle.prototype.leapfrog = function (m, r, friends, gap) {
