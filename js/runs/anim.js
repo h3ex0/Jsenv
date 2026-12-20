@@ -121,7 +121,11 @@
   Anim.prototype.update = function (dt) {
     for (const s of this.shots) {
       const [tx, ty] = this.aimOf(s), dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy), step = s.speed * dt;
-      s.trail.push([s.x, s.y]); if (s.trail.length > (s.style === 'fireball' ? 9 : 6)) s.trail.shift();
+      /* The streak is measured in pixels behind the missile, not in samples: on a dropped frame six samples
+         covered half the lane and an arrow read as a spear. */
+      const streak = (s.style === 'fireball' ? 64 : 40) * s.size, cap = s.style === 'fireball' ? 9 : 6;
+      s.trail.push([s.x, s.y]);
+      while (s.trail.length > cap || (s.trail.length > 1 && Math.hypot(s.x - s.trail[0][0], s.y - s.trail[0][1]) > streak)) s.trail.shift();
       s.life -= dt;
       if (d <= step + 4 || s.life <= 0) {
         s.done = true; s.x = tx; s.y = ty;
@@ -195,7 +199,7 @@
       const [x, y] = s.trail[i], k = (i + 1) / (s.trail.length + 1);
       ctx.globalAlpha = k * (s.style === 'fireball' ? 0.55 : 0.4);
       ctx.fillStyle = s.style === 'fireball' ? (i % 2 ? '#f97316' : '#fde047') : s.color;
-      ctx.beginPath(); ctx.arc(x, y, (s.style === 'fireball' ? 6 : s.style === 'orb' ? 4 : 2) * z * k, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, (s.style === 'fireball' ? 6 : s.style === 'orb' ? 4 : 1.4) * z * k, 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1;
     const pk = PROJ_ART[s.style];

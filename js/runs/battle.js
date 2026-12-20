@@ -2,10 +2,11 @@
 (function () {
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
-  /* The camera: the ground line sits at 62% of the field, so the lane and the actors own the lower
-     half of the frame instead of a thin strip at the bottom, and every actor is drawn LANE_ZOOM times
-     larger so units, mobs and castles read at the same scale against the backdrop. */
-  const GROUND = Math.round(H * 0.70), LANE_ZOOM = 1.45;
+  /* The camera: the ground line sits low in the field (80% on a wide frame, 86% on a tall phone one), so the
+     lane and the actors own most of the frame and the floor ends where the fight ends instead of leaving an
+     empty band under it. NARROW is the tall phone field, which needs the extra room for its two HUD rows. */
+  const NARROW = H > 600;
+  const GROUND = Math.round(H * (NARROW ? 0.86 : 0.80)), LANE_ZOOM = 1.45;
   /* Unit size is worked out per game from its sprites: six units, one of each type, standing
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
@@ -14,6 +15,9 @@
   /* Every actor's size comes from the field height, so the whole lane zooms with the frame: 100px tall
      units on a 540 field, 133px on the 720 field a phone gets. */
   const UNIT_H = Math.round(H * 0.185), CASTLE_ART_H = Math.round(H * 0.49), BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
+  /* Missiles are the third size in the same family: they are drawn from the unit yardstick, not in fixed pixels,
+     so an arrow reads as an arrow next to a body instead of a spear laid across the castle. */
+  const PROJ = Math.max(0.8, Math.min(1.15, UNIT_H / 120));
   /* The castle's collision half-width and the art's half-width are separate: the art must sit inside the
      frame (keep.x = art half + margin) while the gate units walk out of stays a little narrower. */
   const CASTLE_HALF = 100, CASTLE_ART_HALF = Math.round(CASTLE_ART_H * 1.11 / 2);
@@ -625,7 +629,7 @@
       // a short draw-and-release toward the target, then the missile travels
       this.h.anim.lunge(u, tgt.x, u.y, u.h * 0.07);
       const color = u.side === 1 ? `hsl(${this.d.hue} 95% 70%)` : '#f87171';
-      this.h.anim.shoot({ x: u.x + u.side * u.w * 0.35, y: u.y - u.h * 0.62, tgt, style: u.style, color, size: u.splash ? 1.4 : 1, splash: u.splash, speed: u.style === 'arrow' ? 640 : 520,
+      this.h.anim.shoot({ x: u.x + u.side * u.w * 0.35, y: u.y - u.h * 0.62, tgt, style: u.style, color, size: PROJ * (u.splash ? 1.3 : 1), splash: u.splash, speed: u.style === 'arrow' ? 640 : 520,
         onHit: () => { if (tgt.hp > 0) { this.hurt(tgt, dmg, false, u, crit); if (u.splash) this.splash(tgt, dmg * 0.6, u.splash, u.side, u); } } });
     } else {
       this.h.anim.lunge(u, tgt.x, u.y, Math.min(u.h * 0.2, 22));
@@ -656,7 +660,7 @@
     const tgt = enemies.find((e) => Math.abs(e.x - base.x) < 230);
     if (!tgt) return;
     base.cd = 1.4;
-    this.h.anim.shoot({ x: base.x, y: GROUND - 160, tgt, style: 'arrow', color: side === 1 ? '#93c5fd' : '#fb7185', speed: 620,
+    this.h.anim.shoot({ x: base.x, y: GROUND - 160, tgt, style: 'arrow', color: side === 1 ? '#93c5fd' : '#fb7185', speed: 620, size: PROJ * 0.9,
       onHit: () => { if (tgt.hp > 0) this.hurt(tgt, base.dmg, false, base); } });
   };
 
@@ -980,14 +984,18 @@
       }
     }
     // HUD
-    h.anim.bar(this.keep, 20, 16, 300, 18, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))} / ${Math.round(this.keep.max)}`);
-    h.anim.bar(this.fort, W - 440, 16, 300, 18, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
-    let x = 20;
-    x += h.pill(`${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, 44, '#fde68a') + 8;
-    x += h.pill(`⚔️ ${this.kills} slain`, x, 44) + 8;
-    x += h.pill(`⏱ ${Math.floor(this.t)}s · Lv ${this.lvl}`, x, 44) + 8;
-    if (this.surgeEvT > 0) h.pill(`⚠️ SURGE ${Math.ceil(this.surgeEvT)}s`, x, 44, '#f87171');
-    else if (this.rushEvT > 0) h.pill(`💰 RUSH ${Math.ceil(this.rushEvT)}s`, x, 44, '#fde68a');
+    /* On a tall phone field the two wall bars stack on the left instead of sitting at either end, because the
+       speed and pause buttons own the top right corner and used to slice the fortress bar in half. */
+    const barW = NARROW ? W - 250 : 300, barY = NARROW ? 10 : 16;
+    h.anim.bar(this.keep, NARROW ? 16 : 20, barY, barW, 17, this.keep.hp / this.keep.max, '#16a34a', '#4ade80', `Your keep ${Math.max(0, Math.round(this.keep.hp))} / ${Math.round(this.keep.max)}`);
+    h.anim.bar(this.fort, NARROW ? 16 : W - 440, NARROW ? barY + 24 : 16, barW, 17, this.fort.hp / this.fort.max, '#dc2626', '#f97316', `Enemy fortress ${Math.max(0, Math.round(this.fort.hp))}`);
+    const pillY = NARROW ? 66 : 44;
+    let x = NARROW ? 16 : 20;
+    x += h.pill(`${Math.floor(this.gold)}  (+${Math.round(this.income)}/s)`, x, pillY, '#fde68a') + 8;
+    x += h.pill(`⚔️ ${this.kills} slain`, x, pillY) + 8;
+    x += h.pill(`⏱ ${Math.floor(this.t)}s · Lv ${this.lvl}`, x, pillY) + 8;
+    if (this.surgeEvT > 0) h.pill(`⚠️ SURGE ${Math.ceil(this.surgeEvT)}s`, x, pillY, '#f87171');
+    else if (this.rushEvT > 0) h.pill(`💰 RUSH ${Math.ceil(this.rushEvT)}s`, x, pillY, '#fde68a');
     if (this.aiming >= 0) {
       const p = h.pointer, a = ABILITIES[this.aiming];
       ctx.strokeStyle = a.tint; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
