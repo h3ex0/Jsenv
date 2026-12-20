@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
-  const T = 60, COLS = 16, ROWS = 9, WAVES = 25;
+  const T = 60, COLS = 16, ROWS = 9, WAVES = 30;
   const LAYOUTS = [
     [[-1, 2], [3, 2], [3, 7], [7, 7], [7, 3], [11, 3], [11, 7], [14, 7], [14, 4], [15, 4]],
     [[-1, 7], [2, 7], [2, 2], [6, 2], [6, 6], [9, 6], [9, 2], [13, 2], [13, 7], [15, 7]],
@@ -91,25 +91,36 @@
     for (let i = 0; i < n; i++) {
       const r = Math.random();
       let kind = 'f0';
-      if (w >= 13 && r < 0.07) kind = 'brute';
-      else if (w >= 11 && r < 0.15) kind = 'splitter';
-      else if (w >= 9 && r < 0.23) kind = 'healer';
-      else if (w >= 8 && r < 0.33) kind = 'shielded';
-      else if (w >= 6 && r < 0.44) kind = 'armored';
-      else if (w >= 4 && r < 0.54) kind = 'swarm';
-      else if (w >= 3 && r < 0.66) kind = 'fast';
+      if (w >= 21 && r < 0.05) kind = 'summoner';
+      else if (w >= 17 && r < 0.11) kind = 'sapper';
+      else if (w >= 14 && r < 0.17) kind = 'ghost';
+      else if (w >= 13 && r < 0.22) kind = 'brute';
+      else if (w >= 11 && r < 0.29) kind = 'splitter';
+      else if (w >= 9 && r < 0.36) kind = 'healer';
+      else if (w >= 8 && r < 0.44) kind = 'shielded';
+      else if (w >= 6 && r < 0.53) kind = 'armored';
+      else if (w >= 4 && r < 0.62) kind = 'swarm';
+      else if (w >= 3 && r < 0.72) kind = 'fast';
       else if (w % 3 === 0 && i % 3 === 2) kind = 'f1';
       this.queue.push(kind);
       if (kind === 'swarm') { this.queue.push('swarm'); this.queue.push('swarm'); } // swarms come in threes
     }
     if (w === WAVES) this.queue.push('boss');
-    if (w % 5 === 0 && w < WAVES) { this.queue.unshift('warden'); this.h.banner('WARDEN', 'it shields everything near it - kill it first', '#f0abfc'); }
+    const champWave = w === 10 || w === 20;
+    if (champWave) this.queue.push('champion');
+    if (w % 5 === 0 && w < WAVES) { this.queue.unshift('warden'); this.h.banner(champWave ? 'CHAMPION WAVE' : 'WARDEN', champWave ? 'a champion walks with this one - break the escort first' : 'it shields everything near it - kill it first', champWave ? '#fbbf24' : '#f0abfc'); }
     else this.h.banner(w === WAVES ? 'FINAL WAVE' : 'WAVE ' + w, w === WAVES ? this.d.boss + ' is coming!' : n + ' enemies incoming', w === WAVES ? '#ff6b6b' : '#93c5fd');
   };
   TD.prototype.spawn = function (kind) {
-    const w = this.wave, s = Math.pow(1.13, w - 1) * this.diff;
+    /* The ramp is 13% a wave up to 25, then 6%: waves 26-30 add length and one more boss without
+       doubling the wall in front of a line that just cleared 25. */
+    const w = this.wave, s = Math.pow(1.13, Math.min(w, 25) - 1) * Math.pow(1.06, Math.max(0, w - 25)) * this.diff;
     const b = kind === 'warden' ? { hp: 380, speed: 34, h: 82, gold: 140, leak: 6, armor: 2, art: 'f9', tag: '🛡 WARDEN', warden: true }
+      : kind === 'champion' ? { hp: 780, speed: 34, h: 84, gold: 150, leak: 7, armor: 5, art: 'boss', tag: '★ CHAMPION', champ: true }
       : kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
+      : kind === 'sapper' ? { hp: 70, speed: 118, h: 46, gold: 16 + w, leak: 2, art: 'f2', tag: '💥', sapper: true }
+      : kind === 'summoner' ? { hp: 260, speed: 30, h: 72, gold: 34 + w, leak: 2, art: 'f8', tag: '🌀', summon: 3.5 }
+      : kind === 'ghost' ? { hp: 130, speed: 64, h: 62, gold: 18 + w, leak: 2, art: 'f7', tag: '👻', ghost: true }
       : kind === 'f1' ? { hp: 95, speed: 42, h: 58, gold: 12 + w, leak: 2, armor: 3, art: 'f1' }
         : kind === 'fast' ? { hp: 16, speed: 112, h: 40, gold: 5 + Math.floor(w / 2), leak: 1, art: 'f6', tag: '💨' }
           : kind === 'armored' ? { hp: 150, speed: 30, h: 66, gold: 16 + w, leak: 3, armor: 9, art: 'f4', tag: '🛡' }
@@ -266,7 +277,7 @@
     const t0 = this.sel;
     const sig = !t0 ? 'none' : t0 === 'castle'
       ? 'c:' + Math.round(this.castle.hp) + ':' + this.castle.lvl + ':' + this.gold
-      : t0.type + ':' + t0.lv + ':' + (t0.path || '-') + ':' + (this.gold >= this.upCost(t0)) + ':' + (t0.mode || 'first') + ':' + (this.partner(t0) ? 'p' : '-');
+      : t0.type + ':' + t0.lv + ':' + (t0.path || '-') + ':' + (this.gold >= this.upCost(t0)) + ':' + (t0.mode || 'first') + ':' + (this.partner(t0) ? 'p' : '-') + ':' + Math.ceil(t0.disabledT || 0);
     if (sel.dataset.sig !== sig) {
       sel.dataset.sig = sig;
       if (!t0) sel.innerHTML = '<small class="muted">Click a tower to upgrade or sell it.<br>Click the castle to repair or fortify it.<br>Shift-click to place several.</small>';
@@ -285,6 +296,7 @@
             `<button class="btn tiny path" data-tool="path:${pp.k}">${i ? '②' : '①'} ${esc(pp.name)}<small>${esc(pp.desc)}</small></button>`).join('')
           : `<small class="muted">${path ? esc(path.name) + ' build · ' : ''}next level: ${grow}</small>`;
         sel.innerHTML = `<b><img class="ui-ic" src="assets/ui/level.png" alt="" onerror="this.style.display='none'"> ${esc(nm)} · Lv ${t.lv}${path ? ' · ' + esc(path.name) : ''}</b>
+          ${t.disabledT > 0 ? `<small class="muted" style="color:#fca5a5">Knocked out by a sapper: back in ${Math.ceil(t.disabledT)}s</small>` : ''}
           ${pick}
           <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}><img class="ui-ic" src="assets/ui/upgrade.png" alt="" onerror="this.style.display='none'"> Lv ${t.lv + 1} [U] ${this.upCost(t)}</button>
           <button class="btn tiny" data-tool="sell"><img class="ui-ic" src="assets/ui/sell.png" alt="" onerror="this.style.display='none'"> Sell [S] +${Math.round(t.spent * 0.7)}</button>
@@ -317,15 +329,37 @@
       if (this.breakT <= 0.01) { this.breakT = 0; this.startWave(); }
     }
     if (this.queue.length) { this.spawnT -= dt; if (this.spawnT <= 0) { this.spawn(this.queue.shift()); this.spawnT = this.queue[0] === 'boss' ? 2.5 : 0.75; } }
+    const born = [];
     for (const f of this.foes) {
       f.flash = Math.max(0, f.flash - dt); f.slow = Math.max(0, f.slow - dt);
-      f.dist += f.speed * (f.slow > 0 ? 0.55 : 1) * dt;
+      const sm = (f.slow > 0 && !f.ghost) ? 0.55 : 1; // a ghost is not slowed by anything
+      if (f.sapper && f.hp > 0) { // it leaves the road for the nearest working tower and blows it out
+        let near = null, nd = 140;
+        for (const t of this.towers) { if (t.disabledT > 0) continue; const dd = Math.hypot(t.x - f.x, t.y - f.y); if (dd < nd) { nd = dd; near = t; } }
+        if (near) {
+          const dx = near.x - f.x, dy = near.y - f.y, dd = Math.hypot(dx, dy) || 1, st = f.speed * sm * dt;
+          if (dd <= st + 12) { this.detonate(f, near); continue; }
+          f.x += dx / dd * st; f.y += dy / dd * st;
+          continue;
+        }
+      }
+      f.dist += f.speed * sm * dt;
       if (f.dist > P.len - 26) {
         if (!f.atGate) { f.atGate = true; f.stop = P.len - 26 - (this.foes.filter((o) => o.atGate && o !== f).length % 4) * 16; }
         f.dist = Math.min(f.dist, f.stop);
       }
       [f.x, f.y] = posAt(f.dist);
+      if (f.summon && f.hp > 0) {
+        f.summonT = (f.summonT == null ? f.summon : f.summonT) - dt;
+        if (f.summonT <= 0 && this.foes.length + born.length < 70) {
+          f.summonT = f.summon;
+          const hp = Math.max(10, f.max * 0.1);
+          born.push({ kind: 'swarm', art: 'f5', tag: '🐜', hp, max: hp, speed: 112, h: 32, gold: 2, leak: 1, armor: 0, shield: 0, slow: 0, flash: 0, dist: Math.max(0, f.dist - 46), x: f.x, y: f.y, summoned: true });
+          this.h.text(f.x, f.y - f.h - 14, 'SUMMON', '#f0abfc', 12, 0.6);
+        }
+      }
     }
+    if (born.length) this.foes.push(...born);
     // only a body standing at the wall and swinging takes the castle down
     for (const f of this.foes) {
       if (!f.atGate || f.hp <= 0) continue;
@@ -345,6 +379,7 @@
     if (this.castle.hitT > 0) this.castle.hitT = Math.max(0, this.castle.hitT - dt);
     this.ocT = Math.max(0, this.ocT - dt); this.ocCd = Math.max(0, this.ocCd - dt);
     for (const t of this.towers) {
+      if (t.disabledT > 0) { t.disabledT = Math.max(0, t.disabledT - dt); t.kick = 0; continue; } // knocked out by a sapper
       const s = this.stats(t);
       t.cd -= dt; t.kick = Math.max(0, t.kick - dt * 5);
       if (s.kind === 'aura') { t.pulse = (t.pulse || 0) + dt; continue; } // support only: it never fires
@@ -371,7 +406,7 @@
           }
           this.fx.push({ k: 'zap', pts, life: 0.2 });
         }
-        else if (s.kind === 'cryo') { for (const f of this.foes) if (Math.hypot(f.x - t.x, f.y - t.y) <= s.range) { f.slow = 1.5; this.hit(f, s.dmg, true); } this.fx.push({ k: 'ring', x: t.x, y: t.y, r: s.range, life: 0.35 }); }
+        else if (s.kind === 'cryo') { for (const f of this.foes) if (Math.hypot(f.x - t.x, f.y - t.y) <= s.range) { if (!f.ghost) f.slow = 1.5; this.hit(f, s.dmg, true); } this.fx.push({ k: 'ring', x: t.x, y: t.y, r: s.range, life: 0.35 }); }
         else this.shots.push({ x: t.x, y: t.y - 22, tgt, dmg: s.dmg, splash: s.splash, kind: s.kind, sx: t.x, sy: t.y - 22, p: 0 });
       }
     }
@@ -400,12 +435,20 @@
       this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
       this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.kind, f.h, { boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#c4b5fd', flip: f.x > W / 2 });
       if (f.kind === 'boss') { this.h.banner('BOSS DESTROYED', '', '#fde68a'); this.h.shake(20); }
+      else if (f.kind === 'champion') { this.h.banner('CHAMPION DOWN', '', '#fbbf24'); this.h.shake(12); }
     }
     this.foes = this.foes.filter((f) => f.hp > 0);
     for (const x of this.fx) x.life -= dt;
     this.fx = this.fx.filter((x) => x.life > 0);
     if (this.castle.hp <= 0) this.end(false);
     else if (this.wave >= WAVES && !this.queue.length && !this.foes.length) this.end(true);
+  };
+  /* A sapper that reaches a tower: it dies, and the tower is out of the fight for nine seconds. */
+  TD.prototype.detonate = function (f, t) {
+    f.hp = 0; f.paid = true; f.blown = true;
+    t.disabledT = 9;
+    this.h.burst(t.x, t.y, 28, '#fb923c', 250); this.h.shake(7); this.h.flash(0.06);
+    this.h.text(t.x, t.y - 48, 'TOWER DOWN 9s', '#fca5a5', 14, 1.4);
   };
   TD.prototype.rankUp = function (f) {
     f.rank = (f.rank || 1) + 1; f.max *= 1.3; f.hp = Math.min(f.max, f.hp * 1.3 + f.max * 0.08);
@@ -527,6 +570,13 @@
         ctx.lineTo(t.x + Math.cos(t.ang) * (22 - t.kick * 6), t.y - 4 + Math.sin(t.ang) * (22 - t.kick * 6)); ctx.stroke();
       }
       h.sprite(this.towerArt(t), t.x, t.y + 24, 56 + (t.lv >= 4 ? 4 : 0) + (t.lv >= 7 ? 4 : 0), { shadow: false });
+      if (t.disabledT > 0) { // a tower a sapper got: dark, with the seconds it stays down
+        ctx.save(); ctx.globalAlpha = 0.62; ctx.fillStyle = '#0a0a0f';
+        ctx.beginPath(); ctx.arc(t.x, t.y + 8, 26, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        ctx.fillStyle = 'rgba(252,165,165,.95)'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText(Math.ceil(t.disabledT) + 's', t.x, t.y - 30);
+        ctx.fillStyle = 'rgba(120,120,130,.5)'; ctx.beginPath(); ctx.arc(t.x, t.y - 14, 7, 0, Math.PI * 2); ctx.fill();
+      }
       const pt = this.pathOf(t);
       if (pt) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(t.x + 22, t.y - 18, 9, 0, Math.PI * 2); ctx.fill(); this.h.label(pt.name[0], t.x + 22, t.y - 18, 12, '#a7f3d0', 'center'); }
       if (s.boost) { ctx.fillStyle = `hsl(${hue} 95% 70%)`; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('▲', t.x + 20, t.y - 22); }
@@ -534,7 +584,7 @@
     }
     // enemies
     for (const f of this.foes.slice().sort((a, b) => a.y - b.y)) {
-      h.anim.sprite(f.art || f.kind, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : null, glowSize: 26 });
+      h.anim.sprite(f.art || f.kind, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.kind === 'champion' ? 'rgba(251,191,36,.75)' : null, glowSize: 26 });
       if (f.tag) h.label(f.tag, f.x, f.y - f.h * 0.7, 12, '#e2e8f0', 'center');
       if (f.rank > 1) h.label(['', 'I', 'II', 'III', 'IV', 'V'][f.rank], f.x, f.y - f.h * 0.95, 13, '#f0abfc', 'center');
       if (f.shield > 0) { ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y + f.h * 0.2, f.h * 0.5, f.h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
@@ -616,7 +666,7 @@
 
   window.RunEngines.td = {
     label: 'Tower Defense', icon: '🗼',
-    goal: (d) => `Hold the line for ${WAVES} waves. Build and upgrade towers along the route and stop ${d.boss} in the final wave.`,
+    goal: (d) => `Hold the line for ${WAVES} waves. Build and upgrade towers along the route, survive the champions on waves 10 and 20, and stop ${d.boss} in the final wave.`,
     controls: ['<kbd>1</kbd>–<kbd>6</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade, <kbd>S</kbd> sell, <kbd>T</kbd> targeting', '<kbd>N</kbd> call next wave early', '<kbd>R</kbd> overcharge (all towers double rate 6s)', '<kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'Supply Drop', icon: '📦', desc: '+40 starting gold', base: 120, max: Infinity },
