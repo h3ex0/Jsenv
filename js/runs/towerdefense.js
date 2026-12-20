@@ -664,7 +664,7 @@
     x += h.pill(`${this.livesNow()} / ${this.maxLives} lives`, x, 16, '#fca5a5') + 8;
     x += h.pill(`Wave ${this.wave} / ${WAVES}`, x, 16, '#93c5fd') + 8;
     h.pill(`${this.kills} · Lv ${this.lvl}`, x, 16);
-    if (this.wave === 0) h.label('Build towers (keys 1–4), then press N to send the first wave', W / 2, 90, 16, '#e5e7eb', 'center');
+    if (this.wave === 0) h.hint('Build towers (keys 1–4), then press N to send the first wave', W / 2, 90, 16, '#e5e7eb', 'center');
   };
 
   /** A hex colour at a given alpha, for laying a world's own ground over its art. */

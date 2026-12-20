@@ -328,6 +328,39 @@
     ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(s, x, y);
     ctx.fillStyle = color || '#fff'; ctx.fillText(s, x, y);
   };
+  /* A hint drawn inside the field. On a full-width stage it draws at the size it is given, one line.
+     On a phone-sized stage the whole 960-wide field is squeezed into a third of the screen, so a hint
+     sized in logic pixels lands at six screen pixels; there it sizes itself from the screen instead
+     and wraps, so it stays readable and never runs to the field edge. */
+  Host.prototype.hint = function (s, x, y, size, color, align) {
+    const ctx = this.ctx;
+    const rect = this.canvas.getBoundingClientRect ? this.canvas.getBoundingClientRect() : null;
+    const sc = Math.max(0.2, ((rect && rect.width) || W) / W); // logic px -> screen px
+    let sz = sc < 0.62 ? Math.min(Math.round((size || 14) * 1.9), Math.round(13 / sc)) : (size || 14);
+    /* The speed and pause buttons own the top-right corner of the stage in screen pixels, so a hint
+       that sat at the same logic height ran underneath them. On a small stage it drops below them. */
+    if (sz !== (size || 14)) y = Math.max(y, 126);
+    const maxW = align === 'center' ? W - 48 : W - x - 24;
+    ctx.font = `800 ${sz}px system-ui`;
+    const lines = []; let cur = '';
+    for (const word of String(s).split(' ')) {
+      const next = cur ? cur + ' ' + word : word;
+      if (cur && ctx.measureText(next).width > maxW) { lines.push(cur); cur = word; } else cur = next;
+    }
+    if (cur) lines.push(cur);
+    /* A wrap that strands one short token - an arrow, a word - reads as a mistake. It joins the line
+       above and that line steps down a point or two to hold it. */
+    while (lines.length > 1 && lines[lines.length - 1].length <= 6) {
+      const tail = lines.pop(), joined = lines[lines.length - 1] + ' ' + tail;
+      let k = sz;
+      ctx.font = `800 ${k}px system-ui`;
+      while (k > 9 && ctx.measureText(joined).width > maxW) { k -= 1; ctx.font = `800 ${k}px system-ui`; }
+      if (k < Math.round(sz * 0.85)) { lines.push(tail); break; } // it would shrink the whole hint: leave the wrap
+      lines[lines.length - 1] = joined; sz = k;
+    }
+    const lh = Math.round(sz * 1.26), top = y - ((lines.length - 1) * lh) / 2;
+    for (let i = 0; i < lines.length; i++) this.label(lines[i], x, top + i * lh, sz, color, align);
+  };
   Host.prototype.pill = function (s, x, y, color) {
     const ctx = this.ctx;
     ctx.font = '800 13px system-ui'; const w = ctx.measureText(s).width + 20;
@@ -387,37 +420,70 @@
   Host.prototype.drawBanner = function (ctx) {
     const b = this.fx.banner; if (!b) return;
     const a = Math.min(1, b.life * 2, (2.2 - b.life) * 6), y = H * 0.34;
+    const rect = this.canvas.getBoundingClientRect ? this.canvas.getBoundingClientRect() : null;
+    const sc = Math.max(0.2, ((rect && rect.width) || W) / W);
+    const small = sc < 0.62;                 // the field squeezed into a phone-sized stage
+    /* A phone squeezes the 960-wide field into about 380 screen pixels, so a 36px title lands at 14
+       and its 14px line at six. On that stage both are sized from the screen instead, and the second
+       line wraps and steps up in size rather than shrinking to a smudge to fit one line. */
+    const tSz = small ? Math.min(46, Math.round(19 / sc)) : 36;
+    const sSz = small ? Math.min(28, Math.round(12 / sc)) : 14;
+    const lh = Math.round(sSz * 1.24);
+    const subLines = [b.sub || ''];
+    if (small) {
+      subLines.length = 0;
+      ctx.font = `700 ${sSz}px system-ui`;
+      let cur = '';
+      for (const word of String(b.sub || '').split(' ')) {
+        const next = cur ? cur + ' ' + word : word;
+        if (cur && ctx.measureText(next).width > W - 60) { subLines.push(cur); cur = word; } else cur = next;
+      }
+      if (cur) subLines.push(cur);
+      if (subLines.length > 3) subLines.length = 3;
+    }
+    const tY = small ? y - Math.round((sSz * 0.55) + ((subLines.length - 1) * lh) / 2) : y - 6;
+    const sY = small ? tY + Math.round(tSz * 0.5) + Math.round(sSz * 0.6) : y + 23;
+    const bTop = small ? tY - Math.round(tSz * 0.72) - 10 : y - 40;
+    const bBot = small ? sY + (subLines.length - 1) * lh + Math.round(sSz * 0.7) + 10 : y + 44;
+    const bH = bBot - bTop;
     // the band sweeps across the field instead of appearing all at once
     const sweep = Math.min(1, (2.2 - b.life) / 0.34);
     /* The sweep clips the band only. The words are drawn afterwards, unclipped, or a banner that is still
        sweeping has its own title cut at the sweep edge. */
     ctx.save();
     ctx.globalAlpha = a;
-    ctx.beginPath(); ctx.rect(0, y - 40, W * sweep, 84); ctx.clip();
+    ctx.beginPath(); ctx.rect(0, bTop, W * sweep, bH); ctx.clip();
     const g = ctx.createLinearGradient(0, 0, W, 0);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, y - 36, W, 76);
+    ctx.fillStyle = g; ctx.fillRect(0, bTop + 4, W, bH - 8);
     if (sweep < 1) { // a bright edge rides the front of the sweep
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(W * sweep - 3, y - 40, 3, 84);
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(W * sweep - 3, bTop, 3, bH);
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.restore();
     ctx.save();
     ctx.globalAlpha = a;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    /* A banner never runs off the field: the title and its line step down in size until they fit.
-       Before this, a long second line was simply cut at the right edge. */
+    /* A banner never runs off the field: the title steps down in size until it fits. Before this,
+       a long title was simply cut at the right edge. */
     const fit = (text, size, weight, max) => {
       let sz = size;
       ctx.font = `${weight} ${sz}px system-ui`;
       while (sz > 9 && ctx.measureText(text).width > max) { sz -= 1; ctx.font = `${weight} ${sz}px system-ui`; }
       return sz;
     };
-    fit(b.title, 36, '900', W - 80);
+    fit(b.title, tSz, '900', W - 80);
     ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
-    ctx.strokeText(b.title, W / 2, y - 6); ctx.fillStyle = b.color || '#fff'; ctx.fillText(b.title, W / 2, y - 6);
-    fit(b.sub || '', 14, '700', W - 48); ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, y + 23);
+    ctx.strokeText(b.title, W / 2, tY); ctx.fillStyle = b.color || '#fff'; ctx.fillText(b.title, W / 2, tY);
+    if (small) {
+      subLines.forEach((ln, i) => {
+        const sz = fit(ln, sSz, '700', W - 48);
+        ctx.fillStyle = '#e5e7eb'; ctx.fillText(ln, W / 2, sY + i * lh);
+      });
+    } else {
+      fit(b.sub || '', sSz, '700', W - 48); ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, sY);
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
   };

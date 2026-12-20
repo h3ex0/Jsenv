@@ -1050,7 +1050,7 @@
       ctx.strokeRect(p.x - 150, GROUND - 150, 300, 170); ctx.setLineDash([]);
       h.label('Click to cast ' + a.name, p.x, GROUND - 165, 14, a.tint, 'center');
     }
-    if (this.t < 6) h.label('Deploy units with the cards below (keys 1–6) →', 200, 110, 15, '#e5e7eb');
+    if (this.t < 6) h.hint('Deploy units with the cards below (keys 1–6) →', 200, 110, 15, '#e5e7eb');
   };
 
   window.RunEngines.battle = {

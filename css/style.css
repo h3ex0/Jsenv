@@ -471,4 +471,11 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .card-icon .w-ic { width: 44px; height: 44px; margin: 0 auto; }
 .icon .w-ic.big { width: 46px; height: 46px; }
 
-@media (max-width: 620px) { .run-stage { aspect-ratio: 4 / 3; } } /* a phone gets a tall field, not a letterbox */
+/* A phone gets a tall field, not a letterbox - and it gets the whole width. The header and the cards
+   take most of a phone's height, so the page gutter left the field a stamp in the middle of the page.
+   The field keeps its own aspect, so the height follows the width. */
+@media (max-width: 620px) {
+  .run-stage { aspect-ratio: 4 / 3; border-radius: 12px; }
+  .run-wrap { width: calc(100vw - 8px); margin-left: calc(50% - 50vw + 4px); }
+  .run-toolbar { gap: 8px; }
+}
