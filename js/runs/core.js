@@ -274,7 +274,9 @@
   /** Draw a sprite bottom-centred at (x, y) with height h. */
   /** Width-to-height ratio of a sprite once loaded (an estimate until then). */
   Host.prototype.aspect = function (key) {
-    const im = img(`assets/sprites/${this.id}/${key}.webp`);
+    /* The same fallback chain sprite() draws with: a world's own art, then the shared pack. Without the pack
+       lookup a shared missile reported 0.8 for a 4.3:1 arrow and every shot was drawn five times too long. */
+    const im = img(`assets/sprites/${this.id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`);
     return im ? im.width / im.height : 0.8;
   };
   // which unit the player steers in arena and dungeon runs (default: the first)
