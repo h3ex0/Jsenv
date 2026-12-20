@@ -5,13 +5,15 @@
   /* The camera: the ground line sits at 62% of the field, so the lane and the actors own the lower
      half of the frame instead of a thin strip at the bottom, and every actor is drawn LANE_ZOOM times
      larger so units, mobs and castles read at the same scale against the backdrop. */
-  const GROUND = Math.round(H * 0.62), LANE_ZOOM = 1.45;
+  const GROUND = Math.round(H * 0.70), LANE_ZOOM = 1.45;
   /* Unit size is worked out per game from its sprites: six units, one of each type, standing
      on the ground line with one average body width between them (and between the first and
      the keep) must fit between the keep and the middle of the field. That is
      2 * height * (sum of the six width/height ratios) <= space, so height = space / (2 * sum). */
   const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8, WAVE_CAP = 6; // the camp is spent after six waves: a line that survives them always converts into a push // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
-  const UNIT_H = 100, CASTLE_ART_H = 265, BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
+  /* Every actor's size comes from the field height, so the whole lane zooms with the frame: 100px tall
+     units on a 540 field, 133px on the 720 field a phone gets. */
+  const UNIT_H = Math.round(H * 0.185), CASTLE_ART_H = Math.round(H * 0.49), BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
   /* The castle's collision half-width and the art's half-width are separate: the art must sit inside the
      frame (keep.x = art half + margin) while the gate units walk out of stays a little narrower. */
   const CASTLE_HALF = 100, CASTLE_ART_HALF = Math.round(CASTLE_ART_H * 1.11 / 2);
@@ -696,6 +698,13 @@
     }
     ctx.fillStyle = g; ctx.fillRect(0, GROUND - 60, W, H);
     if (f.motif) this.drawGroundTexture(ctx, f.motif, f.groundB || '#0b0d12');
+    // the floor drops into shadow in front of the line, so the band reads as ground with depth
+    const fg = ctx.createLinearGradient(0, GROUND + 6, 0, H);
+    fg.addColorStop(0, 'rgba(4,6,12,0)'); fg.addColorStop(0.45, 'rgba(4,6,12,.34)'); fg.addColorStop(1, 'rgba(4,6,12,.74)');
+    ctx.fillStyle = fg; ctx.fillRect(0, GROUND + 6, W, H - GROUND);
+    const contact = ctx.createLinearGradient(0, GROUND - 6, 0, GROUND + 26);
+    contact.addColorStop(0, 'rgba(4,6,12,.42)'); contact.addColorStop(1, 'rgba(4,6,12,0)');
+    ctx.fillStyle = contact; ctx.fillRect(0, GROUND - 6, W, 32);
     ctx.fillStyle = `hsla(${f.castleHue != null ? f.castleHue : this.d.hue}, 30%, 35%, .35)`;
     ctx.fillRect(0, GROUND + 4, W, 3);
   };

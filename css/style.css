@@ -470,3 +470,5 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .w-ic { width: 40px; height: 40px; object-fit: contain; display: block; }
 .card-icon .w-ic { width: 44px; height: 44px; margin: 0 auto; }
 .icon .w-ic.big { width: 46px; height: 46px; }
+
+@media (max-width: 620px) { .run-stage { aspect-ratio: 4 / 3; } } /* a phone gets a tall field, not a letterbox */

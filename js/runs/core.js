@@ -6,7 +6,11 @@
 (function () {
   'use strict';
   const E = window.Engine;
-  const W = 960, H = 540;
+  /* The field keeps its 960 wide logic and grows taller on a narrow screen, so a phone gets a tall
+     playfield instead of a letterbox strip. The lane engines size their actors from H, so the same
+     change makes units and mobs larger there without touching their numbers. */
+  const NARROW = (window.innerWidth || 960) < 620;
+  const W = 960, H = NARROW ? 720 : 540;
   /** Backing-store scale: the canvas is drawn at screen resolution so sprites and art stay sharp. */
   const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   const rand = (a, b) => a + Math.random() * (b - a);
