@@ -87,7 +87,7 @@
     if (this.wave >= WAVES || this.queue.length) return;
     if (this.breakT > 0 && this.wave > 0) { const bonus = Math.round(this.breakT * 3); this.gold += bonus; this.h.text(W / 2, 90, `Early call +${bonus} gold`, '#fde68a', 16); }
     this.wave++; this.breakT = 0;
-    const w = this.wave, n = 8 + w * 2;
+    const w = this.wave, n = 8 + w * 2 + Math.max(0, w - 25) * 6; // the last five waves carry six extra bodies each
     for (let i = 0; i < n; i++) {
       const r = Math.random();
       let kind = 'f0';
@@ -112,9 +112,10 @@
     else this.h.banner(w === WAVES ? 'FINAL WAVE' : 'WAVE ' + w, w === WAVES ? this.d.boss + ' is coming!' : n + ' enemies incoming', w === WAVES ? '#ff6b6b' : '#93c5fd');
   };
   TD.prototype.spawn = function (kind) {
-    /* The ramp is 13% a wave up to 25, then 6%: waves 26-30 add length and one more boss without
-       doubling the wall in front of a line that just cleared 25. */
-    const w = this.wave, s = Math.pow(1.13, Math.min(w, 25) - 1) * Math.pow(1.06, Math.max(0, w - 25)) * this.diff;
+    /* One ramp for the whole run: 13% a wave. Waves 26-30 used to run at 6% so they would not double the
+       wall in front of a line that just cleared 25, and an automated policy then walked all 30 waves
+       without losing a life, so the last five are back on the same ramp and carry two extra bodies each. */
+    const w = this.wave, s = Math.pow(1.13, w - 1) * this.diff;
     const b = kind === 'warden' ? { hp: 380, speed: 34, h: 82, gold: 140, leak: 6, armor: 2, art: 'f9', tag: '🛡 WARDEN', warden: true }
       : kind === 'champion' ? { hp: 780, speed: 34, h: 84, gold: 150, leak: 7, armor: 5, art: 'boss', tag: '★ CHAMPION', champ: true }
       : kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
