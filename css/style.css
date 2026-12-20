@@ -471,6 +471,21 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .card-icon .w-ic { width: 44px; height: 44px; margin: 0 auto; }
 .icon .w-ic.big { width: 46px; height: 46px; }
 
+/* A wide screen gets the field's width too. The field is 16:9, so its height follows the width;
+   the cap is the height that still leaves the header and one row of cards on screen, because a
+   field that fills the monitor pushes the cards the player spends gold from below the fold. */
+@media (min-width: 1100px) {
+  .run-wrap {
+    /* the width the height budget allows, but never narrower than the 1200 it was before */
+    --w: min(calc(100vw - 24px), max(1200px, calc((100vh - 350px) * 16 / 9)));
+    width: var(--w);
+    /* centred on the screen, not pinned to the page gutter: the field is wider than the column
+       it lives in on a large monitor, and a field pinned left leaves the page lopsided */
+    margin-left: calc(50% - 50vw + (100vw - var(--w)) / 2);
+  }
+  .run-stage, .run-toolbar { max-width: none; }
+}
+
 /* A phone gets a tall field, not a letterbox - and it gets the whole width. The header and the cards
    take most of a phone's height, so the page gutter left the field a stamp in the middle of the page.
    The field keeps its own aspect, so the height follows the width. */
