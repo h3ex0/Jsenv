@@ -91,21 +91,24 @@
     for (let i = 0; i < n; i++) {
       const r = Math.random();
       let kind = 'f0';
-      if (w >= 21 && r < 0.05) kind = 'summoner';
-      else if (w >= 17 && r < 0.11) kind = 'sapper';
-      else if (w >= 14 && r < 0.17) kind = 'ghost';
-      else if (w >= 13 && r < 0.22) kind = 'brute';
-      else if (w >= 11 && r < 0.29) kind = 'splitter';
-      else if (w >= 9 && r < 0.36) kind = 'healer';
-      else if (w >= 8 && r < 0.44) kind = 'shielded';
-      else if (w >= 6 && r < 0.53) kind = 'armored';
-      else if (w >= 4 && r < 0.62) kind = 'swarm';
-      else if (w >= 3 && r < 0.72) kind = 'fast';
+      if (w >= 15 && r < 0.06) kind = 'breacher';
+      else if (w >= 21 && r < 0.11) kind = 'summoner';
+      else if (w >= 8 && r < 0.16) kind = 'sapper';
+      else if (w >= 14 && r < 0.21) kind = 'ghost';
+      else if (w >= 13 && r < 0.26) kind = 'brute';
+      else if (w >= 11 && r < 0.33) kind = 'splitter';
+      else if (w >= 9 && r < 0.40) kind = 'healer';
+      else if (w >= 8 && r < 0.48) kind = 'shielded';
+      else if (w >= 6 && r < 0.57) kind = 'armored';
+      else if (w >= 4 && r < 0.66) kind = 'swarm';
+      else if (w >= 3 && r < 0.76) kind = 'fast';
       else if (w % 3 === 0 && i % 3 === 2) kind = 'f1';
       this.queue.push(kind);
       if (kind === 'swarm') { this.queue.push('swarm'); this.queue.push('swarm'); } // swarms come in threes
     }
     if (w === WAVES) this.queue.push('boss');
+    if (w === 15) this.h.banner('FROM THE WALL', 'climbers come up at the gate itself - the road cannot stop them', '#fbbf24');
+    if (w >= 28) { this.queue.push('breacher'); if (w % 2 === 0) this.queue.push('breacher'); } // one from wave 28, and a second on the even waves
     const champWave = w === 10 || w === 20;
     if (champWave) this.queue.push('champion');
     if (w % 5 === 0 && w < WAVES) { this.queue.unshift('warden'); this.h.banner(champWave ? 'CHAMPION WAVE' : 'WARDEN', champWave ? 'a champion walks with this one - break the escort first' : 'it shields everything near it - kill it first', champWave ? '#fbbf24' : '#f0abfc'); }
@@ -115,10 +118,11 @@
     /* One ramp for the whole run: 13% a wave. Waves 26-30 used to run at 6% so they would not double the
        wall in front of a line that just cleared 25, and an automated policy then walked all 30 waves
        without losing a life, so the last five are back on the same ramp and carry two extra bodies each. */
-    const w = this.wave, s = Math.pow(1.13, w - 1) * this.diff;
+    const w = this.wave, s = Math.pow(1.13, Math.min(w, 25) - 1) * Math.pow(1.20, Math.max(0, w - 25)) * this.diff;
     const b = kind === 'warden' ? { hp: 380, speed: 34, h: 82, gold: 140, leak: 6, armor: 2, art: 'f9', tag: '🛡 WARDEN', warden: true }
       : kind === 'champion' ? { hp: 780, speed: 34, h: 84, gold: 150, leak: 7, armor: 5, art: 'boss', tag: '★ CHAMPION', champ: true }
       : kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
+      : kind === 'breacher' ? { hp: 240 + w * 12, speed: 46, h: 66, gold: 30 + w, leak: 3 + Math.round(w / 6), armor: 5, art: 'f1', tag: '🪜 CLIMBER', breacher: true }
       : kind === 'sapper' ? { hp: 70, speed: 118, h: 46, gold: 16 + w, leak: 2, art: 'f2', tag: '💥', sapper: true }
       : kind === 'summoner' ? { hp: 260, speed: 30, h: 72, gold: 34 + w, leak: 2, art: 'f8', tag: '🌀', summon: 3.5 }
       : kind === 'ghost' ? { hp: 130, speed: 64, h: 62, gold: 18 + w, leak: 2, art: 'f7', tag: '👻', ghost: true }
@@ -131,7 +135,17 @@
       : kind === 'splitter' ? { hp: 190, speed: 40, h: 62, gold: 18 + w, leak: 2, split: 2, art: 'f3', tag: '🧬' }
       : kind === 'brute' ? { hp: 520, speed: 22, h: 88, gold: 34 + w, leak: 5, armor: 6, art: 'f4', tag: '🦍' }
                 : { hp: 26, speed: 62, h: 44, gold: 4 + Math.floor(w / 2), leak: 1, art: 'f0' };
-    this.foes.push(Object.assign({}, b, { kind, dist: -20, hp: b.hp * s, max: b.hp * s, slow: 0, flash: 0, shield: (b.shield || 0) * s, armor: (b.armor || 0) * Math.sqrt(s) }));
+    const foe = Object.assign({}, b, { kind, dist: -20, hp: b.hp * s, max: b.hp * s, slow: 0, flash: 0, shield: (b.shield || 0) * s, armor: (b.armor || 0) * Math.sqrt(s) });
+    /* The climber does not walk the road: it comes up at the wall, past every tower on the route, so the
+       front line is not the thing that stops it. It announces itself where it appears. */
+    if (b.breacher) {
+      foe.dist = P.len * 0.86;
+      const [bx, by] = posAt(foe.dist);
+      foe.x = bx; foe.y = by;
+      this.h.burst(bx, by, 22, '#d6c39a', 210); this.h.shake(4);
+      this.h.text(bx, by - 46, 'FROM THE WALL', '#fbbf24', 14, 1.2);
+    }
+    this.foes.push(foe);
   };
 
   /* ---------- input ---------- */
@@ -188,7 +202,10 @@
     this.h.shake(8);
     for (const t of this.towers) this.h.burst(t.x, t.y - 20, 10, '#fde68a', 200);
   };
-  TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * Math.pow(t.lv, 1.35)); }; // no cap: each level costs more, none are forbidden
+  /* No cap: each level costs more, none are forbidden. The curve steepens faster than the damage grows
+     (lv^1.45 against 1.5x a level), so a level-10 tower is something the run pays for rather than the
+     default end state it was when damage grew 1.6x a level. */
+  TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * Math.pow(t.lv, 1.35)); };
   TD.prototype.upgrade = function () {
     const t = this.sel; if (!t || t === 'castle') return;
     const c = this.upCost(t); if (this.gold < c) return;
