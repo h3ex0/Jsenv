@@ -204,9 +204,12 @@
     ctx.globalAlpha = 1;
     const pk = PROJ_ART[s.style];
     if (pk && host && host.hasArt(pk)) { // the painted missile, spun along its own flight path
+      /* The art is a long arrow (4.3:1) and a bolt is 2:1, so a missile is sized by the length it reads on
+         screen, not by a height that made the arrow 78px long next to a 100px body. */
+      const a = (host.aspect && host.aspect(pk)) || 3, len = (s.style === 'arrow' ? 46 : 34) * z;
       ctx.save();
       ctx.globalCompositeOperation = 'source-over';
-      host.sprite(pk, s.x, s.y + 11 * z, 22 * z, { rot: ang, shadow: false });
+      host.sprite(pk, s.x, s.y + 4 * z, len / a, { rot: ang, shadow: false });
       ctx.restore();
       ctx.globalCompositeOperation = 'source-over';
       return;
