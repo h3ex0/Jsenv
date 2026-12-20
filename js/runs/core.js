@@ -243,7 +243,12 @@
     ctx.save();
     if (this.fx.shake > 0) ctx.translate(rand(-1, 1) * this.fx.shake * 0.5, rand(-1, 1) * this.fx.shake * 0.5);
     if (this.inst) this.inst.draw(ctx); else this.drawBg(0.6);
-    if (this.grid && this.grid.debug) window.RunGrid.draw(ctx, this.grid); // dev only: ?grid=1
+    if (this.grid && this.grid.debug) { // dev only: ?grid=1
+      // the field is scaled to fit its box, so the overlay needs the field-to-screen ratio to stay legible
+      const rect = this.canvas ? this.canvas.getBoundingClientRect() : null;
+      this.grid.tscale = rect && rect.width ? Math.max(1, W / rect.width) : 1;
+      window.RunGrid.draw(ctx, this.grid);
+    }
     this.anim.draw(ctx);
     this.drawFx(ctx);
     ctx.restore();
