@@ -14,10 +14,14 @@
   const GATE = 2, GROW = 1.15, MIN_LEAD = 2, WAVE_SIZE = 8, LULL = 8, WAVE_CAP = 6; // the camp is spent after six waves: a line that survives them always converts into a push // eight enemies, then an eight second gap // MIN_LEAD: px a unit must keep from its own castle // enemy reinforcements that may wait at their gate; a full gate hardens the next one out
   /* Every actor's size comes from the field height, so the whole lane zooms with the frame: 100px tall
      units on a 540 field, 133px on the 720 field a phone gets. */
-  const UNIT_H = Math.round(H * 0.185), CASTLE_ART_H = Math.round(H * 0.49), BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
+  const UNIT_H = Math.round(H * 0.115), CASTLE_ART_H = Math.round(H * 0.49), BOSS_SCALE = 1.6, CASTLE_SCALE = 1.45;
+  /* Every actor-relative piece of furniture - the health bar over a head, its tag, the level numeral - is
+     measured from the actor height, not from fixed pixels, so shrinking the yardstick does not leave a
+     big bar floating over a small body. ACT is that factor: 1 at the old 100 px unit, 0.62 at today's. */
+  const ACT = UNIT_H / 100;
   /* Missiles are the third size in the same family: they are drawn from the unit yardstick, not in fixed pixels,
      so an arrow reads as an arrow next to a body instead of a spear laid across the castle. */
-  const PROJ = Math.max(0.8, Math.min(1.15, UNIT_H / 120));
+  const PROJ = Math.max(0.35, Math.min(1.15, UNIT_H / 120));
   /* The castle's collision half-width and the art's half-width are separate: the art must sit inside the
      frame (keep.x = art half + margin) while the gate units walk out of stays a little narrower. */
   const CASTLE_HALF = 100, CASTLE_ART_HALF = Math.round(CASTLE_ART_H * 1.11 / 2);
@@ -945,15 +949,16 @@
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
         ctx.beginPath(); ctx.ellipse(u.x, cy, u.w * 0.72, u.h * 0.66, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
-      if (u.hp < u.max) h.anim.bar(u, u.x - 20, u.y - u.h - 8, 40, 4, u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
-      if (u.tag) h.label(u.tag, u.x, u.y - u.h - 22, 13, '#e2e8f0', 'center');
+      const bw = Math.max(18, Math.round(40 * ACT));
+      if (u.hp < u.max) h.anim.bar(u, u.x - bw / 2, u.y - u.h - Math.round(8 * ACT), bw, Math.max(3, Math.round(4 * ACT)), u.hp / u.max, u.side === 1 ? '#22c55e' : '#ef4444');
+      if (u.tag) h.label(u.tag, u.x, u.y - u.h - Math.round(20 * ACT), Math.max(10, Math.round(13 * ACT)), '#e2e8f0', 'center');
       if (u.side === 1 && u.lv > 0) { // your line wears its own level
         const cy = u.y - u.h * 0.45, r = u.h * 0.72;
         const g = ctx.createRadialGradient(u.x, cy, r * 0.2, u.x, cy, r);
         g.addColorStop(0, `rgba(52,211,153,${0.20 + 0.05 * Math.min(5, u.lv)})`); g.addColorStop(1, 'rgba(52,211,153,0)');
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
         ctx.beginPath(); ctx.ellipse(u.x, cy, u.w * 0.72, u.h * 0.66, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        h.label('Lv ' + u.lv, u.x, u.y - u.h - (u.tag ? 36 : 22), 12, '#6ee7b7', 'center');
+        h.label('Lv ' + u.lv, u.x, u.y - u.h - Math.round((u.tag ? 34 : 20) * ACT), Math.max(9, Math.round(12 * ACT)), '#6ee7b7', 'center');
       }
       if (u.rank > 1) { // a promoted mob wears its numeral and a purple aura
         const cy = u.y - u.h * 0.45, r = u.h * 0.78;
@@ -961,7 +966,7 @@
         g.addColorStop(0, 'rgba(240,171,252,.30)'); g.addColorStop(1, 'rgba(240,171,252,0)');
         ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g;
         ctx.beginPath(); ctx.ellipse(u.x, cy, u.w * 0.75, u.h * 0.68, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-        h.label(['', 'I', 'II', 'III', 'IV', 'V'][u.rank], u.x, u.y - u.h - 40, 15, '#f0abfc', 'center');
+        h.label(['', 'I', 'II', 'III', 'IV', 'V'][u.rank], u.x, u.y - u.h - Math.round(36 * ACT), Math.max(10, Math.round(15 * ACT)), '#f0abfc', 'center');
       }
       if (u.boss && u.windup > 0) { // the slam is readable before it lands, not after
         const r = 155, p = u.windup;
@@ -980,7 +985,7 @@
       }
       if (u.fly) { // a shadow on the ground so it reads as airborne
         ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath();
-        ctx.ellipse(u.x, u.y - 3, u.w * 0.5, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        ctx.ellipse(u.x, u.y - 3, u.w * 0.5, Math.max(4, 6 * ACT), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
     }
     // HUD
