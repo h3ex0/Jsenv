@@ -503,7 +503,7 @@
         </div>
         <div class="col">
           <div class="panel"><h2>How a run works</h2>
-            <p class="muted small" style="margin:0 0 8px">Every unit, tower and ability is open from the first run. Gold is earned inside the run and spent inside the run. The Armory on the left is the only thing that carries over, and it is paid for with what runs earn.</p>
+            <p class="muted small" style="margin:0 0 8px">Your first three troops are there from the first second; the caster, the healer and the siege crew open during the run as the fight goes on. Every win in a world brings its troops in 15 seconds earlier. Gold is earned inside the run and spent inside the run, and the Armory on the left is the only thing that carries over.</p>
             <p class="muted small" style="margin:0">Nothing here ticks while you are away.</p>
           </div>
         </div>

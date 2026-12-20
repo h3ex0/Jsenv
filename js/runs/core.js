@@ -87,7 +87,6 @@
   };
   Host.prototype.run = function () { return rs(this.id); };
   Host.prototype.metaLv = function (k) { return this.run().meta[k] || 0; };
-  /* The camp is gone: every unit is unlocked from the first run and nothing is earned while away. */
   Host.prototype.owned = function (tier) { return 1; };
   Host.prototype.recruitBonus = function (tier) { return 1; };
   Host.prototype.prestigeBonus = function () { return 1 + 0.1 * E.st(this.id).pts; };
@@ -208,6 +207,7 @@
         <div class="result-score">${E.fmt(score)}<small>score</small>${newBest ? '<span class="newbest">NEW BEST</span>' : ''}</div>
         <div class="result-lines">${(res.lines || []).map(([a, b]) => `<span>${esc(a)}</span><b>${esc(b)}</b>`).join('')}</div>
         <div class="result-reward">+${E.fmt(reward)} ${d.curIcon} ${esc(d.cur)} earned this run${res.win && r.maxLevel > r.level ? ` · Level ${r.maxLevel} unlocked` : ''}</div>
+        ${res.win ? `<div class="result-reward unlock">⚡ This world's troops now open ${Math.min(9, r.wins) * 15}s earlier (${r.wins} ${r.wins === 1 ? 'win' : 'wins'} here)</div>` : ''}
         ${res.extra ? `<div class="result-reward asc">${esc(res.extra)}</div>` : ''}
         <div class="row center">
           ${res.win && r.maxLevel > r.level ? `<button class="btn primary" data-act="next">Next level ▶</button>` : ''}

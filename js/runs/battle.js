@@ -100,6 +100,7 @@
     this.aiming = -1; this.rallyT = 0; this.frostT = 0; this.castT = [0, 0, 0, 0];
     this.evIdx = 0; this.surgeEvT = 0; this.rushEvT = 0; this.waveN = 1; this.waveLeft = WAVE_SIZE; this.lullT = 0;
     this.emUses = { holdgate: 0, repair: 0 }; this.holdT = 0; this.breachSeen = false;
+    this.unlockSeen = UNITS.map((u, t) => this.unlockAt(t) <= 0);
     this.over = false;
     this.field = Object.assign({ skyA: null, skyB: null, groundA: null, groundB: null, motif: null, castleHue: null },
       (window.RUN_THEMES[host.id] || {}).lane || {});
@@ -115,7 +116,15 @@
     const big = base * GROW, lead = space - (big * sum + 5 * gap);
     return lead >= MIN_LEAD ? { uh: big, gap, lead } : { uh: base, gap, lead: gap };
   };
-  Battle.prototype.unlocked = function (t) { return t < FREE_TIERS || this.h.owned(t) > 0; };
+  /* Troops arrive during the run, not all at once: the basic line is there from the first second and the stronger
+     kinds open as the fight goes on, so a new player starts with enough and still has something to unlock.
+     Winning in a world is what keeps it: every win there brings its troops in 15 s earlier, down to nothing. */
+  const UNLOCK_AT = [0, 0, 0, 45, 90, 135];
+  Battle.prototype.unlockAt = function (t) { return Math.max(0, (UNLOCK_AT[t] || 0) - 15 * (this.h.run().wins || 0)); };
+  Battle.prototype.unlocked = function (t) { return this.t >= this.unlockAt(t); };
+  Battle.prototype.lockText = function (t) { return Math.ceil(Math.max(0, this.unlockAt(t) - this.t)) + 's'; };
+  /* A bought level changes how the unit looks, not only its numbers: 1 base, 2 at level 3, 3 at level 6. */
+  Battle.prototype.unitTier = function (t) { const lv = this.ulvl[t] || 0; return lv >= 6 ? 3 : lv >= 3 ? 2 : 1; };
   /* Every unit of the same kind that takes the field makes the next one dearer, so a single-button
      spam starves itself while a mixed line keeps its price. */
   /* Per-unit levels: every line of yours levels on its own, paid from gold earned in this run. */
@@ -123,7 +132,8 @@
   /* The numbers on the card, at the line's current level, so a level you buy is visible before you send it. */
   Battle.prototype.statsLine = function (t) {
     const u = UNITS[t], m = this.lvlMult(this.ulvl[t] || 0);
-    return `${Math.round(u.hp * m.hp)} HP · ${Math.round(u.dmg * m.dmg)} dmg`;
+    const tier = this.unitTier(t);
+    return `${Math.round(u.hp * m.hp)} HP · ${Math.round(u.dmg * m.dmg)} dmg${tier > 1 ? ' · T' + tier : ''}`;
   };
   Battle.prototype.upCost = function (t) { return Math.round(UNITS[t].cost * 0.6 * Math.pow(1.45, this.ulvl[t] || 0)); };
   Battle.prototype.upgradeUnit = function (t) {
@@ -141,7 +151,8 @@
   };
   Battle.prototype.costOf = function (t) { return UNITS[t].cost; }; // flat: you are limited by income and by the lane, not by a tax on pressing the button
   Battle.prototype.deploy = function (t) {
-    if (this.over || !this.unlocked(t)) return;
+    if (this.over) return;
+    if (!this.unlocked(t)) { this.h.text(160, GROUND - 120, `Locked: ${this.lockText(t).toLowerCase()}`, '#fca5a5', 14); return; }
     const u = UNITS[t], c = this.costOf(t);
     if (this.gold < c) { this.h.text(160, GROUND - 120, 'Not enough gold', '#fca5a5', 14); return; }
     this.gold -= c; this.sent[t]++;
@@ -350,7 +361,7 @@
       <div class="tb-card" role="button" tabindex="0" data-tool="u${t}" title="${esc(d.gens[t].name)}: ${ROLES[t]}">
         <span class="tb-key">${t + 1}</span>
         <img src="assets/sprites/${d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${d.gens[t].icon}')">
-        <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-stats" data-stats="${t}">${this.statsLine(t)}</span><span class="tb-cost" data-cost="${t}">${this.costOf(t)}</span>
+        <b>${esc(d.gens[t].name)}</b><small>${ROLES[t]}</small><span class="tb-stats" data-stats="${t}">${this.statsLine(t)}</span><span class="tb-cost" data-cost="${t}">${this.unlocked(t) ? this.costOf(t) : '🔒 ' + this.lockText(t)}</span>
         <button type="button" class="tb-lvl" data-uup="${t}" title="Level up ${esc(d.gens[t].name)} (Shift+${t + 1}): +30% HP, +28% damage, +6% speed, applies to units already out">${this.upLabel(t)}</button>
       </div>`).join('')}</div>
       <div class="tb-group">
@@ -421,7 +432,7 @@
         b.style.cursor = off ? 'not-allowed' : 'pointer'; b.style.transform = off ? 'none' : ''; b.style.boxShadow = off ? 'none' : '';
         for (const ch of b.children) if (!ch.matches('[data-uup]')) ch.style.opacity = off ? '.5' : '';
       }
-      const c = b.querySelector('[data-cost]'); if (c) { const txt = '' + this.costOf(t); if (c.textContent !== txt) c.textContent = txt; } });
+      const c = b.querySelector('[data-cost]'); if (c) { const txt = this.unlocked(t) ? '' + this.costOf(t) : '🔒 ' + this.lockText(t); if (c.textContent !== txt) c.textContent = txt; } });
     const dr = tb.querySelector('[data-tool="drill"]');
     dr.disabled = this.gold < this.drillCost();
     dr.querySelector('[data-drill]').textContent = `+12% all units (level ${this.drillLv})`;
@@ -483,6 +494,14 @@
     // Enemies arrive in waves of WAVE_SIZE with a lull after each. Without the lull the stream never
     // stopped, so there was always a live enemy ahead and the player's line could never advance: the
     // enemy fortress stayed untouched for 425 seconds of measured play. The gap is the window to push.
+    // a troop opening is an event: say so, once, at the moment the card unlocks
+    for (let t = 0; t < UNITS.length; t++) {
+      if (this.unlockAt(t) > 0 && this.t >= this.unlockAt(t) && !this.unlockSeen[t]) {
+        this.unlockSeen[t] = true;
+        this.h.banner('NEW TROOP', `${this.d.gens[t].name} unlocked`, '#a7f3d0');
+        this.h.burst(this.keep.x + 90, GROUND - 120, 18, `hsl(${this.d.hue} 90% 70%)`, 220);
+      }
+    }
     this.events(dt);
     if (this.lullT > 0) {
       this.lullT -= dt;
@@ -836,7 +855,11 @@
     }
     const all = this.units.concat(this.foes).sort((a, b) => a.y - b.y);
     for (const u of all) {
-      h.anim.sprite(this.unitFrame(u), u, u.x, u.y, u.h, { glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 });
+      const tier = u.tier == null ? 1 : this.unitTier(u.tier);
+      const look = { glow: u.boss ? 'rgba(255,60,60,.8)' : 'rgba(0,0,0,.85)', glowSize: u.boss ? 30 : 10 };
+      if (tier === 2) { look.tint = 'saturate(1.18) brightness(1.07)'; look.glow = 'rgba(253,224,71,.5)'; look.glowSize = 16; }
+      else if (tier === 3) { look.tint = 'saturate(1.3) brightness(1.14)'; look.glow = 'rgba(253,224,71,.85)'; look.glowSize = 26; }
+      h.anim.sprite(this.unitFrame(u), u, u.x, u.y, u.h * (tier === 3 ? 1.07 : 1), look);
       // abilities read on the units themselves: a chilled enemy turns blue, a rallied line glows gold
       if (u.side === 1 && this.rallyT > 0) {
         const cy = u.y - u.h * 0.45, r = u.h * 0.8;
