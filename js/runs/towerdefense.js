@@ -23,20 +23,32 @@
   /* Every tower picks a path at level 4: two named builds per tower, and the choice is visible on the
      tower and in its panel, so a run is a plan rather than a pile of the same turret. */
   const PATHS = {
-    u0: [{ k: 'rapid', name: 'Rapid Fire', desc: 'fires in 60% of the time', mod: { rate: 0.6 } },
-      { k: 'heavy', name: 'Heavy Bolts', desc: '+80% damage', mod: { dmg: 1.8 } }],
-    u1: [{ k: 'pierce', name: 'Piercer', desc: '+70% damage', mod: { dmg: 1.7 } },
-      { k: 'sight', name: 'Longshot', desc: '+45% range', mod: { range: 1.45 } }],
-    u2: [{ k: 'deep', name: 'Deep Freeze', desc: '+50% damage, longer slow', mod: { dmg: 1.5, slow: 2.4 } },
-      { k: 'nova', name: 'Frost Nova', desc: '+35% range', mod: { range: 1.35 } }],
-    u3: [{ k: 'siege', name: 'Siege', desc: '+30% damage, +50% splash', mod: { dmg: 1.3, splash: 1.5 } },
-      { k: 'cluster', name: 'Cluster', desc: '+80% splash, fires faster', mod: { rate: 0.75, splash: 1.8 } }],
-    u4: [{ k: 'storm', name: 'Storm', desc: '+3 chain jumps', mod: { chains: 3 } },
-      { k: 'volt', name: 'Volt', desc: '+80% damage', mod: { dmg: 1.8 } }],
-    u5: [{ k: 'command', name: 'Command', desc: '+0.2 boost to towers in range', mod: { boost: 0.2 } },
-      { k: 'wide', name: 'Wide Aura', desc: '+50% range', mod: { range: 1.5 } }]
+    u0: [{ k: 'rapid', name: 'Rapid Fire', desc: 'fires in 60% of the time', mod: { rate: 0.6 },
+      cap: { name: 'Gatling', desc: 'fires in 70% of that time again', mod: { rate: 0.7, dmg: 1.15 } } },
+      { k: 'heavy', name: 'Heavy Bolts', desc: '+80% damage', mod: { dmg: 1.8 },
+      cap: { name: 'Siege Bolts', desc: '+35% damage again', mod: { dmg: 1.35 } } }],
+    u1: [{ k: 'pierce', name: 'Piercer', desc: '+70% damage', mod: { dmg: 1.7 },
+      cap: { name: 'Railspike', desc: '+30% damage again', mod: { dmg: 1.3 } } },
+      { k: 'sight', name: 'Longshot', desc: '+45% range', mod: { range: 1.45 },
+      cap: { name: 'Overwatch', desc: '+25% range again', mod: { range: 1.25 } } }],
+    u2: [{ k: 'deep', name: 'Deep Freeze', desc: '+50% damage, longer slow', mod: { dmg: 1.5, slow: 2.4 },
+      cap: { name: 'Absolute Zero', desc: '+20% damage, slower still', mod: { dmg: 1.2, slow: 2.8 } } },
+      { k: 'nova', name: 'Frost Nova', desc: '+35% range', mod: { range: 1.35 },
+      cap: { name: 'Blizzard', desc: '+30% range again', mod: { range: 1.3 } } }],
+    u3: [{ k: 'siege', name: 'Siege', desc: '+30% damage, +50% splash', mod: { dmg: 1.3, splash: 1.5 },
+      cap: { name: 'Siegebreaker', desc: '+25% damage, +30% splash', mod: { dmg: 1.25, splash: 1.3 } } },
+      { k: 'cluster', name: 'Cluster', desc: '+80% splash, fires faster', mod: { rate: 0.75, splash: 1.8 },
+      cap: { name: 'Cluster Storm', desc: 'fires faster again, +30% splash', mod: { rate: 0.8, splash: 1.3 } } }],
+    u4: [{ k: 'storm', name: 'Storm', desc: '+3 chain jumps', mod: { chains: 3 },
+      cap: { name: 'Thunderhead', desc: '+2 jumps, +20% damage', mod: { chains: 2, dmg: 1.2 } } },
+      { k: 'volt', name: 'Volt', desc: '+80% damage', mod: { dmg: 1.8 },
+      cap: { name: 'High Voltage', desc: '+35% damage again', mod: { dmg: 1.35 } } }],
+    u5: [{ k: 'command', name: 'Command', desc: '+0.2 boost to towers in range', mod: { boost: 0.2 },
+      cap: { name: 'War Room', desc: '+0.15 boost again', mod: { boost: 0.15 } } },
+      { k: 'wide', name: 'Wide Aura', desc: '+50% range', mod: { range: 1.5 },
+      cap: { name: 'Beacon', desc: '+30% range again', mod: { range: 1.3 } } }]
   };
-  const PATH_LV = 4;
+  const PATH_LV = 4, CAP_LV = 8;
   function buildPath() {
     PATH = LAYOUTS[TD_LAYOUT] || LAYOUTS[0];
     const pts = PATH.map(([c, r]) => [c * T + T / 2, r * T + T / 2]);
@@ -313,7 +325,8 @@
         const pick = this.pathUp(t)
           ? `<small class="muted">Level ${PATH_LV}: choose this tower's build (permanent)</small>` + PATHS['u' + t.type].map((pp, i) =>
             `<button class="btn tiny path" data-tool="path:${pp.k}">${i ? '②' : '①'} ${esc(pp.name)}<small>${esc(pp.desc)}</small></button>`).join('')
-          : `<small class="muted">${path ? esc(path.name) + ' build · ' : ''}next level: ${grow}</small>`;
+          : `<small class="muted">${path ? esc(path.name) + ' build · ' : ''}next level: ${grow}</small>`
+            + (path && path.cap ? `<small class="muted" style="color:${t.lv >= CAP_LV ? '#a7f3d0' : '#fde68a'}">${t.lv >= CAP_LV ? '✦ ' + esc(path.cap.name) + ' - ' + esc(path.cap.desc) : 'Level ' + CAP_LV + ' capstone: ' + esc(path.cap.name) + ' (' + esc(path.cap.desc) + ')'}</small>` : '');
         sel.innerHTML = `<b><img class="ui-ic" src="assets/ui/level.png" alt="" onerror="this.style.display='none'"> ${esc(nm)} · Lv ${t.lv}${path ? ' · ' + esc(path.name) : ''}</b>
           ${t.disabledT > 0 ? `<small class="muted" style="color:#fca5a5">Knocked out by a sapper: back in ${Math.ceil(t.disabledT)}s</small>` : ''}
           ${pick}
@@ -329,7 +342,9 @@
   TD.prototype.pathOf = function (t) { return t.path ? PATHS['u' + t.type].find((p) => p.k === t.path) : null; };
   TD.prototype.stats = function (t, lv) {
     const d = TOWERS[t.type], L = lv == null ? t.lv : lv, k = Math.pow(1.6, L - 1);
-    const pm = (this.pathOf(t) || { mod: {} }).mod;
+    const pt = this.pathOf(t) || { mod: {} };
+    // the capstone stacks on the build the tower took at level 4, once it reaches level 8
+    const pm = (L >= CAP_LV && pt.cap) ? mergeMod(pt.mod, pt.cap.mod) : pt.mod;
     // support towers in range add their boost (each upgrade level adds half again)
     let boost = 1;
     for (const a of this.towers) if (a !== t && TOWERS[a.type].kind === 'aura' && Math.hypot(a.x - t.x, a.y - t.y) <= this.auraRange(a)) boost += (TOWERS[a.type].boost + ((this.pathOf(a) || { mod: {} }).mod.boost || 0)) * (1 + 0.5 * (a.lv - 1));
@@ -338,6 +353,18 @@
       kind: d.kind, slow: d.slow ? (pm.slow || d.slow) : 0, splash: d.splash ? d.splash * (pm.splash || 1) : 0, chains: (d.chains || 0) + (pm.chains || 0), boost: boost > 1 };
   };
   TD.prototype.pathUp = function (t) { return t.lv >= PATH_LV && !t.path; };
+  /* Two sets of modifiers on one tower: multipliers multiply, the additive ones add, and a slow takes
+     the longer of the two, so a capstone sharpens the build instead of replacing it. */
+  function mergeMod(a, b) {
+    const o = Object.assign({}, a);
+    for (const k in b) {
+      if (k === 'chains' || k === 'boost') o[k] = (o[k] || 0) + b[k];
+      else if (k === 'slow') o[k] = Math.max(o[k] || 0, b[k]);
+      else o[k] = (o[k] == null ? 1 : o[k]) * b[k];
+    }
+    return o;
+  }
+  TD.prototype.capstone = function (t) { const pt = this.pathOf(t); return pt && pt.cap ? pt.cap : null; };
   TD.prototype.auraRange = function (a, lv) { const L = lv == null ? a.lv : lv; return TOWERS[a.type].range * (1 + 0.1 * (L - 1)) * ((this.pathOf(a) || { mod: {} }).mod.range || 1); };
   TD.prototype.update = function (dt) {
     if (this.over) return;
@@ -598,6 +625,10 @@
       }
       const pt = this.pathOf(t);
       if (pt) { ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(t.x + 22, t.y - 18, 9, 0, Math.PI * 2); ctx.fill(); this.h.label(pt.name[0], t.x + 22, t.y - 18, 12, '#a7f3d0', 'center'); }
+      if (pt && pt.cap && t.lv >= CAP_LV) { // a capstone tower wears a star, so the board shows which ones are finished
+        ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.beginPath(); ctx.arc(t.x + 22, t.y - 38, 8, 0, Math.PI * 2); ctx.fill();
+        this.h.label('✦', t.x + 22, t.y - 38, 12, '#fde68a', 'center');
+      }
       if (s.boost) { ctx.fillStyle = `hsl(${hue} 95% 70%)`; ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'center'; ctx.fillText('▲', t.x + 20, t.y - 22); }
       for (let i = 0; i < t.lv; i++) { ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(t.x - 10 + i * 10, t.y + 36, 3, 0, Math.PI * 2); ctx.fill(); }
     }

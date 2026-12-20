@@ -383,12 +383,22 @@
     const a = Math.min(1, b.life * 2, (2.2 - b.life) * 6), y = H * 0.34;
     // the band sweeps across the field instead of appearing all at once
     const sweep = Math.min(1, (2.2 - b.life) / 0.34);
+    /* The sweep clips the band only. The words are drawn afterwards, unclipped, or a banner that is still
+       sweeping has its own title cut at the sweep edge. */
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, y - 40, W * sweep, 84); ctx.clip();
     ctx.globalAlpha = a;
+    ctx.beginPath(); ctx.rect(0, y - 40, W * sweep, 84); ctx.clip();
     const g = ctx.createLinearGradient(0, 0, W, 0);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, y - 36, W, 76);
+    if (sweep < 1) { // a bright edge rides the front of the sweep
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(W * sweep - 3, y - 40, 3, 84);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = a;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     /* A banner never runs off the field: the title and its line step down in size until they fit.
        Before this, a long second line was simply cut at the right edge. */
@@ -401,13 +411,8 @@
     fit(b.title, 36, '900', W - 80);
     ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
     ctx.strokeText(b.title, W / 2, y - 6); ctx.fillStyle = b.color || '#fff'; ctx.fillText(b.title, W / 2, y - 6);
-    if (sweep < 1) { // a bright edge rides the front of the sweep
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(W * sweep - 3, y - 40, 3, 84);
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    ctx.restore();
     fit(b.sub || '', 14, '700', W - 48); ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, y + 23);
+    ctx.restore();
     ctx.globalAlpha = 1;
   };
 
