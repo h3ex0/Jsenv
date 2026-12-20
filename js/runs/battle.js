@@ -718,12 +718,37 @@
         ctx.fillRect(x - w / 2 - 14, y - hh, w + 28, 10); ctx.fillRect(x - w / 2 - 6, y - hh + 34, w + 12, 7);
       }
     } else if (motif === 'columns') {
-      for (let i = 0; i < 9; i++) {
-        const x = 60 + i * (W - 120) / 8 + seed(i) * 20, hh = 130 + seed(i + 2) * 90, w = 20 + seed(i + 6) * 8;
-        ctx.fillRect(x - w / 2, y - hh, w, hh);
-        ctx.fillRect(x - w / 2 - 7, y - hh - 12, w + 14, 12);
-        ctx.fillRect(x - w / 2 - 5, y - 10, w + 10, 10);
+      /* A temple front standing back from the lane, not blocks standing in it: a colonnade with capitals, an
+         entablature and a low pediment over it, in cool stone at low contrast so the units read in front. */
+      // It stands back on a terrace a little above the lane floor, so it reads as distance behind the fight.
+      const base = y - 46, top = base - 118, n = 6, x0 = W * 0.16, x1 = W * 0.84, gap = (x1 - x0) / (n - 1), w = 16;
+      const sg = ctx.createRadialGradient(W * 0.5, base + 14, 20, W * 0.5, base + 14, W * 0.46);
+      sg.addColorStop(0, 'rgba(10,14,26,.28)'); sg.addColorStop(1, 'rgba(10,14,26,0)');
+      ctx.fillStyle = sg; ctx.fillRect(0, base - 30, W, 80);
+      // the steps it stands on
+      for (let st = 0; st < 3; st++) { ctx.fillStyle = `rgba(196,206,228,${0.16 - st * 0.035})`; ctx.fillRect(x0 - 46 - st * 8, base - 10 + st * 4, (x1 - x0) + 92 + st * 16, 4); }
+      // the colonnade: fluted shafts, a capital above and a base below
+      for (let i = 0; i < n; i++) {
+        const x = x0 + i * gap;
+        const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+        g.addColorStop(0, 'rgba(150,164,192,.30)'); g.addColorStop(0.42, 'rgba(226,234,250,.42)'); g.addColorStop(1, 'rgba(132,146,176,.28)');
+        ctx.fillStyle = g; ctx.fillRect(x - w / 2, top, w, base - 10 - top);
+        ctx.fillStyle = 'rgba(24,30,46,.22)';
+        for (let f = 1; f < 4; f++) ctx.fillRect(x - w / 2 + f * w / 4, top + 5, 1.6, base - 22 - top);
+        ctx.fillStyle = 'rgba(232,238,252,.40)';
+        ctx.fillRect(x - w / 2 - 6, top - 10, w + 12, 10);   // capital
+        ctx.fillRect(x - w / 2 - 5, base - 16, w + 10, 8);   // base
       }
+      // entablature and a low pediment, only over the colonnade, with a shadow under the stone
+      const ew = (x1 - x0) + 68, ex = x0 - 34;
+      const eg = ctx.createLinearGradient(0, top - 34, 0, top - 10);
+      eg.addColorStop(0, 'rgba(236,242,254,.26)'); eg.addColorStop(1, 'rgba(150,164,196,.16)');
+      ctx.fillStyle = eg; ctx.fillRect(ex, top - 34, ew, 24);
+      ctx.fillStyle = 'rgba(12,16,28,.26)'; ctx.fillRect(ex, top - 12, ew, 4);
+      const pg = ctx.createLinearGradient(0, top - 76, 0, top - 34);
+      pg.addColorStop(0, 'rgba(240,246,255,.30)'); pg.addColorStop(1, 'rgba(160,174,204,.18)');
+      ctx.fillStyle = pg;
+      ctx.beginPath(); ctx.moveTo(ex + ew * 0.06, top - 34); ctx.lineTo((x0 + x1) / 2, top - 76); ctx.lineTo(ex + ew * 0.94, top - 34); ctx.closePath(); ctx.fill();
     } else if (motif === 'pipes') {
       for (let i = 0; i < 7; i++) { // industrial stacks in clusters, tallest in the middle of each cluster
         const cx = 70 + seed(i + 9) * (W - 140);
