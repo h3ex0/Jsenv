@@ -65,13 +65,13 @@
     healer: { hp: 95, dmg: 6, rate: 1.4, range: 48, speed: 38, h: 78, gold: 22, art: 'f8', heal: 10, tag: '✚' },
     flyer: { hp: 72, dmg: 11, rate: 1.0, range: 52, speed: 80, h: 66, gold: 20, art: 'f6', fly: true, tag: '🪶' },
     juggernaut: { hp: 420, dmg: 26, rate: 1.5, range: 58, speed: 22, h: 110, gold: 40, art: 'f4', armor: 0.35, tag: '🗿' },
-    warlock: { hp: 110, dmg: 22, rate: 1.4, range: 190, speed: 34, h: 80, gold: 34, art: 'f10', ranged: true, splash: 60, tag: '🔮' },
+    warlock: { hp: 110, dmg: 22, rate: 1.4, range: 235, speed: 34, h: 80, gold: 34, art: 'f10', ranged: true, splash: 60, tag: '🔮' },
     bomber: { hp: 85, dmg: 8, rate: 1.0, range: 44, speed: 92, h: 74, gold: 26, art: 'f2', bomb: 74, tag: '💣' },
     splitter: { hp: 165, dmg: 12, rate: 1.1, range: 52, speed: 46, h: 84, gold: 28, art: 'f3', split: 2, tag: '🧬' },
     banner: { hp: 140, dmg: 8, rate: 1.2, range: 50, speed: 34, h: 86, gold: 32, art: 'f9', tag: 'BANNER' },
     /* The sapper is the one enemy your front line does not stop: it runs past the fight and blows a hole
        in your wall. The shaman is the opposite - it keeps the line in front of you alive. */
-    sapper: { hp: 165, dmg: 0, rate: 1, range: 0, speed: 132, h: 62, gold: 22, art: 'f2', tag: '💣', sapper: true, bombDmg: 110, shield: 150 },
+    sapper: { hp: 165, dmg: 0, rate: 1, range: 0, speed: 165, h: 62, gold: 22, art: 'f2', tag: '💣', sapper: true, bombDmg: 215, shield: 150 },
     shaman: { hp: 115, dmg: 9, rate: 1.2, range: 50, speed: 40, h: 78, gold: 26, art: 'f8', heal: 15, tag: '🪬' }
   };
   /* Per world enemy strength. The five lane worlds share this engine, and the same player line walks Gladiator
@@ -125,7 +125,7 @@
        conservative and an aggressive line, the second one leaving a third of the wall standing. Income now
        follows the difficulty at its square root - half the wall's growth - so each level stays harder than the
        last instead of flattening, but the ladder can still be climbed. */
-    this.income = 14 * (1 + 0.1 * m('tactics')) * Math.sqrt(this.diff);
+    this.income = 14 * (1 + 0.1 * m('tactics')) * Math.pow(this.diff, INCOME_K);
     this.incLv = 0; this.drillLv = 0; this.fortLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: G.lane.keepX, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in
@@ -133,7 +133,7 @@
        Each value is set so a competent line clears at about 1.5x the time an untouched keep survives there. */
     const FORT = { eldoria: 4200, samurai: 3200, necropolis: 2500, gladiator: 3200, olympus: 2300 };
     const kd = DIFF_BASE * Math.pow(this.diff, DIFF_K);
-    const fortHP = (FORT[host.id] || 3200) * Math.pow(kd, 0.5);
+    const fortHP = (FORT[host.id] || 3200) * Math.pow(kd, FORT_K);
     this.fort = { hp: fortHP, max: fortHP, x: G.lane.fortX, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
     /* Each unit line carries its own level. It used to live only in this instance, so every new level -
@@ -171,6 +171,15 @@
   /* How much of the level's 1.35 multiplier the enemy gets at all: below 1 the ladder climbs in smaller steps,
      so a level can be a real step up without the whole ladder being three playable steps and three walls. */
   const DIFF_K = 0.75, DIFF_BASE = 0.85;
+  /* How much of the level's multiplier the enemy fortress takes. Below the HP exponent the enemy wall gets
+     relatively cheaper every level, so a high level wins by grinding it down instead of being harder. */
+  const FORT_K = 0.8;
+  /* How fast the player's income follows the level. It used to be the square root of the level multiplier,
+     which is almost exactly the rate the enemy's health grows at, so the player's economy kept pace with the
+     enemy everywhere and the ladder had no slope - a level was won or lost on a detail, not on the step.
+     At 0.37 the enemy's health and the player's income actually cross: every level the line falls a little
+     further behind, which is what makes a band of win rates possible. */
+  const INCOME_K = 0.37;
   Battle.prototype.unlockAt = function (t) { return Math.max(0, (UNLOCK_AT[t] || 0) - 15 * (this.h.run().wins || 0)); };
   Battle.prototype.unlocked = function (t) { return this.t >= this.unlockAt(t); };
   Battle.prototype.lockText = function (t) { return Math.ceil(Math.max(0, this.unlockAt(t) - this.t)) + 's'; };
@@ -263,7 +272,9 @@
     if (t > 88) pool.push('bomber');
     if (t > 50) pool.push('f1');
     if (t > 70 && Math.random() < 0.5) pool.push('banner'); // low weight: half a slot in a pool of a dozen
-    if (t > 62) pool.push('sapper');
+    if (t > 22) pool.push('sapper');
+    if (t > 55) pool.push('sapper');
+    if (t > 95) pool.push('sapper');
     if (t > 84) pool.push('shaman');
     if (lightOnly) { const light = pool.filter((k) => !HEAVY[k]); return light[Math.floor(Math.random() * light.length)]; }
     return pool[Math.floor(Math.random() * pool.length)];
