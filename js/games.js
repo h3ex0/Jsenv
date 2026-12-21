@@ -257,7 +257,23 @@ window.GAMES = [
     adj: 'Blistering', perks: ['Anvil rights', 'Forge lease', 'Masterwork seal'],
     prestige: 'Renown', boss: 'The cold iron', twist: 'combo',
     lore: 'One anvil, one hammer, and a rhythm worth keeping.',
-    chat: ['hit it while its hot', 'my arm is done', 'that combo tho'] }
+    chat: ['hit it while its hot', 'my arm is done', 'that combo tho'] },
+
+  { id: 'kiln', name: 'Kiln', icon: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.6 7.2c0-2.7 1.9-4.6 4.4-4.6s4.4 1.9 4.4 4.6v3.4c0 1.4-1.9 2.4-4.4 2.4s-4.4-1-4.4-2.4V7.2z" fill="#b45309"/><path d="M6 7.6c0-.9.9-1.5.9-2.4.9.7 1.9 1.5 1.9 2.6 0 .9-.7 1.5-1.4 1.5S6 8.5 6 7.6z" fill="#fb923c"/></svg>', genre: 'Pottery', cat: 'Historical', hue: 24,
+    cur: 'Pots', curIcon: '', click: 'Stoke the kiln', clickIcon: '',
+    gens: ['Taller kiln', 'Sifted clay', 'Draught door', 'Salt glaze', 'Second chamber', 'Master potter'],
+    adj: 'Smouldering', perks: ['Kiln rights', 'Clay seam', 'Royal warrant'],
+    prestige: 'Renown', boss: 'The cold snap', twist: 'combo',
+    lore: 'Every batch is a bet: the hotter it gets, the more it is worth, and the likelier it cracks.',
+    chat: ['banked at twelve, felt like a hero', 'cracked a nineteen, i need a minute', 'the odds are on the gauge, read them'] },
+
+  { id: 'mycel', name: 'Mycelium', icon: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 2c2.9 0 5.4 1.7 5.4 3.7 0 .7-.6 1.1-1.4 1.1H4c-.8 0-1.4-.4-1.4-1.1C2.6 3.7 5.1 2 8 2z" fill="#4ade80"/><path d="M6.4 6.9h3.2v3.4c0 1.1-.6 1.8-1.6 1.8s-1.6-.7-1.6-1.8z" fill="#e2e8f0"/><path d="M2 12.8c2-1.1 4-1.1 6 0s4 1.1 6 0" fill="none" stroke="#a7f3d0" stroke-width="1.1" stroke-linecap="round"/></svg>', genre: 'Fungal Grove', cat: 'Fantasy', hue: 145,
+    cur: 'Nutrients', curIcon: '', click: 'Seed a cell', clickIcon: '',
+    gens: ['Rich compost', 'Deep roots', 'Wide hyphae', 'Spore burst', 'Damp cellar', 'Mother spore'],
+    adj: 'Sprawling', perks: ['Spore jar', 'Old log', 'Elder grove'],
+    prestige: 'Seasons', boss: 'The dry rot', twist: 'golden',
+    lore: 'A bed of cells: every spore pays for the neighbours it touches, so the middle is worth more than the edge.',
+    chat: ['middle cell first, always', 'corners are a trap', 'chained the whole bed, look at it go'] }
 ];
 
 /* Combat + forge flavour per game:
@@ -311,7 +327,7 @@ window.GAME_GEAR = {
     // endless siege with ascension
     ironforge: 'siege', feralwilds: 'siege', chronowardens: 'siege',
     // clickers
-    coincask: 'biz', sparkforge: 'tap'
+    coincask: 'biz', sparkforge: 'tap', kiln: 'kiln', mycel: 'mycel'
   };
   window.GAMES.forEach((g) => { if (ENGINES[g.id]) g.engine = ENGINES[g.id]; });
 })();
