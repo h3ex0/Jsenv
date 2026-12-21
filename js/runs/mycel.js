@@ -268,15 +268,15 @@
     this.lane = wideM0 ? 46 : 64;
     this.cs = Math.min(wideM0 ? W * 0.12 : W * 0.21, (H - 236 - this.lane) / N);
     const wideM = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; this.gx = wideM ? W * 0.06 : Math.round((W - N * this.cs) / 2);
+    this.gy = 214;
     /* a crate can never sit on a cell: if a relayout moved the bed under one, it is nudged into the lane */
     if (this.crate) {
-      const laneY = this.gy + N * this.cs + 4 + this.crate.s * 0.5;
+      const half = this.crate.s * 0.62;
+      const laneY = this.gy + N * this.cs + 4 + half;
       if (this.crate.y < laneY) this.crate.y = laneY;
-      const x0 = this.gx + this.crate.s * 0.5, x1 = this.gx + N * this.cs - this.crate.s * 0.5;
-      if (this.crate.x < x0) this.crate.x = x0;
-      if (this.crate.x > x1) this.crate.x = x1;
+      const x0 = this.gx + half, x1 = this.gx + N * this.cs - half;
+      if (x1 > x0) { if (this.crate.x < x0) this.crate.x = x0; if (this.crate.x > x1) this.crate.x = x1; }
     }
-    this.gy = 214;
     const bw = N * this.cs;
     /* the bed */
     ctx.save();
