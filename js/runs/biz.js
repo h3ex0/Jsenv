@@ -8,13 +8,40 @@
   'use strict';
   const { W, H, esc } = window.RunHost;
   const BIZ = [
-    { n: 'Lemon stall', i: '🍋', cost: 10, rate: 0.5 },
-    { n: 'Bakery', i: '🥖', cost: 60, rate: 2 },
-    { n: 'Smithy', i: '⚒️', cost: 320, rate: 8 },
-    { n: 'Tavern', i: '🍺', cost: 1600, rate: 30 },
-    { n: 'Trading post', i: '⚖️', cost: 8000, rate: 120 },
-    { n: 'Guild hall', i: '🏛️', cost: 40000, rate: 500 }
+    { n: 'Lemon stall', k: 'lemon', cost: 10, rate: 0.5 },
+    { n: 'Bakery', k: 'loaf', cost: 60, rate: 2 },
+    { n: 'Smithy', k: 'hammer', cost: 320, rate: 8 },
+    { n: 'Tavern', k: 'mug', cost: 1600, rate: 30 },
+    { n: 'Trading post', k: 'scales', cost: 8000, rate: 120 },
+    { n: 'Guild hall', k: 'hall', cost: 40000, rate: 500 }
   ];
+
+  // Drawn marks, not emoji: every glyph in this game is a path so it renders the same on any device.
+  const SVG = {
+    coin: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="#fbbf24" stroke="#78350f" stroke-width="1.6"/><circle cx="8" cy="8" r="2.8" fill="#78350f" opacity=".5"/></svg>',
+    lemon: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><ellipse cx="8" cy="9" rx="6" ry="4.6" fill="#fde68a" transform="rotate(-18 8 9)"/><path d="M10 4.4c1.2-1 2.6-1 3.2-.6-.4.9-1.6 1.5-3.2.6z" fill="#86efac"/></svg>',
+    loaf: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="2" y="5" width="12" height="7.5" rx="3.4" fill="#d6a35a"/><path d="M5 7.2l1.6 3M8 6.8l1.6 3.2M11 7.2l1.2 2.4" stroke="#7c4a13" stroke-width="1.1" stroke-linecap="round"/></svg>',
+    hammer: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="2.6" y="3.4" width="10.8" height="4" rx="1" fill="#cbd5e1"/><rect x="7.1" y="7" width="1.9" height="6.4" rx=".8" fill="#a16207"/></svg>',
+    mug: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3.4" y="4.6" width="6.6" height="8" rx="1.4" fill="#fbbf24"/><path d="M10.4 6.4h1.6a1.8 1.8 0 0 1 0 3.6h-1.6" fill="none" stroke="#fbbf24" stroke-width="1.5"/></svg>',
+    scales: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="7.4" y="2.4" width="1.2" height="10.4" fill="#e2e8f0"/><rect x="3" y="3.4" width="10" height="1.2" fill="#e2e8f0"/><circle cx="4.2" cy="9.4" r="2.1" fill="#cbd5e1"/><circle cx="11.8" cy="9.4" r="2.1" fill="#cbd5e1"/></svg>',
+    hall: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.8l6 3.4H2z" fill="#e2e8f0"/><rect x="3.2" y="6" width="1.6" height="7.6" fill="#cbd5e1"/><rect x="7.2" y="6" width="1.6" height="7.6" fill="#cbd5e1"/><rect x="11.2" y="6" width="1.6" height="7.6" fill="#cbd5e1"/></svg>',
+    spark: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M8 1.6l1.7 4.7 4.7 1.7-4.7 1.7L8 14.4 6.3 9.7 1.6 8l4.7-1.7z" fill="#fde68a"/></svg>',
+    anvil: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 4.6h11.2c-.6 1.6-1.8 2.4-3.6 2.4H8.2v1.6h2.6v1.4H5.2v-1.4h1.6V7H6.2C3.9 7 2.6 6 2 4.6z" fill="#cbd5e1"/><rect x="4.4" y="11.4" width="7.2" height="1.4" rx=".6" fill="#94a3b8"/></svg>'
+  };
+  // the same marks on the canvas, for the in-field ledger and ladder
+  function drawIcon(ctx, k, cx, cy, s, col) {
+    const h = s / 2;
+    ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = col || '#e2e8f0'; ctx.strokeStyle = col || '#e2e8f0';
+    ctx.lineWidth = Math.max(1, s * 0.13); ctx.lineJoin = 'round';
+    if (k === 'lemon') { ctx.beginPath(); ctx.ellipse(0, h * 0.1, h * 0.95, h * 0.72, -0.3, 0, 6.3); ctx.fill(); }
+    else if (k === 'loaf') { ctx.beginPath(); ctx.moveTo(-h, h * 0.45); ctx.quadraticCurveTo(-h, -h * 0.7, 0, -h * 0.7); ctx.quadraticCurveTo(h, -h * 0.7, h, h * 0.45); ctx.closePath(); ctx.fill(); }
+    else if (k === 'hammer') { ctx.fillRect(-h * 0.95, -h * 0.6, h * 1.9, h * 0.55); ctx.fillRect(-h * 0.16, -h * 0.1, h * 0.32, h * 1.0); }
+    else if (k === 'mug') { ctx.fillRect(-h * 0.6, -h * 0.55, h * 1.15, h * 1.15); ctx.beginPath(); ctx.arc(h * 0.62, 0, h * 0.34, -1.3, 1.3); ctx.stroke(); }
+    else if (k === 'scales') { ctx.fillRect(-h * 0.1, -h * 0.75, h * 0.2, h * 1.5); ctx.fillRect(-h * 0.75, -h * 0.72, h * 1.5, h * 0.18); ctx.beginPath(); ctx.arc(-h * 0.55, h * 0.35, h * 0.32, 0, 6.3); ctx.fill(); ctx.beginPath(); ctx.arc(h * 0.55, h * 0.35, h * 0.32, 0, 6.3); ctx.fill(); }
+    else if (k === 'hall') { ctx.beginPath(); ctx.moveTo(0, -h * 0.85); ctx.lineTo(h * 0.95, -h * 0.2); ctx.lineTo(-h * 0.95, -h * 0.2); ctx.closePath(); ctx.fill(); for (let i = -1; i <= 1; i++) ctx.fillRect(i * h * 0.5 - h * 0.1, -h * 0.1, h * 0.2, h * 0.9); }
+    else if (k === 'coin') { ctx.beginPath(); ctx.arc(0, 0, h * 0.9, 0, 6.3); ctx.fill(); ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.arc(0, 0, h * 0.4, 0, 6.3); ctx.fill(); }
+    ctx.restore();
+  }
   const GROW = 1.15, CLICK_GROW = 1.7, TARGET = 6000;
   const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : Math.floor(n).toLocaleString('en-US'));
 
@@ -118,7 +145,8 @@
     for (let i = 0; i < BIZ.length; i++) {
       const on = this.owned[i] > 0, can = this.coins >= this.cost(i);
       ctx.globalAlpha = on ? 1 : can ? 0.85 : 0.4;
-      h.label(BIZ[i].i + '  ' + BIZ[i].n, px + 12, y, Math.max(11, rowH * 0.42), on ? '#fde68a' : '#cbd5e1', 'left');
+      drawIcon(ctx, BIZ[i].k, px + 20, y - Math.max(3, rowH * 0.12), Math.max(10, rowH * 0.34), on ? '#fde68a' : '#cbd5e1');
+      h.label(BIZ[i].n, px + 34, y, Math.max(11, rowH * 0.42), on ? '#fde68a' : '#cbd5e1', 'left');
       h.label('x' + this.owned[i], px + pw - 12, y, Math.max(11, rowH * 0.42), on ? '#86efac' : 'rgba(148,163,184,.8)', 'right');
       if (on) h.label('+' + fmt(this.owned[i] * BIZ[i].rate) + '/s', px + pw - 12, y + rowH * 0.38, Math.max(9, rowH * 0.3), '#86efac', 'right');
       ctx.globalAlpha = 1;
@@ -132,7 +160,7 @@
   };
 
   Biz.prototype.toolbarHTML = function () {
-    const cards = BIZ.map((b, i) => `<button class="tb-card" data-tool="b${i}"><b>${b.i} ${esc(b.n)}</b><small>+${b.rate} / s</small><span class="tb-cost" data-cost="${i}"></span><i class="tb-own" data-own="${i}"></i></button>`).join('');
+    const cards = BIZ.map((b, i) => `<button class="tb-card" data-tool="b${i}"><b>${SVG[b.k] || ''} ${esc(b.n)}</b><small>+${b.rate} / s</small><span class="tb-cost" data-cost="${i}"></span><i class="tb-own" data-own="${i}"></i></button>`).join('');
     return `<div class="tb-group">${cards}<button class="tb-card wide" data-tool="click"><b>Sharper service</b><small data-clickpow></small><span class="tb-cost" data-clickcost></span></button></div>`;
   };
   Biz.prototype.toolbarUpdate = function (tb) {
@@ -140,25 +168,25 @@
       const c = tb.querySelector(`[data-cost="${i}"]`), o = tb.querySelector(`[data-own="${i}"]`), btn = tb.querySelector(`[data-tool="b${i}"]`);
       if (!c || !btn) continue;
       const cost = this.cost(i);
-      c.textContent = '🪙 ' + fmt(cost);
+      c.innerHTML = SVG.coin + ' ' + fmt(cost);
       if (o) o.textContent = this.owned[i] ? 'x' + this.owned[i] : '';
       btn.disabled = this.coins < cost;
     }
     const cc = tb.querySelector('[data-clickcost]'), cp = tb.querySelector('[data-clickpow]'), cb = tb.querySelector('[data-tool="click"]');
-    if (cc) cc.textContent = '🪙 ' + fmt(this.upCost());
+    if (cc) cc.innerHTML = SVG.coin + ' ' + fmt(this.upCost());
     if (cp) cp.textContent = '+' + this.clickPow() + ' -> +' + (this.clickPow() + 1) + ' per serve';
     if (cb) cb.disabled = this.coins < this.upCost();
   };
 
   window.RunEngines.biz = {
-    label: 'Business Clicker', icon: '🪙',
+    label: 'Business Clicker', icon: SVG.coin,
     goal: (d) => `Serve customers, buy the businesses below the field, and grow ${d.name} from nothing to a lifetime of ${fmt(TARGET)} coins.`,
     controls: ['Click the counter (or <kbd>Space</kbd>) to serve', 'Buy a business under the field: it pays every second', 'Sharper service raises what one serve is worth'],
     meta: (G) => [
-      { k: 'gold', name: 'Seed capital', icon: '💰', desc: '+40 starting coins', base: 120, max: Infinity },
-      { k: 'click', name: 'Silver tongue', icon: '🗣️', desc: '+1 coin per serve', base: 200, max: Infinity },
-      { k: 'rate', name: 'Guild contacts', icon: '📜', desc: '+10% business income', base: 180, max: Infinity },
-      { k: 'keep', name: 'Savings book', icon: '📕', desc: 'keeps 25% of your coins between runs', base: 250, max: Infinity }
+      { k: 'gold', name: 'Seed capital', icon: SVG.coin, desc: '+40 starting coins', base: 120, max: Infinity },
+      { k: 'click', name: 'Silver tongue', icon: SVG.mug, desc: '+1 coin per serve', base: 200, max: Infinity },
+      { k: 'rate', name: 'Guild contacts', icon: SVG.scales, desc: '+10% business income', base: 180, max: Infinity },
+      { k: 'keep', name: 'Savings book', icon: SVG.hall, desc: 'keeps 25% of your coins between runs', base: 250, max: Infinity }
     ],
     create: (host, o) => new Biz(host, o)
   };

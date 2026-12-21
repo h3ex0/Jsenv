@@ -243,7 +243,7 @@ window.GAMES = [
     lore: 'Guard the timeline from paradoxes. Every second counts.',
     chat: ['wait didnt this already happen', 'rift opened in 1888', 'who broke the timeline'] },
 
-  { id: 'coincask', name: 'Coin & Cask', icon: '🪙', genre: 'Merchant Guild', cat: 'Historical', hue: 40,
+  { id: 'coincask', name: 'Coin & Cask', icon: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="#fbbf24" stroke="#78350f" stroke-width="1.6"/><circle cx="8" cy="8" r="2.8" fill="#78350f" opacity=".5"/></svg>', genre: 'Merchant Guild', cat: 'Historical', hue: 40,
     cur: 'Coins', curIcon: '🪙', click: 'Serve a customer', clickIcon: '🧾',
     gens: ['🍋 Lemon stall', '🥖 Bakery', '⚒️ Smithy', '🍺 Tavern', '⚖️ Trading post', '🏛️ Guild hall'],
     adj: 'Bustling', perks: ['Market stall', 'Trade charter', 'Guild charter'],
@@ -251,7 +251,7 @@ window.GAMES = [
     lore: 'One stall, one pair of hands, and a street that is always thirsty.',
     chat: ['sold out before noon again', 'the smith wants paying up front', 'anyone got a spare barrel'] },
 
-  { id: 'sparkforge', name: 'Sparkforge', icon: '🔨', genre: 'Forge', cat: 'Fantasy', hue: 20,
+  { id: 'sparkforge', name: 'Sparkforge', icon: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4.6h11.2c-.6 1.6-1.8 2.4-3.6 2.4H8.2v1.6h2.6v1.4H5.2v-1.4h1.6V7H6.2C3.9 7 2.6 6 2 4.6z" fill="#cbd5e1"/><rect x="4.4" y="11.4" width="7.2" height="1.4" rx=".6" fill="#94a3b8"/></svg>', genre: 'Forge', cat: 'Fantasy', hue: 20,
     cur: 'Sparks', curIcon: '✨', click: 'Strike the anvil', clickIcon: '🔨',
     gens: ['🔨 Heavier hammer', '💨 Bellows', '⚒️ Steel head', '🧑‍🏭 Apprentice', '💧 Quench', '🏭 Forge crew'],
     adj: 'Blistering', perks: ['Anvil rights', 'Forge lease', 'Masterwork seal'],
