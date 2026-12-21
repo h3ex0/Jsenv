@@ -135,10 +135,10 @@
     this.h.banner('FED', '+' + Math.round(12 * this.stokes) + '% income', '#a7f3d0', 2);
   };
   /* ---------- the golden crate ---------- */
+  /* crates only ever land in the lane under the bed, never on a cell */
   Mycel.prototype.crateBands = function () {
     return [
-      { x0: W * 0.06, x1: W * 0.56, y0: this.gy + N * this.cs + 6, y1: H - 8 },
-      { x0: W * 0.06, x1: W * 0.56, y0: 200, y1: this.gy - 6 }
+      { x0: this.gx, x1: this.gx + N * this.cs, y0: this.gy + N * this.cs + 4, y1: H - 6 }
     ];
   };
   Mycel.prototype.crateDelay = function () { return (25 + Math.random() * 15) * (this.overdriveOn() ? 0.45 : 1); };
@@ -263,7 +263,10 @@
     const h = this.h;
     h.drawBg(0.62, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cs = Math.min(((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.12 : W * 0.21, (H - 236) / N);
+    const wideM0 = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
+    /* the bed leaves a lane under itself so a crate always has somewhere to land that is not a cell */
+    this.lane = wideM0 ? 46 : 64;
+    this.cs = Math.min(wideM0 ? W * 0.12 : W * 0.21, (H - 236 - this.lane) / N);
     const wideM = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; this.gx = wideM ? W * 0.06 : Math.round((W - N * this.cs) / 2);
     this.gy = 214;
     const bw = N * this.cs;
