@@ -26,7 +26,17 @@
     this.day = 1; this.port = 0; this.offer = null; this.contract = null; this.contractsDone = 0; this.cargo = this.goods.map(() => 0); this.paid = this.goods.map(() => 0);
     this.ports = PORTS.map((p, i) => Object.assign({}, p, { n: (th.ports || [])[i] || p.n, mult: this.goods.map(() => rand(0.55, 1.6)), drift: this.goods.map(() => 1), i }));
     // make sure each port has a clear specialty: one cheap good and one in demand
-    this.ports.forEach((p, i) => { p.mult[i % 5] = rand(0.45, 0.6); p.mult[(i + 2) % 5] = rand(1.5, 1.8); });
+    /* A port's specialty used to be 0.45-0.6x and its demand 1.5-1.8x: a 3x spread on a single hold of 20
+       units, and measured on real runs that was the whole game - 300 gold became 3046 by day 13 of 30, with
+       17 days unspent. The spread is 1.9x now, so one hold is a good trade rather than the win, and the
+       difficulty squeezes it toward 1 as it raises the target: the ladder is length and thinner margins
+       together, not the same single run made longer. */
+    const squeeze = 1 - Math.min(0.30, 0.10 * (this.diff - 1));
+    this.ports.forEach((p, i) => {
+      const sp = rand(0.62, 0.74), dm = rand(1.30, 1.44);
+      p.mult[i % 5] = 1 - (1 - sp) * squeeze;
+      p.mult[(i + 2) % 5] = 1 + (dm - 1) * squeeze;
+    });
     this.event = null; this.sail = null; this.hover = -1; this.log = []; this.t = 0; this.over = false; this.choosing = false;
     this.rollOffer();
     this.trail = []; this.heel = 0; this.prevAng = null; this.crewPose = { x: 0, y: 0 };
