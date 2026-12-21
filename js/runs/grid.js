@@ -40,6 +40,8 @@
     const castleH = Math.round(u * 5.6);         // a keep's art: the old 42% of the field height
     const castleHalf = Math.round(u * 2.469);    // where a unit may stand: the old flat 100px
     const castleArtHalf = Math.round(castleH * 1.11 / 2);
+    /* the keep art's own box: 8.5 units across, its height following the 672x378 painting */
+    const keepArtW = Math.round(u * 8.5), keepArtH = Math.round(keepArtW * 378 / 672);
     const plateH = Math.round(u * 7.733);        // the painted wall behind the lane: 58% of the height
     const lane = {
       /* the two keeps stand one art-half plus a margin inside the frame, so neither is cut at the edge */
@@ -50,7 +52,7 @@
     };
     return {
       W, H, u, ground, rows: H / u, cols: W / u, groundRow: 12,
-      unitH, castleH, castleHalf, castleArtHalf, plateH, lane,
+      unitH, castleH, castleHalf, castleArtHalf, keepArtW, keepArtH, plateH, lane,
       camera: CAMERA, artCamera: ART_CAMERA,
       debug: debugOn(),
       /* snap a length or a position to the grid */
@@ -107,11 +109,12 @@
 
     /* 3. the two keep slots, with the ground diamond their art is actually painted on */
     const slope = g.artCamera.edgeSlope, ah = g.castleArtHalf, top = ground + 1 - g.castleH;
+    const aah = g.keepArtW / 2, atop = ground + 1 - g.keepArtH;
     const lw = Math.max(2, ts * 1.6);
     for (const [cx, name, left] of [[g.lane.keepX, 'player keep', true], [g.lane.fortX, 'enemy fortress', false]]) {
       ctx.save();
       ctx.strokeStyle = 'rgba(251,146,60,.55)'; ctx.setLineDash([5 * ts, 4 * ts]); ctx.lineWidth = Math.max(1, ts * 0.8);
-      ctx.strokeRect(cx - ah, top, ah * 2, g.castleH);
+      ctx.strokeRect(cx - aah, atop, aah * 2, g.keepArtH);
       ctx.restore();
       /* the art's own ground plane: a corner at the front, two edges raking away from it */
       line(ctx, cx, ground + 1, cx - ah, ground + 1 - ah * slope, 'rgba(251,146,60,.95)', lw);

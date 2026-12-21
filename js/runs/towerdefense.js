@@ -3,6 +3,10 @@
   'use strict';
   const { W, H, rand, esc } = window.RunHost;
   const T = 60, COLS = 16, ROWS = 9, WAVES = 30;
+  /* The keep's art box on the board: 150 world units across, with a 140 ceiling on the height and a margin
+     from the board's edge so the whole castle stays inside it. At a 390-wide page the board is drawn at 0.38,
+     so 150 units is about 57 screen pixels - the smallest that still reads as a castle. */
+  const KEEP_W = 150, KEEP_H_MAX = 140, KEEP_EDGE = 6;
   const LAYOUTS = [
     [[-1, 2], [3, 2], [3, 7], [7, 7], [7, 3], [11, 3], [11, 7], [14, 7], [14, 4], [15, 4]],
     [[-1, 7], [2, 7], [2, 2], [6, 2], [6, 6], [9, 6], [9, 2], [13, 2], [13, 7], [15, 7]],
@@ -178,7 +182,7 @@
   TD.prototype.pointer = function (type, x, y, e) {
     if (type !== 'down') return;
     if (e && e.button === 2) { this.place = null; this.sel = null; return; }
-    if (Math.abs(x - (this.castle.x - 16)) < 50 && Math.abs(y - (this.castle.y - 30)) < 80) { this.sel = 'castle'; this.place = null; return; }
+    if (Math.abs(x - this.keepCx()) < KEEP_W / 2 && Math.abs(y - (this.castle.y - 40)) < 90) { this.sel = 'castle'; this.place = null; return; }
     const [c, r] = this.cell(x, y);
     const t = this.towers.find((q) => q.c === c && q.r === r);
     if (t) { this.sel = t; this.place = null; return; }
@@ -280,14 +284,14 @@
   TD.prototype.repair = function () {
     const c = this.repairCost(); if (this.gold < c || this.castle.hp >= this.castle.max) return;
     this.gold -= c; this.castle.hp = Math.min(this.castle.max, this.castle.hp + this.castle.max * 0.35);
-    this.h.burst(this.castle.x, this.castle.y - 40, 26, '#4ade80', 220); this.h.text(this.castle.x, this.castle.y - 90, 'WALLS REPAIRED', '#4ade80', 15);
+    this.h.burst(this.keepCx(), this.castle.y - 40, 26, '#4ade80', 220); this.h.text(this.keepCx(), this.castle.y - 110, 'WALLS REPAIRED', '#4ade80', 15);
   };
   TD.prototype.fortify = function () {
     const c = this.fortCost(); if (this.gold < c) return;
     this.gold -= c; this.castle.lvl++;
     this.maxLives += 2; this.castle.max += 12; this.castle.hp = Math.min(this.castle.max, this.castle.hp + 12);
-    this.h.burst(this.castle.x, this.castle.y - 50, 34, '#93c5fd', 260); this.h.shake(6);
-    this.h.text(this.castle.x, this.castle.y - 96, 'FORTIFIED · ' + this.maxLives + ' lives', '#93c5fd', 15);
+    this.h.burst(this.keepCx(), this.castle.y - 50, 34, '#93c5fd', 260); this.h.shake(6);
+    this.h.text(this.keepCx(), this.castle.y - 116, 'FORTIFIED · ' + this.maxLives + ' lives', '#93c5fd', 15);
   };
   TD.prototype.tool = function (t) {
     if (t === 'repair') return this.repair();
@@ -425,11 +429,11 @@
       this.h.anim.lunge(f, this.castle.x, f.y, f.h * 0.22);
       const dmg = f.leak * 2;
       this.castle.hp -= dmg; this.castle.hitT = 0.3;
-      this.h.text(this.castle.x - 34 + rand(-8, 8), this.castle.y - 74, '-' + Math.round(dmg), '#f87171', 16, 0.7);
-      this.h.burst(this.castle.x - 26, this.castle.y - 6, 9, '#f87171', 190);
+      this.h.text(this.keepCx() + rand(-30, 30), this.castle.y - 92, '-' + Math.round(dmg), '#f87171', 16, 0.7);
+      this.h.burst(this.keepCx() - 26, this.castle.y - 6, 9, '#f87171', 190);
       this.h.shake(4); this.h.flash(0.05);
       // three swings and it is inside: the wall pays for the breach, then the enemy is gone
-      if (f.hits >= 3) { f.hp = 0; f.leaked = true; this.h.text(this.castle.x - 40, this.castle.y - 40, 'BREACH', '#fca5a5', 13, 0.6); }
+      if (f.hits >= 3) { f.hp = 0; f.leaked = true; this.h.text(this.keepCx() - 40, this.castle.y - 40, 'BREACH', '#fca5a5', 13, 0.6); }
     }
     if (this.castle.hitT > 0) this.castle.hitT = Math.max(0, this.castle.hitT - dt);
     this.ocT = Math.max(0, this.ocT - dt); this.ocCd = Math.max(0, this.ocCd - dt);
@@ -541,6 +545,12 @@
     const tier = t.lv >= 7 ? 3 : t.lv >= 4 ? 2 : 1;
     return 'tw' + t.type + (tier > 1 ? '_t' + tier : '');
   };
+  /* The castle stands at the path's exit, pulled left far enough that the whole 150-wide art clears the board's
+     right edge by KEEP_EDGE. Everything that points at the castle - the art, the wall bar, the click target,
+     the damage numbers - goes through this, so none of them can drift apart. */
+  TD.prototype.keepCx = function () {
+    return Math.max(KEEP_W / 2 + KEEP_EDGE, Math.min(this.castle.x - 16, W - KEEP_W / 2 - KEEP_EDGE));
+  };
   TD.prototype.castleArt = function () { const k = this.castle.hp / this.castle.max; return k > 0.66 ? 'keep_player_intact' : k > 0.33 ? 'keep_player_damaged' : 'keep_player_ruined'; };
   /** The castle at the end of the route: it takes the damage, so it is on screen taking it. */
   /* Painted keep, like Eldoria's. The flat drawing in js/runs/castle.js is behind the same flag. */
@@ -554,18 +564,18 @@
       ctx.restore();
       return;
     }
-    const c = this.castle, hue = this.d.hue, base = c.y + T * 0.4, art = this.castleArt(), cx = c.x - 16;
+    const c = this.castle, hue = this.d.hue, base = c.y + T * 0.4, art = this.castleArt(), cx = this.keepCx();
     const k = Math.max(0, c.hp / c.max);
+    /* the art box: 150 units across, the height following the art's own aspect inside a 140 ceiling */
+    const aTD = this.h.aspect(art) || 1.1;
+    const hTD = Math.min(KEEP_H_MAX, KEEP_W / aTD);
     // wall health over the gate
-    this.h.bar(cx - 46, base - 136, 92, 7, k, '#f87171', '#fbbf24', Math.round(k * 100) + '%');
-    if (this.sel === 'castle') { ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.setLineDash([5, 6]); ctx.lineWidth = 2; ctx.strokeRect(cx - 50, base - 146, 100, 150); ctx.setLineDash([]); }
+    this.h.bar(cx - 60, base - hTD - 16, 120, 7, k, '#f87171', '#fbbf24', Math.round(k * 100) + '%');
+    if (this.sel === 'castle') { ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.setLineDash([5, 6]); ctx.lineWidth = 2; ctx.strokeRect(cx - KEEP_W / 2 - 4, base - hTD - 26, KEEP_W + 8, hTD + 26); ctx.setLineDash([]); }
     if (this.h.hasArt(art)) {
       ctx.save();
       if (c.hitT > 0) ctx.filter = 'brightness(1.7) saturate(0.7)';
-      /* fitted inside the keep's box (about 132 wide by 120 tall) and anchored on the art's structure
-         baseline, which sits nine canvas pixels above the canvas bottom */
-      const aTD = this.h.aspect(art) || 1.1;
-      const hTD = Math.min(120, 132 / aTD);
+      /* anchored on the art's structure baseline, which sits nine canvas pixels above the canvas bottom */
       this.h.sprite(art, cx, base + hTD * (378 - 369) / 378, hTD, { shadow: 'soft' });
       ctx.restore();
     } else {
@@ -582,7 +592,7 @@
       if (dmg > 0.7) { ctx.beginPath(); ctx.moveTo(cx + 20, base - 70); ctx.lineTo(cx + 12, base - 46); ctx.lineTo(cx + 24, base - 22); ctx.stroke(); }
       ctx.restore();
     }
-    if (c.hitT > 0) { ctx.save(); ctx.globalAlpha = c.hitT / 0.3; ctx.fillStyle = 'rgba(248,113,113,.25)'; ctx.fillRect(cx - 48, base - 132, 96, 132); ctx.restore(); }
+    if (c.hitT > 0) { ctx.save(); ctx.globalAlpha = c.hitT / 0.3; ctx.fillStyle = 'rgba(248,113,113,.25)'; ctx.fillRect(cx - KEEP_W / 2, base - hTD, KEEP_W, hTD); ctx.restore(); }
   };
   TD.prototype.draw = function (ctx) {
     const h = this.h, hue = this.d.hue, th = this.th || {};

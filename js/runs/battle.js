@@ -904,6 +904,9 @@
      ground line would float the keep nine canvas pixels up. The offset is carried in art pixels and scaled
      with the art, which keeps the baseline fixed at every size. */
   const KEEP_ART_W = 672, KEEP_ART_H = 378, KEEP_ART_FLOOR = 369;
+  /* The painted art is 672x378, so a keep that is 8.5 grid units across stands 4.78u tall: the width is the
+     number that was chosen, and the height follows the art rather than a cap that would letterbox it. */
+  const KEEP_ART_WIDE = 8.5;
   /* The keeps ship as painted art: four damage stages each, in the world's palette. js/runs/castle.js can
      draw them flat instead, but the drawn version reads as a placeholder next to the painterly backdrop, so
      it stays behind this flag until generated flat art lands and this draw call is pointed at it. */
@@ -937,8 +940,7 @@
       /* fitted inside the keep's measured box (art half-width either side, castle height up) rather than to
          the frame width, so a wider or shorter painting never changes the box the lane is laid out on */
       const aArt = this.h.aspect(art) || 1.1;
-      const artH = Math.min(CASTLE_ART_H, (CASTLE_ART_HALF * 2) / aArt);
-      const artFloor = artH * (KEEP_ART_FLOOR / KEEP_ART_H);
+      const artH = (G.u * KEEP_ART_WIDE) / aArt;
       /* The enemy fortress is the same art as the player keep, so it was also facing right - away from
          the lane, with its gate and its one lit face pointing off the right edge of the frame. Mirroring it
          about its own centre puts its gate toward the fight and gives the two keeps the symmetry the map
@@ -948,8 +950,8 @@
       ctx.restore();
       const k = 1 - hp / max;
       // a badly damaged keep smoulders and throws dust off its broken wall
-      if (k > 0.3 && Math.random() < 0.5) this.h.burst(x + rand(-52, 52), gy - CASTLE_ART_H * rand(0.15, 0.55), 1, k > 0.6 ? '#f97316' : '#6b7280', 50, -70);
-      if (k > 0.65 && Math.random() < 0.35) this.h.burst(x + rand(-40, 40), gy - 6, 1, '#a8a29e', 40, -30);
+      if (k > 0.3 && Math.random() < 0.5) this.h.burst(x + rand(-artH * 0.28, artH * 0.28), gy - artH * rand(0.15, 0.55), 1, k > 0.6 ? '#f97316' : '#6b7280', 50, -70);
+      if (k > 0.65 && Math.random() < 0.35) this.h.burst(x + rand(-artH * 0.22, artH * 0.22), gy - 6, 1, '#a8a29e', 40, -30);
       return;
     }
     ctx.save();
