@@ -123,8 +123,8 @@
   function card(o) {
     const can = o.state === 'open' && o.prog >= 1;
     const cls = 'tb-card row' + (o.state === 'owned' ? ' owned' : can ? ' can' : o.state === 'locked' ? ' locked' : '');
-    const right = o.state === 'owned' ? '<span class="r-owned">OWNED</span>'
-      : o.state === 'locked' ? '<span class="r-lock">unlocks at ' + o.unlock + '</span>'
+    const right = o.state === 'owned' ? '<span class="r-price">OWNED</span>'
+      : o.state === 'locked' ? '<span class="r-price">unlocks at ' + o.unlock + '</span>'
         : '<span class="r-price">' + o.price + '</span>';
     const bar = o.state === 'open' && !can ? '<i class="r-prog"><i style="width:' + Math.round(Math.min(1, o.prog) * 100) + '%"></i></i>' : '';
     return `<button class="${cls}" data-tool="${o.id}"${o.hidden ? ' hidden' : ''}>

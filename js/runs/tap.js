@@ -371,9 +371,9 @@
       const has = this.bought[i], open = this.life >= UPG[i].at, can = open && this.sparks >= UPG[i].cost;
       b.classList.toggle('owned', has);
       b.classList.toggle('locked', !has && !open);
-      b.classList.toggle('can', can);
+      b.classList.toggle('can', can && !has);
       const price = b.querySelector('.r-price');
-      if (price) price.textContent = has ? '' : open ? fmt(UPG[i].cost) : 'unlocks at ' + fmt(UPG[i].at);
+      if (price) price.textContent = has ? 'OWNED' : open ? fmt(UPG[i].cost) : 'unlocks at ' + fmt(UPG[i].at);
       if (has) { const s2 = b.querySelector('.r-sub'); if (s2) s2.textContent = 'owned'; }
       b.disabled = has || !open || this.sparks < UPG[i].cost;
     }

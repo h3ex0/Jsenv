@@ -341,9 +341,9 @@
       if (!b) continue;
       const has = this.owned[i] > 0, can = this.coins >= this.cost(i);
       b.classList.toggle('owned', has);
-      b.classList.toggle('can', can);
+      b.classList.toggle('can', can && !has);
       const price = b.querySelector('.r-price');
-      if (price) price.textContent = has ? '' : fmt(this.cost(i));
+      if (price) price.textContent = has ? 'OWNED' : fmt(this.cost(i));
       const sub = b.querySelector('.r-sub');
       if (sub) sub.textContent = has ? 'owned  x' + this.owned[i] : '+' + BIZ[i].rate + ' / s';
       b.disabled = this.coins < this.cost(i);
