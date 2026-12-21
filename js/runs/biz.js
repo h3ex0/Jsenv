@@ -300,8 +300,12 @@
       break;
     }
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
-    h.label(fmt(this.coins) + ' coins', 14, 26, 22, '#fde68a', 'left');
-    h.label(fmt(this.income()) + ' / s', 168, 26, 17, '#86efac', 'left');
+    /* Laid out from measured widths, so a long coin count never runs into the per-second figure. */
+    const ct = fmt(this.coins) + ' coins';
+    h.label(ct, 14, 26, 22, '#fde68a', 'left');
+    ctx.font = '800 22px system-ui';
+    const ix = 14 + ctx.measureText(ct).width + 12;
+    h.label(fmt(this.income()) + ' / s', ix, 26, 17, '#86efac', 'left');
     h.bar(14, 44, W - 28, 9, Math.min(1, this.life / this.target), '#78350f', '#fbbf24', '');
     h.label(fmt(this.life) + ' of ' + fmt(this.target) + ' lifetime', 14, 66, 11, 'rgba(226,232,240,.75)', 'left');
   };

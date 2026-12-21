@@ -328,11 +328,19 @@
     }
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
-    h.label(fmt(this.sparks) + ' sparks', 14, 26, 22, '#fde68a', 'left');
-    h.label(fmt(this.power()) + ' / press', 200, 26, 16, '#fdba74', 'left');
+    /* The row is laid out from measured widths, not fixed columns: a five-figure spark count used to run into
+       the per-press figure at a wide viewport. */
+    const st = fmt(this.sparks) + ' sparks';
+    h.label(st, 14, 26, 22, '#fde68a', 'left');
+    ctx.font = '800 22px system-ui';
+    let hx = 14 + ctx.measureText(st).width + 12;
+    const pt = fmt(this.power()) + ' / press';
+    h.label(pt, hx, 26, 16, '#fdba74', 'left');
+    ctx.font = '800 16px system-ui';
+    hx += ctx.measureText(pt).width + 12;
     h.bar(14, 44, W - 28, 9, Math.min(1, this.life / this.target), '#7c2d12', '#fbbf24', '');
     h.label(fmt(this.life) + ' of ' + fmt(this.target) + ' struck', 14, 66, 11, 'rgba(226,232,240,.75)', 'left');
-    if (this.auto() > 0) h.label(fmt(this.auto()) + ' / s', 340, 26, 13, '#86efac', 'left');
+    if (this.auto() > 0) h.label(fmt(this.auto()) + ' / s', hx, 26, 13, '#86efac', 'left');
   };
 
   Tap.prototype.toolbarHTML = function () {
