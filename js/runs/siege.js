@@ -113,8 +113,16 @@
     const boss = w % 10 === 0;
     this.h.banner((boss ? 'BOSS WAVE ' : 'WAVE ') + w, boss ? this.d.boss + ' leads the assault!' : this.affix ? `${this.affix.name}: ${this.affix.desc}` : n + ' enemies incoming', boss ? '#ff6b6b' : this.affix ? '#fdba74' : '#93c5fd');
   };
+  /* Same family of bug as the tower defence, in its own shape: the enemy pool grows 15% a wave while the bounty
+     on a kill grew 6% - so the pool/bounty ratio rose 8.5% every wave, and by wave 12 the pool was 4.65x wave 1
+     against 2.0x the gold. A measured run died at wave 12 with 16 towers and 20 to 95 gold left, and never once
+     had the 220 spare the first research step costs: the tree that is supposed to make the siege endless was
+     unreachable for the whole run. The bounty now follows the pool at 0.65 of its growth - steeper than the 6%
+     it had, shallower than the pool, so each wave still asks more than the last. */
+  const BOUNTY = 0.65;
+  Siege.prototype.poolMul = function () { return Math.pow(1.15, this.wave - 1); };
   Siege.prototype.spawn = function (kind) {
-    const w = this.wave, s = Math.pow(1.15, w - 1), af = this.affix ? this.affix.k : '';
+    const w = this.wave, s = this.poolMul(), af = this.affix ? this.affix.k : '';
     const base = kind === 'boss' ? { sk: 'boss', hp: 900, speed: 28, h: 96, gold: 120, leak: 10 }
       : kind === 'f1' ? { sk: 'f1', hp: 80, speed: 40, h: 58, gold: 9, leak: 2, armor: 3 }
       : kind === 'fast' ? { sk: 'f0', hp: 14, speed: 105, h: 36, gold: 3, leak: 1 }
@@ -124,7 +132,7 @@
               : { sk: 'f0', hp: 24, speed: 60, h: 44, gold: 4, leak: 1 };
     let hp = base.hp * s * (af === 'horde' ? 0.7 : 1), speed = base.speed * (af === 'swift' ? 1.3 : 1);
     const armor = ((base.armor || 0) + (af === 'shield' ? 4 : 0)) * Math.sqrt(s);
-    const gold = Math.round(base.gold * Math.pow(1.06, w));
+    const gold = Math.round(base.gold * Math.pow(this.poolMul(), BOUNTY) * 1.06);
     const lane = kind === 'boss' ? (this.queue.length % 2) : (this.spawnN = (this.spawnN || 0) + 1) % 2;
     this.foes.push({ kind, sk: base.sk, P: PATHS[lane], dist: -20, hp, max: hp, speed, h: base.h, gold, leak: base.leak, armor, shield: (base.shield || 0) * s, mend: base.mend || 0, split: !!base.split, tag: base.tag,
       regen: af === 'regen' ? 0.03 : 0, slow: 0, flash: 0, x: -50, y: 0 });

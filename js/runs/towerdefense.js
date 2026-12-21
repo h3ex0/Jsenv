@@ -127,11 +127,20 @@
     /* The climbers get the banner on the wave they first appear, even when that wave is also a warden wave. */
     if (w === 15) this.h.banner('FROM THE WALL', 'they come up at the gate itself', '#fbbf24');
   };
+  /* The enemy pool grows 13% a wave (and again past 25), and the difficulty multiplies it, but a kill paid a
+     flat bounty: at wave 16 the pool was 6.4x wave 1 while the bounty was still 1x, so the gold per point of
+     enemy HP fell every wave and the run died in one wave - 20 of 20 lives lost at wave 16 with 15 waves
+     untouched before it. The bounty now follows the pool at its square root, half its growth: the player still
+     has to spend better every wave, the wave still gets harder, but the economy tracks the thing it fights. */
+  TD.prototype.poolMul = function () {
+    const w = this.wave;
+    return Math.pow(1.13, Math.min(w, 25) - 1) * Math.pow(1.20, Math.max(0, w - 25)) * this.diff;
+  };
   TD.prototype.spawn = function (kind) {
     /* One ramp for the whole run: 13% a wave. Waves 26-30 used to run at 6% so they would not double the
        wall in front of a line that just cleared 25, and an automated policy then walked all 30 waves
        without losing a life, so the last five are back on the same ramp and carry two extra bodies each. */
-    const w = this.wave, s = Math.pow(1.13, Math.min(w, 25) - 1) * Math.pow(1.20, Math.max(0, w - 25)) * this.diff;
+    const w = this.wave, s = this.poolMul();
     const b = kind === 'warden' ? { hp: 380, speed: 34, h: 82, gold: 140, leak: 6, armor: 2, art: 'f9', tag: '🛡 WARDEN', warden: true }
       : kind === 'champion' ? { hp: 780, speed: 34, h: 84, gold: 150, leak: 7, armor: 5, art: 'boss', tag: '★ CHAMPION', champ: true }
       : kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
@@ -477,7 +486,7 @@
         }
         this.h.text(f.x, f.y - f.h - 22, 'SPLIT', '#f0abfc', 14);
       }
-      const g = Math.round(f.gold * this.goldMul); this.gold += g;
+      const g = Math.round(f.gold * this.goldMul * Math.sqrt(this.poolMul())); this.gold += g;
       this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
       this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.kind, f.h, { boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#c4b5fd', flip: f.x > W / 2 });
       if (f.kind === 'boss') { this.h.banner('BOSS DESTROYED', '', '#fde68a'); this.h.shake(20); }
