@@ -335,13 +335,16 @@
         price: fmt(UPG[i].cost), unlock: fmt(UPG[i].at), prog: this.nuts / UPG[i].cost
       });
     }
-    for (let fi = 0; fi < FORKS.length; fi++) {
+    for (let fi = 0; showRail && fi < FORKS.length; fi++) {
       if (!this.forkOpen(fi)) continue;
       const f = FORKS[fi];
       ctx.fillStyle = 'rgba(245,181,61,.16)'; ctx.fillRect(lx + 6, H - 42, lw - 12, 26);
       ctx.strokeStyle = P.accent; ctx.lineWidth = 1; ctx.strokeRect(lx + 6, H - 42, lw - 12, 26);
       h.label('FORK', lx + 14, H - 29, 10, P.accent, 'left');
-      h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 29, 10, P.text, 'center');
+      /* the chip only ever draws inside the rail, and the names shrink to fit it rather than run past it */
+      const ftxt = f.a.n + '  or  ' + f.b.n, favail = Math.max(40, lw - 74);
+      const fsize = Math.max(8, Math.min(10, favail / Math.max(1, ftxt.length * 0.58)));
+      h.label(ftxt, lx + 46 + (lw - 56) / 2, H - 29, fsize, P.text, 'center');
       break;
     }
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
