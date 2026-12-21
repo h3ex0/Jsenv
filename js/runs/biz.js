@@ -14,6 +14,7 @@
   'use strict';
   const { W, H, esc } = window.RunHost;
   const I = window.RunIcons;
+  const C = window.RunCrate;
   /* The six tiers fit inside the target: the last one opens in the final stretch of a run, instead of
      sitting at a price the run can never reach. Each tier pays itself back in about forty seconds. */
   const BIZ = [
@@ -22,7 +23,7 @@
     { n: 'Smithy', k: 'hammer', cost: 70, rate: 2 },
     { n: 'Tavern', k: 'mug', cost: 170, rate: 4.8 },
     { n: 'Trading post', k: 'ship', cost: 300, rate: 9 },
-    { n: 'Guild hall', k: 'guild-hall', cost: 650, rate: 20 }
+    { n: 'Guild hall', k: 'guild-hall', cost: 380, rate: 13 }
   ];
   /* The game's own emblem, and not one of the bundle's marks: the bundle dresses resources, upgrades and what
      is on screen, while a game keeps its own face - its tile, its thumbnail, the badge on its page. */
@@ -39,6 +40,7 @@
   function Biz(host, o) {
     this.h = host; this.d = host.d; this.lvl = o.level; this.diff = o.diff;
     this.t = 0; this.over = false; this.flash = 0; this.pop = []; this.saveT = 0; this.forkShown = [false, false, false];
+    this.crate = null; this.crateT = 12; this.crateN = 0;
     const sv = (host.engLoad && host.engLoad()) || null;
     this.coins = sv ? sv.coins : 0;
     this.life = sv ? sv.life : 0;
@@ -46,6 +48,8 @@
     this.picks = sv && sv.picks && sv.picks.length === FORKS.length ? sv.picks.slice() : FORKS.map(() => null);
     this.clickLv = sv ? sv.clickLv : 0;
     this.clicks = sv ? sv.clicks : 0;
+    this.feasts = sv ? (sv.feasts || 0) : 0;
+    this.overShown = false;
     this.target = Math.round(TARGET * this.diff);
     this.h.banner('COIN & CASK', 'serve a customer, then buy the lemon stall', '#fde68a');
   }
@@ -63,16 +67,16 @@
     return f;
   };
   Biz.prototype.types = function () { let n = 0; for (let i = 0; i < BIZ.length; i++) if (this.owned[i] > 0) n++; return n; };
-  Biz.prototype.clickPow = function () { const f = this.forkFx(); return (1 + this.clickLv + f.click) * f.clickMult; };
+  Biz.prototype.clickPow = function () { const f = this.forkFx(); return (1 + this.clickLv + f.click + this.feasts) * f.clickMult; };
   Biz.prototype.income = function () {
     const f = this.forkFx();
     let s = 0; for (let i = 0; i < BIZ.length; i++) s += this.owned[i] * BIZ[i].rate;
-    return s * f.inc * (1 + f.chain * this.types());
+    return s * f.inc * (1 + f.chain * this.types()) * (1 + 0.12 * this.feasts);
   };
   Biz.prototype.cost = function (i) { return Math.ceil(BIZ[i].cost * Math.pow(GROW, this.owned[i])); };
   Biz.prototype.upCost = function () { return Math.ceil(20 * Math.pow(CLICK_GROW, this.clickLv)); };
   Biz.prototype.save = function () {
-    if (this.h.engSave) this.h.engSave({ coins: this.coins, life: this.life, owned: this.owned, picks: this.picks, clickLv: this.clickLv, clicks: this.clicks });
+    if (this.h.engSave) this.h.engSave({ coins: this.coins, life: this.life, owned: this.owned, picks: this.picks, clickLv: this.clickLv, clicks: this.clicks, feasts: this.feasts });
   };
   Biz.prototype.serve = function () {
     if (this.over) return;
@@ -102,14 +106,65 @@
     const o = FORKS[fi][oi === 0 ? 'a' : 'b'];
     this.h.banner(o.n.toUpperCase(), o.d + ' - taken', '#fde68a', 3);
   };
+  /* ---------- overdrive ---------- */
+  /* Once every tier is open there is still something to spend on: the Grand opening is a repeatable sink that
+     lifts income and what a serve is worth, so a finished shop is a payoff instead of a countdown. */
+  Biz.prototype.maxed = function () { return this.owned.every((n) => n > 0); };
+  /* The payoff phase: the ladder done, or the last eighth of the target in sight. Either way there is a
+     sink to spend on and the field shows it, so nobody finishes a run without seeing the endgame. */
+  Biz.prototype.overdriveOn = function () { return this.maxed() || this.life >= this.target * 0.7; };
+  Biz.prototype.feastCost = function () { return Math.ceil(250 * Math.pow(1.28, this.feasts)); };
+  Biz.prototype.feast = function () {
+    if (this.over || !this.overdriveOn()) return;
+    const c = this.feastCost();
+    if (this.coins < c) return;
+    this.coins -= c; this.feasts++; this.save();
+    this.h.banner('GRAND OPENING', '+' + Math.round(12 * this.feasts) + '% income, +' + this.feasts + ' per serve', '#fde68a', 2);
+    this.h.text(this.bx, this.by - 56, 'OPENING ' + this.feasts, '#fde68a', 18);
+  };
+
+  /* ---------- the golden crate ---------- */
+  Biz.prototype.crateBands = function () {
+    const r = this.btnRect();
+    return [
+      { x0: r.x, x1: r.x + r.w, y0: 66, y1: r.y - 4 },
+      { x0: r.x, x1: r.x + r.w, y0: r.y + r.h + 4, y1: H - 8 },
+      { x0: 12, x1: Math.max(60, r.x - 4), y0: 66, y1: H - 8 }
+    ];
+  };
+  Biz.prototype.crateDelay = function () {
+    const k = this.maxed() ? 0.45 : 1;                 // during overdrive it comes round twice as often
+    return (25 + Math.random() * 15) * k;
+  };
+  Biz.prototype.spawnCrate = function () {
+    const s = C.size(this.h.canvas, W);
+    const p = C.place(this.crateBands(), s, Math.random);
+    this.crateN++;
+    this.crate = { x: p.x, y: p.y, life: 4, total: 4, age: 0, gold: this.crateN % 2 === 1, s: s };
+  };
+  Biz.prototype.collect = function () {
+    const c = this.crate; if (!c) return;
+    /* 15 seconds of what the shop is earning now, or half that instantly. Capped against the target: late in
+       a run 15 seconds is a huge number, and an uncapped crate would decide the run instead of colouring it. */
+    const rate = this.income() + this.clickPow() * 3;
+    const g = c.gold ? Math.min(15 * rate, this.target * 0.05) : Math.min(7.5 * rate, this.target * 0.04);
+    this.coins += g; this.life += g;
+    this.pop.push({ x: c.x, y: c.y - 10, t: 1.2, s: '+' + fmt(g) + (c.gold ? ' income' : ' burst') });
+    this.h.burst(c.x, c.y, 14, '#fde68a', 190);
+    this.crate = null; this.crateT = this.crateDelay();
+  };
+
   Biz.prototype.tool = function (id) {
     if (id === 'click') return this.buyClick();
+    if (id === 'feast') return this.feast();
     if (id[0] === 'f') return this.pick(+id[1], +id[2]);
     if (id[0] === 'b') return this.buy(+id.slice(1));
   };
   Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: W * 0.08, y: (H + 60) / 2 - s / 2, w: s, h: s }; };
   Biz.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
+    /* the crate is checked first and only on its own square, so a tap meant for the counter is never eaten */
+    if (this.crate && C.hit(this.crate, x, y, this.crate.s)) { this.collect(); return; }
     const r = this.btnRect();
     if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) this.serve();
   };
@@ -121,6 +176,18 @@
     const inc = this.income();
     if (inc > 0) { const g = inc * dt; this.coins += g; this.life += g; }
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 4);
+    /* the crate: one at a time, four seconds on the field, then a pause before the next */
+    if (this.crate) {
+      this.crate.age += dt; this.crate.life -= dt;
+      if (this.crate.life <= 0) { this.crate = null; this.crateT = this.crateDelay(); }
+    } else {
+      this.crateT -= dt;
+      if (this.crateT <= 0) this.spawnCrate();
+    }
+    if (!this.overShown && this.maxed()) {
+      this.overShown = true;
+      this.h.banner('OVERDRIVE', 'every tier is open: the Grand opening is under the field', '#fbbf24', 3);
+    }
     for (let fi = 0; fi < FORKS.length; fi++) {
       if (!this.forkShown[fi] && this.forkOpen(fi)) {
         this.forkShown[fi] = true;
@@ -177,6 +244,29 @@
     h.label('Serve', this.bx, this.by + r.h * 0.14, Math.max(15, r.h * 0.13), '#451a03', 'center');
     h.label('+' + fmt(this.clickPow()) + ' coin' + (this.clickPow() === 1 ? '' : 's'), this.bx, this.by + r.h * 0.34, Math.max(12, r.h * 0.085), '#78350f', 'center');
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 16, '#fde68a', 'center'); ctx.globalAlpha = 1; }
+    /* Overdrive: the shop is finished and the street is busy. A gold rim round the counter and coins coming
+       down over it, so a maxed ledger is something you can see and not only a bigger number. */
+    if (this.overdriveOn()) {
+      const pulse = 0.45 + 0.35 * Math.sin(this.t * 6);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,247,237,' + pulse.toFixed(2) + ')';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8, Math.min(30, r.w * 0.18));
+      else ctx.rect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
+      ctx.stroke();
+      for (let i = 0; i < 14; i++) {
+        const ph = ((this.t * 0.5) + i / 14) % 1;
+        const x = r.x + ((i * 37) % Math.max(1, Math.round(r.w)));
+        const y = r.y - 10 + ph * (r.h + 24);
+        ctx.globalAlpha = (1 - ph) * 0.8;
+        ctx.fillStyle = i % 2 ? '#fde68a' : '#fbbf24';
+        ctx.beginPath(); ctx.arc(x, y, Math.max(1.6, r.w * 0.018), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      h.label('OVERDRIVE' + (this.feasts ? '  x' + this.feasts : ''), this.bx, r.y + r.h + 20, 13, '#fdba74', 'center');
+    }
+    if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
     const px = r.x + r.w + Math.max(16, W * 0.03), pw = W - px - Math.max(12, W * 0.02);
     ctx.fillStyle = 'rgba(5,7,14,.55)'; ctx.fillRect(px, 70, pw, H - 86);
     h.label('THE LEDGER', px + pw / 2, 88, 12, 'rgba(226,232,240,.7)', 'center');
@@ -220,9 +310,16 @@
     const cards = BIZ.map((b, i) => `<button class="tb-card" data-tool="b${i}"><b>${I.svg(b.k, 14, '#fde68a')} ${esc(b.n)}</b><small>+${b.rate} / s</small><span class="tb-cost" data-cost="${i}"></span><i class="tb-own" data-own="${i}"></i></button>`).join('');
     const forks = FORKS.map((f, fi) => ['a', 'b'].map((k, oi) =>
       `<button class="tb-card fork" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><b>${I.svg(f[k].ic, 14, '#fde68a')} ${esc(f[k].n)}</b><small>${esc(f[k].d)}</small><span class="tb-cost">pick</span></button>`).join('')).join('');
-    return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${cards}<button class="tb-card wide" data-tool="click"><b>${I.svg('sword', 14, '#fde68a')} Sharper service</b><small data-clickpow></small><span class="tb-cost" data-clickcost></span></button></div>`;
+    const feast = `<button class="tb-card over" data-tool="feast" hidden><b>${I.svg('crown', 14, '#fde68a')} Grand opening</b><small>+12% income, +1 per serve</small><span class="tb-cost" data-feastcost></span></button>`;
+    return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${feast}${cards}<button class="tb-card wide" data-tool="click"><b>${I.svg('sword', 14, '#fde68a')} Sharper service</b><small data-clickpow></small><span class="tb-cost" data-clickcost></span></button></div>`;
   };
   Biz.prototype.toolbarUpdate = function (tb) {
+    const fb = tb.querySelector('[data-tool="feast"]'), fc = tb.querySelector('[data-feastcost]');
+    if (fb) {
+      const on = this.overdriveOn();
+      fb.hidden = !on;
+      if (on) { fc.innerHTML = I.svg('coin', 11, '#fde68a') + ' ' + fmt(this.feastCost()); fb.disabled = this.coins < this.feastCost(); }
+    }
     for (let fi = 0; fi < FORKS.length; fi++) {
       const open = this.forkOpen(fi);
       for (let oi = 0; oi < 2; oi++) {

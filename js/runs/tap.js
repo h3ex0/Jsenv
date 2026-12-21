@@ -11,8 +11,9 @@
   'use strict';
   const { W, H, esc } = window.RunHost;
   const I = window.RunIcons;
+  const C = window.RunCrate;
 
-  const TARGET = 9000;
+  const TARGET = 40000;
   /* window: how long after a press the next one still counts. decay: how often a step falls off once you
      stop. capBase / capPerRung: the ceiling, which starts at x3 and climbs half a step per rung bought. */
   const COMBO = { window: 1.0, step: 0.02, capBase: 2.2, capPerRung: 0.2, decay: 0.4 };
@@ -41,6 +42,7 @@
   function Tap(host, o) {
     this.h = host; this.d = host.d; this.lvl = o.level; this.diff = o.diff;
     this.t = 0; this.over = false; this.pressT = -9; this.streak = 0; this.decayT = 0;
+    this.crate = null; this.crateT = 12; this.crateN = 0;
     this.heat = 0; this.pop = []; this.saveT = 0; this.forkShown = [false, false, false];
     const sv = (host.engLoad && host.engLoad()) || null;
     this.sparks = sv ? sv.sparks : 0;
@@ -48,6 +50,8 @@
     this.bought = sv && sv.bought && sv.bought.length === UPG.length ? sv.bought.slice() : UPG.map(() => false);
     this.picks = sv && sv.picks && sv.picks.length === FORKS.length ? sv.picks.slice() : FORKS.map(() => null);
     this.presses = sv ? sv.presses : 0;
+    this.stokes = sv ? (sv.stokes || 0) : 0;
+    this.overShown = false;
     this.target = Math.round(TARGET * this.diff);
     this.h.banner('SPARKFORGE', 'press the anvil: every press counts', '#fde68a');
   }
@@ -70,19 +74,19 @@
     let p = 1, m = 1;
     for (let i = 0; i < UPG.length; i++) if (this.bought[i]) { if (UPG[i].power) p += UPG[i].power; if (UPG[i].mult) m *= UPG[i].mult; }
     const f = this.forkFx();
-    return (p + f.power) * m * f.mult;
+    return (p + f.power) * m * f.mult * (1 + 0.10 * this.stokes);
   };
   Tap.prototype.auto = function () {
     let a = 0;
     for (let i = 0; i < UPG.length; i++) if (this.bought[i] && UPG[i].auto) a += UPG[i].auto;
     const f = this.forkFx();
-    return (a + f.auto) * f.autoMult;
+    return (a + f.auto) * f.autoMult + 2 * this.stokes;
   };
   Tap.prototype.cap = function () { return COMBO.capBase + COMBO.capPerRung * this.rungs() + this.forkFx().cap; };
   Tap.prototype.combo = function () { return 1 + Math.min(this.cap() - 1, this.streak * COMBO.step); };
   Tap.prototype.win = function () { return COMBO.window * this.forkFx().win; };
   Tap.prototype.save = function () {
-    if (this.h.engSave) this.h.engSave({ sparks: this.sparks, life: this.life, bought: this.bought, picks: this.picks, presses: this.presses });
+    if (this.h.engSave) this.h.engSave({ sparks: this.sparks, life: this.life, bought: this.bought, picks: this.picks, presses: this.presses, stokes: this.stokes });
   };
   Tap.prototype.press = function () {
     if (this.over) return;
@@ -110,14 +114,64 @@
     const o = FORKS[fi][oi === 0 ? 'a' : 'b'];
     this.h.banner(o.n.toUpperCase(), o.d + ' - taken', '#fde68a', 3);
   };
+  /* ---------- overdrive ---------- */
+  /* Once the ladder is complete there is still something to spend on: Stoke is a repeatable sink that raises
+     what a press is worth and what the bellows breathe, so the last stretch is a payoff and not a wait. */
+  Tap.prototype.maxed = function () { return this.bought.every(Boolean); };
+  /* The payoff phase: the ladder done, or the last eighth of the target in sight. Either way there is a
+     sink to spend on and the field shows it, so nobody finishes a run without seeing the endgame. */
+  Tap.prototype.overdriveOn = function () { return this.maxed() || this.life >= this.target * 0.85; };
+  Tap.prototype.stokeCost = function () { return Math.ceil(500 * Math.pow(1.5, this.stokes)); };
+  Tap.prototype.stoke = function () {
+    if (this.over || !this.overdriveOn()) return;
+    const c = this.stokeCost();
+    if (this.sparks < c) return;
+    this.sparks -= c; this.stokes++; this.save();
+    this.h.banner('STOKED', '+' + Math.round(10 * this.stokes) + '% per press', '#fde68a', 2);
+    this.h.text(this.cx, this.cy - 70, 'STOKE ' + this.stokes, '#fde68a', 18);
+  };
+
+  /* ---------- the golden crate ---------- */
+  Tap.prototype.crateBands = function () {
+    return [
+      { x0: 12, x1: W * 0.56, y0: this.cy + this.cr + 4, y1: H - 8 },
+      { x0: 12, x1: Math.max(60, this.cx - this.cr - 4), y0: 66, y1: H - 8 },
+      { x0: 12, x1: W * 0.56, y0: 62, y1: Math.max(96, this.cy - this.cr - 4) }
+    ];
+  };
+  Tap.prototype.crateDelay = function () {
+    const k = this.maxed() ? 0.45 : 1;                 // during overdrive it comes round twice as often
+    return (25 + Math.random() * 15) * k;
+  };
+  Tap.prototype.spawnCrate = function () {
+    const s = C.size(this.h.canvas, W);
+    const p = C.place(this.crateBands(), s, Math.random);
+    this.crateN++;
+    this.crate = { x: p.x, y: p.y, life: 4, total: 4, age: 0, gold: this.crateN % 2 === 1, s: s };
+  };
+  Tap.prototype.collect = function () {
+    const c = this.crate; if (!c) return;
+    /* 15 seconds of what the forge is earning now, or half that instantly. Capped against the target: late in
+       a run 15 seconds is a huge number, and an uncapped crate would decide the run instead of colouring it. */
+    const rate = this.auto() + this.power() * this.combo() * 2;
+    const g = c.gold ? Math.min(15 * rate, this.target * 0.05) : Math.min(7.5 * rate, this.target * 0.04);
+    this.sparks += g; this.life += g;
+    this.pop.push({ x: c.x, y: c.y - 10, t: 1.2, s: '+' + fmt(g) + (c.gold ? ' income' : ' burst') });
+    this.h.burst(c.x, c.y, 14, '#fde68a', 190);
+    this.crate = null; this.crateT = this.crateDelay();
+  };
+
   Tap.prototype.tool = function (id) {
     if (id[0] === 'u') return this.buy(+id.slice(1));
     if (id[0] === 'f') return this.pick(+id[1], +id[2]);
+    if (id === 'stoke') return this.stoke();
   };
   Tap.prototype.UPGat = function (i) { return UPG[i].at; };
   Tap.prototype.upCostAt = function (i) { return UPG[i].cost; };
   Tap.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
+    /* the crate is checked first and only on its own square, so a press meant for the anvil is never eaten */
+    if (this.crate && C.hit(this.crate, x, y, this.crate.s)) { this.collect(); return; }
     if (Math.hypot(x - this.cx, y - this.cy) <= this.cr) this.press();
   };
   Tap.prototype.key = function (e) { if (e.code === 'Space') { this.press(); return; } return false; };
@@ -137,6 +191,18 @@
         const f = FORKS[fi];
         this.h.banner('A FORK IN THE FORGE', 'pick one under the field: ' + f.a.n + ' or ' + f.b.n, '#fbbf24', 2);
       }
+    }
+    /* the crate: one at a time, four seconds on the field, then a pause before the next */
+    if (this.crate) {
+      this.crate.age += dt; this.crate.life -= dt;
+      if (this.crate.life <= 0) { this.crate = null; this.crateT = this.crateDelay(); }
+    } else {
+      this.crateT -= dt;
+      if (this.crateT <= 0) this.spawnCrate();
+    }
+    if (!this.overShown && this.maxed()) {
+      this.overShown = true;
+      this.h.banner('OVERDRIVE', 'the ladder is done: Stoke the forge under the field', '#fbbf24', 3);
     }
     if (this.heat > 0) this.heat = Math.max(0, this.heat - dt * 3);
     for (const p of this.pop) { p.t -= dt * 1.5; p.y -= dt * 50; }
@@ -206,6 +272,25 @@
     ctx.fillRect(-hw * 0.09, -hh / 2, hw * 0.18, this.cr * 0.42);
     ctx.restore();
     h.label('PRESS', this.cx, this.cy + this.cr * 0.40, Math.max(14, this.cr * 0.22), '#451a03', 'center');
+    /* Overdrive: the forge runs hot. A white rim around the anvil and embers climbing off it, so a maxed
+       ladder is something you can see happening and not just a bigger number. */
+    if (this.overdriveOn()) {
+      const pulse = 0.45 + 0.35 * Math.sin(this.t * 6);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,247,237,' + pulse.toFixed(2) + ')';
+      ctx.lineWidth = Math.max(3, this.cr * 0.055);
+      ctx.beginPath(); ctx.arc(this.cx, this.cy, this.cr * 1.05, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 16; i++) {
+        const ph = ((this.t * 0.55) + i / 16) % 1;
+        const ang = i * 2.39, rad = this.cr * (0.55 + 0.6 * ((i % 3) / 2));
+        const x = this.cx + Math.cos(ang) * rad, y = this.cy + Math.sin(ang) * rad - ph * this.cr * 2.1;
+        ctx.globalAlpha = (1 - ph) * 0.85;
+        ctx.fillStyle = i % 2 ? '#fde68a' : '#fb923c';
+        ctx.beginPath(); ctx.arc(x, y, Math.max(1.6, this.cr * 0.035), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.cx, this.cy + this.cr + 22, Math.max(12, this.cr * 0.13), '#fdba74', 'center');
+    }
     if (k > 1.05) h.label('x' + k.toFixed(1) + ' / x' + this.cap().toFixed(1), this.cx, this.cy - this.cr - 16, Math.max(14, this.cr * 0.2), '#fdba74', 'center');
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 16, '#fde68a', 'center'); ctx.globalAlpha = 1; }
     // the ladder: the rungs that matter now, and a count of the ones still to find
@@ -241,6 +326,7 @@
       h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 27, 10, '#fde68a', 'center');
       break;
     }
+    if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
     h.label(fmt(this.sparks) + ' sparks', 14, 26, 22, '#fde68a', 'left');
     h.label(fmt(this.power()) + ' / press', 168, 26, 16, '#fdba74', 'left');
@@ -251,11 +337,18 @@
 
   Tap.prototype.toolbarHTML = function () {
     const cards = UPG.map((u, i) => `<button class="tb-card" data-tool="u${i}"><b>${I.svg(u.ic, 14, '#fde68a')} ${esc(u.n)}</b><small>${esc(u.d)}</small><span class="tb-cost" data-ucost="${i}"></span></button>`).join('');
+    const stoke = `<button class="tb-card over" data-tool="stoke" hidden><b>${I.svg('spark', 14, '#fde68a')} Stoke the forge</b><small>+15% per press, +2 / s</small><span class="tb-cost" data-stokecost></span></button>`;
     const forks = FORKS.map((f, fi) => ['a', 'b'].map((k, oi) =>
       `<button class="tb-card fork" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><b>${I.svg(f[k].ic, 14, '#fde68a')} ${esc(f[k].n)}</b><small>${esc(f[k].d)}</small><span class="tb-cost">pick</span></button>`).join('')).join('');
-    return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${cards}</div>`;
+    return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${stoke}${cards}</div>`;
   };
   Tap.prototype.toolbarUpdate = function (tb) {
+    const sb = tb.querySelector('[data-tool="stoke"]'), sc = tb.querySelector('[data-stokecost]');
+    if (sb) {
+      const on = this.overdriveOn();
+      sb.hidden = !on;
+      if (on) { sc.innerHTML = I.svg('spark', 11, '#fde68a') + ' ' + fmt(this.stokeCost()); sb.disabled = this.sparks < this.stokeCost(); }
+    }
     for (let fi = 0; fi < FORKS.length; fi++) {
       const open = this.forkOpen(fi);
       for (let oi = 0; oi < 2; oi++) {
