@@ -15,6 +15,8 @@
   const { W, H, esc } = window.RunHost;
   const I = window.RunIcons;
   const C = window.RunCrate;
+  const UI = window.RunUI;
+  const P = UI.pal('coincask');
   /* The six tiers fit inside the target: the last one opens in the final stretch of a run, instead of
      sitting at a price the run can never reach. Each tier pays itself back in about forty seconds. */
   const BIZ = [
@@ -50,6 +52,8 @@
     this.clicks = sv ? sv.clicks : 0;
     this.feasts = sv ? (sv.feasts || 0) : 0;
     this.overShown = false;
+    this.viewT = -1;
+    this.view = { coins: '0', income: '0', serve: '1', life: '0', target: '0' };
     this.target = Math.round(TARGET * this.diff);
     this.h.banner('COIN & CASK', 'serve a customer, then buy the lemon stall', '#fde68a');
   }
@@ -160,7 +164,7 @@
     if (id[0] === 'f') return this.pick(+id[1], +id[2]);
     if (id[0] === 'b') return this.buy(+id.slice(1));
   };
-  Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: W * 0.08, y: (H + 60) / 2 - s / 2, w: s, h: s }; };
+  Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: W * 0.08, y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
   Biz.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
     /* the crate is checked first and only on its own square, so a tap meant for the counter is never eaten */
@@ -199,6 +203,8 @@
     this.pop = this.pop.filter((p) => p.t > 0);
     this.saveT += dt;
     if (this.saveT > 2) { this.saveT = 0; this.save(); }
+    /* the header reads a snapshot taken ten times a second, so the figures step instead of shivering */
+    if (this.t - this.viewT > 0.1) { this.viewT = this.t; this.view = { coins: fmt(this.coins), income: fmt(this.income()), serve: fmt(this.clickPow()), life: fmt(this.life), target: fmt(this.target) }; }
     if (this.life >= this.target) this.end();
   };
   Biz.prototype.end = function () {
@@ -229,6 +235,7 @@
   Biz.prototype.draw = function (ctx) {
     const h = this.h;
     h.drawBg(0.6, false, 3);
+    ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
     const r = this.btnRect();
     this.bx = r.x + r.w / 2; this.by = r.y + r.h / 2;
     ctx.save();
@@ -267,62 +274,60 @@
       h.label('OVERDRIVE' + (this.feasts ? '  x' + this.feasts : ''), this.bx, r.y + r.h + 20, 13, '#fdba74', 'center');
     }
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
-    const px = r.x + r.w + Math.max(16, W * 0.03), pw = W - px - Math.max(12, W * 0.02);
-    ctx.fillStyle = 'rgba(5,7,14,.55)'; ctx.fillRect(px, 70, pw, H - 86);
-    h.label('THE LEDGER', px + pw / 2, 88, 12, 'rgba(226,232,240,.7)', 'center');
-    const rows = [];
-    for (let i = 0; i < BIZ.length; i++) if (this.shown(i)) rows.push(i);
-    const hidden = BIZ.length - rows.length;
-    /* the fork strip lives at the foot of the panel, so a pending choice never lands on the ledger's heading */
+    /* the rail: every tier, in the order they open, with no scrolling and no re-ordering */
+    const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
-    const bottom = H - (forkOpen ? 44 : 14);
-    const rowH = Math.min(52, (bottom - 108) / Math.max(3, rows.length + (hidden ? 1 : 0)));
-    for (let ri = 0; ri < rows.length; ri++) {
-      const i = rows[ri], y = 108 + ri * rowH;
-      const on = this.owned[i] > 0, can = this.coins >= this.cost(i);
-      ctx.globalAlpha = on ? 1 : can ? 0.9 : 0.42;
-      I.draw(ctx, BIZ[i].k, px + 18, y + rowH * 0.06, Math.max(12, rowH * 0.42), on ? '#fde68a' : '#cbd5e1', 2.2);
-      h.label(BIZ[i].n, px + 34, y, Math.max(11, rowH * 0.34), on ? '#fde68a' : '#cbd5e1', 'left');
-      h.label('x' + this.owned[i], px + pw - 12, y, Math.max(11, rowH * 0.34), on ? '#86efac' : 'rgba(148,163,184,.8)', 'right');
-      if (on) h.label('+' + fmt(this.owned[i] * BIZ[i].rate) + '/s', px + pw - 12, y + rowH * 0.38, Math.max(9, rowH * 0.26), '#86efac', 'right');
-      else h.label(fmt(this.cost(i)) + ' to open', px + 34, y + rowH * 0.38, Math.max(9, rowH * 0.26), 'rgba(148,163,184,.9)', 'left');
-      ctx.globalAlpha = 1;
+    const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
+    ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH);
+    const gap = 5;
+    const rowH = Math.max(28, (railH - 14 - gap * (BIZ.length - 1)) / BIZ.length);
+    for (let i = 0; i < BIZ.length; i++) {
+      const y = railTop + 7 + i * (rowH + gap);
+      const cost = this.cost(i);
+      UI.row(ctx, h, lx + 6, y, lw - 12, rowH, {
+        p: P, name: BIZ[i].n, sub: '+' + BIZ[i].rate + ' / s  x' + this.owned[i], icon: BIZ[i].k,
+        state: this.owned[i] > 0 ? 'owned' : 'open', price: fmt(cost), prog: this.coins / cost
+      });
     }
-    if (hidden > 0) h.label('+ ' + hidden + ' more tier' + (hidden === 1 ? '' : 's') + ' to open', px + pw / 2, 108 + rows.length * rowH + rowH * 0.3, Math.max(9, rowH * 0.24), 'rgba(148,163,184,.75)', 'center');
-    /* A pending fork is the one thing the field has to shout about, or the choice sits below the fold. */
     for (let fi = 0; fi < FORKS.length; fi++) {
       if (!this.forkOpen(fi)) continue;
       const f = FORKS[fi];
-      ctx.fillStyle = 'rgba(251,191,36,.18)'; ctx.fillRect(px + 6, H - 40, pw - 12, 26);
-      ctx.strokeStyle = 'rgba(251,191,36,.55)'; ctx.lineWidth = 1; ctx.strokeRect(px + 6, H - 40, pw - 12, 26);
-      h.label('FORK', px + 14, H - 27, 10, '#fbbf24', 'left');
-      h.label(f.a.n + '  or  ' + f.b.n, px + pw / 2 + 10, H - 27, 10, '#fde68a', 'center');
+      ctx.fillStyle = 'rgba(245,181,61,.16)'; ctx.fillRect(lx + 6, H - 42, lw - 12, 26);
+      ctx.strokeStyle = P.accent; ctx.lineWidth = 1; ctx.strokeRect(lx + 6, H - 42, lw - 12, 26);
+      h.label('FORK', lx + 14, H - 29, 10, P.accent, 'left');
+      h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 29, 10, P.text, 'center');
       break;
     }
-    ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
-    /* Laid out from measured widths, so a long coin count never runs into the per-second figure. */
-    const ct = fmt(this.coins) + ' coins';
-    h.label(ct, 14, 26, 22, '#fde68a', 'left');
-    ctx.font = '800 22px system-ui';
-    const ix = 14 + ctx.measureText(ct).width + 12;
-    h.label(fmt(this.income()) + ' / s', ix, 26, 17, '#86efac', 'left');
-    h.bar(14, 44, W - 28, 9, Math.min(1, this.life / this.target), '#78350f', '#fbbf24', '');
-    h.label(fmt(this.life) + ' of ' + fmt(this.target) + ' lifetime', 14, 66, 11, 'rgba(226,232,240,.75)', 'left');
+    if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
+    /* the counter second, under the press target */
+    const cw = W * 0.54 - 14;
+    UI.counter(ctx, {
+      p: P, x: 14, y: 66, w: cw, h: 82, size: 34,
+      value: this.view.coins, unit: 'COINS',
+      chips: [{ t: this.view.income + ' / s' }, { t: '+' + this.view.serve + ' / serve' }]
+    });
+    h.bar(14, 158, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
+    h.label(this.view.life + ' of ' + this.view.target + ' lifetime', 14, 176, 11, P.dim, 'left');
   };
 
+
   Biz.prototype.toolbarHTML = function () {
-    const cards = BIZ.map((b, i) => `<button class="tb-card" data-tool="b${i}"><b>${I.svg(b.k, 14, '#fde68a')} ${esc(b.n)}</b><small>+${b.rate} / s</small><span class="tb-cost" data-cost="${i}"></span><i class="tb-own" data-own="${i}"></i></button>`).join('');
+    const cards = BIZ.map((b, i) => UI.card({
+      id: 'b' + i, name: b.n, sub: '+' + b.rate + ' / s', icon: I.svg(b.k, 13, 'currentColor'),
+      state: this.owned[i] > 0 ? 'owned' : 'open', price: fmt(this.cost(i)), prog: this.coins / this.cost(i)
+    })).join('');
     const forks = FORKS.map((f, fi) => ['a', 'b'].map((k, oi) =>
-      `<button class="tb-card fork" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><b>${I.svg(f[k].ic, 14, '#fde68a')} ${esc(f[k].n)}</b><small>${esc(f[k].d)}</small><span class="tb-cost">pick</span></button>`).join('')).join('');
-    const feast = `<button class="tb-card over" data-tool="feast" hidden><b>${I.svg('crown', 14, '#fde68a')} Grand opening</b><small>+12% income, +1 per serve</small><span class="tb-cost" data-feastcost></span></button>`;
-    return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${feast}${cards}<button class="tb-card wide" data-tool="click"><b>${I.svg('sword', 14, '#fde68a')} Sharper service</b><small data-clickpow></small><span class="tb-cost" data-clickcost></span></button></div>`;
+      `<button class="tb-card row can" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><span class="r-name">${I.svg(f[k].ic, 13, 'currentColor')} ${esc(f[k].n)}</span><span class="r-sub">${esc(f[k].d)}</span><span class="r-price">pick</span></button>`).join('')).join('');
+    const feast = `<button class="tb-card row" data-tool="feast" hidden><span class="r-name">${I.svg('crown', 13, 'currentColor')} Grand opening</span><span class="r-sub">+12% income, +1 per serve</span><span class="r-price" data-feastcost></span></button>`;
+    const click = `<button class="tb-card row" data-tool="click"><span class="r-name">${I.svg('sword', 13, 'currentColor')} Sharper service</span><span class="r-sub" data-clickpow></span><span class="r-price" data-clickcost></span></button>`;
+    return `<div class="tb-group rows" style="--acc:${P.accent}">${forks}${feast}${cards}${click}</div>`;
   };
   Biz.prototype.toolbarUpdate = function (tb) {
     const fb = tb.querySelector('[data-tool="feast"]'), fc = tb.querySelector('[data-feastcost]');
     if (fb) {
       const on = this.overdriveOn();
       fb.hidden = !on;
-      if (on) { fc.innerHTML = I.svg('coin', 11, '#fde68a') + ' ' + fmt(this.feastCost()); fb.disabled = this.coins < this.feastCost(); }
+      if (on) { fc.textContent = fmt(this.feastCost()); fb.classList.toggle('can', this.coins >= this.feastCost()); fb.disabled = this.coins < this.feastCost(); }
     }
     for (let fi = 0; fi < FORKS.length; fi++) {
       const open = this.forkOpen(fi);
@@ -332,18 +337,21 @@
       }
     }
     for (let i = 0; i < BIZ.length; i++) {
-      const c = tb.querySelector(`[data-cost="${i}"]`), o = tb.querySelector(`[data-own="${i}"]`), btn = tb.querySelector(`[data-tool="b${i}"]`);
-      if (!c || !btn) continue;
-      const cost = this.cost(i), open = this.shown(i);
-      btn.hidden = !open;
-      c.innerHTML = I.svg('coin', 11, '#fde68a') + ' ' + fmt(cost);
-      if (o) o.textContent = this.owned[i] ? 'x' + this.owned[i] : '';
-      btn.disabled = this.coins < cost;
+      const b = tb.querySelector(`[data-tool="b${i}"]`);
+      if (!b) continue;
+      const has = this.owned[i] > 0, can = this.coins >= this.cost(i);
+      b.classList.toggle('owned', has);
+      b.classList.toggle('can', can);
+      const price = b.querySelector('.r-price');
+      if (price) price.textContent = has ? '' : fmt(this.cost(i));
+      const sub = b.querySelector('.r-sub');
+      if (sub) sub.textContent = has ? 'owned  x' + this.owned[i] : '+' + BIZ[i].rate + ' / s';
+      b.disabled = this.coins < this.cost(i);
     }
     const cc = tb.querySelector('[data-clickcost]'), cp = tb.querySelector('[data-clickpow]'), cb = tb.querySelector('[data-tool="click"]');
-    if (cc) cc.innerHTML = I.svg('coin', 11, '#fde68a') + ' ' + fmt(this.upCost());
-    if (cp) cp.textContent = '+' + fmt(this.clickPow()) + ' -> +' + fmt(this.clickPow() + 1) + ' per serve';
-    if (cb) cb.disabled = this.coins < this.upCost();
+    if (cc) cc.textContent = fmt(this.upCost());
+    if (cp) cp.textContent = '+' + this.clickPow() + ' -> +' + (this.clickPow() + 1) + ' per serve';
+    if (cb) { cb.classList.toggle('can', this.coins >= this.upCost()); cb.disabled = this.coins < this.upCost(); }
   };
 
   window.RunEngines.biz = {

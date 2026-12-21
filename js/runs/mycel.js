@@ -12,6 +12,8 @@
   const { W, H, esc } = window.RunHost;
   const I = window.RunIcons;
   const C = window.RunCrate;
+  const UI = window.RunUI;
+  const P = UI.pal('mycel');
 
   const TARGET = 22000;
   const N = 4;                                   // the bed is N x N cells
@@ -46,6 +48,8 @@
     this.presses = sv ? sv.presses : 0;
     this.stokes = sv ? (sv.stokes || 0) : 0;
     this.overShown = false;
+    this.viewT = -1;
+    this.view = { nuts: '0', income: '0', planted: 0, life: '0', target: '0' };
     this.target = Math.round(TARGET * this.diff);
     this.h.banner('MYCELIUM', 'press a cell to seed it: neighbours thicken the chain', '#a7f3d0');
   }
@@ -208,6 +212,8 @@
     this.pop = this.pop.filter((p) => p.t > 0);
     this.saveT += dt;
     if (this.saveT > 2) { this.saveT = 0; this.save(); }
+    /* the header reads a snapshot taken ten times a second, so the figures step instead of shivering */
+    if (this.t - this.viewT > 0.1) { this.viewT = this.t; this.view = { nuts: fmt(this.nuts), income: fmt(this.income()), planted: this.planted, life: fmt(this.life), target: fmt(this.target) }; }
     if (this.life >= this.target) this.end();
   };
   Mycel.prototype.end = function () {
@@ -248,9 +254,10 @@
   Mycel.prototype.draw = function (ctx) {
     const h = this.h;
     h.drawBg(0.62, false, 3);
-    this.cs = Math.min(W * 0.12, H * 0.20);
+    ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
+    this.cs = Math.min(W * 0.12, (H - 200) / N);
     this.gx = W * 0.06;
-    this.gy = 112;
+    this.gy = 190;
     const bw = N * this.cs;
     /* the bed */
     ctx.save();
@@ -290,61 +297,61 @@
     /* the captions sit above the bed: under it they ran into the field's bottom edge on a phone */
     h.label('THE BED  ' + this.planted + ' / ' + (N * N) + ' seeded', this.gx, this.gy - 18, 12, 'rgba(226,232,240,.75)', 'left');
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy - 18, 12, '#a7f3d0', 'right');
-    /* the ladder */
+    /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
     const lx = W * 0.58, lw = W - lx - 16;
-    ctx.fillStyle = 'rgba(5,7,14,.55)'; ctx.fillRect(lx, 70, lw, H - 86);
-    h.label('THE BED', lx + lw / 2, 88, 12, 'rgba(226,232,240,.7)', 'center');
-    const rows = [];
-    for (let k = 0; k < UPG.length; k++) if (this.shown(k)) rows.push(k);
-    const hidden = UPG.length - rows.length;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
-    const bottom = H - (forkOpen ? 44 : 14);
-    const rowH = Math.min(42, (bottom - 108) / Math.max(3, rows.length + (hidden ? 1 : 0)));
-    for (let ri = 0; ri < rows.length; ri++) {
-      const k = rows[ri], y = 108 + ri * rowH, has = this.bought[k], open = this.life >= UPG[k].at, can = open && this.nuts >= UPG[k].cost;
-      ctx.globalAlpha = has ? 1 : can ? 0.95 : open ? 0.62 : 0.34;
-      const sz = Math.max(10, rowH * 0.34), isz = Math.max(11, rowH * 0.42);
-      I.draw(ctx, open || has ? UPG[k].ic : 'die', lx + 18, y + sz * 0.1, isz, has ? '#86efac' : open ? '#a7f3d0' : 'rgba(148,163,184,.9)', 2.2);
-      h.label(UPG[k].n, lx + 32, y, sz, has ? '#86efac' : '#e2e8f0', 'left');
-      h.label(open ? UPG[k].d : 'not yet found', lx + 32, y + rowH * 0.44, Math.max(9, rowH * 0.26), 'rgba(148,163,184,.9)', 'left');
-      h.label(has ? 'owned' : open ? fmt(UPG[k].cost) : 'unlocks at ' + fmt(UPG[k].at), lx + lw - 10, y + rowH * 0.44, Math.max(9, rowH * 0.28), has ? '#86efac' : '#a7f3d0', 'right');
-      ctx.globalAlpha = 1;
+    const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
+    ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH);
+    const gap = 5;
+    const rowH = Math.max(28, (railH - 14 - gap * (UPG.length - 1)) / UPG.length);
+    for (let i = 0; i < UPG.length; i++) {
+      const y = railTop + 7 + i * (rowH + gap);
+      const has = this.bought[i], open = this.life >= UPG[i].at;
+      UI.row(ctx, h, lx + 6, y, lw - 12, rowH, {
+        p: P, name: UPG[i].n, sub: UPG[i].d, icon: UPG[i].ic,
+        state: has ? 'owned' : open ? 'open' : 'locked',
+        price: fmt(UPG[i].cost), unlock: fmt(UPG[i].at), prog: this.nuts / UPG[i].cost
+      });
     }
-    if (hidden > 0) h.label('+ ' + hidden + ' more to find', lx + lw / 2, 108 + rows.length * rowH + rowH * 0.3, Math.max(9, rowH * 0.24), 'rgba(148,163,184,.75)', 'center');
     for (let fi = 0; fi < FORKS.length; fi++) {
       if (!this.forkOpen(fi)) continue;
       const f = FORKS[fi];
-      ctx.fillStyle = 'rgba(251,191,36,.18)'; ctx.fillRect(lx + 6, H - 40, lw - 12, 26);
-      ctx.strokeStyle = 'rgba(251,191,36,.55)'; ctx.lineWidth = 1; ctx.strokeRect(lx + 6, H - 40, lw - 12, 26);
-      h.label('FORK', lx + 14, H - 27, 10, '#fbbf24', 'left');
-      h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 27, 10, '#fde68a', 'center');
+      ctx.fillStyle = 'rgba(245,181,61,.16)'; ctx.fillRect(lx + 6, H - 42, lw - 12, 26);
+      ctx.strokeStyle = P.accent; ctx.lineWidth = 1; ctx.strokeRect(lx + 6, H - 42, lw - 12, 26);
+      h.label('FORK', lx + 14, H - 29, 10, P.accent, 'left');
+      h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 29, 10, P.text, 'center');
       break;
     }
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
-    ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
-    const nt = fmt(this.nuts) + ' nutrients';
-    h.label(nt, 14, 26, 22, '#a7f3d0', 'left');
-    ctx.font = '800 22px system-ui';
-    const hx = 14 + ctx.measureText(nt).width + 12;
-    const it = fmt(this.income()) + ' / s';
-    h.label(it, hx, 26, 16, '#86efac', 'left');
-    h.bar(14, 44, W - 28, 9, Math.min(1, this.life / this.target), '#065f46', '#34d399', '');
-    h.label(fmt(this.life) + ' of ' + fmt(this.target) + ' drawn', 14, 66, 11, 'rgba(226,232,240,.75)', 'left');
+    /* the counter second, under the press target */
+    const cw = W * 0.54 - 14;
+    UI.counter(ctx, {
+      p: P, x: 14, y: 66, w: cw, h: 82, size: 34,
+      value: this.view.nuts, unit: 'NUTRIENTS',
+      chips: [{ t: this.view.income + ' / s' }, { t: this.view.planted + ' / 16 seeded' }]
+    });
+    h.bar(14, 158, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
+    h.label(this.view.life + ' of ' + this.view.target + ' drawn', 14, 176, 11, P.dim, 'left');
   };
 
+
   Mycel.prototype.toolbarHTML = function () {
-    const stoke = `<button class="tb-card over" data-tool="stoke" hidden><b>${I.svg('loaf', 14, '#a7f3d0')} Feed the bed</b><small>+12% income</small><span class="tb-cost" data-stokecost></span></button>`;
-    const cards = UPG.map((u, k) => `<button class="tb-card" data-tool="u${k}"><b>${I.svg(u.ic, 14, '#a7f3d0')} ${esc(u.n)}</b><small>${esc(u.d)}</small><span class="tb-cost" data-ucost="${k}"></span></button>`).join('');
+    const cards = UPG.map((u, i) => UI.card({
+      id: 'u' + i, name: u.n, sub: u.d, icon: I.svg(u.ic, 13, 'currentColor'),
+      state: this.bought[i] ? 'owned' : this.life >= u.at ? 'open' : 'locked',
+      price: fmt(u.cost), unlock: fmt(u.at), prog: this.nuts / u.cost
+    })).join('');
     const forks = FORKS.map((f, fi) => ['a', 'b'].map((k, oi) =>
-      `<button class="tb-card fork" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><b>${I.svg(f[k].ic, 14, '#fde68a')} ${esc(f[k].n)}</b><small>${esc(f[k].d)}</small><span class="tb-cost">pick</span></button>`).join('')).join('');
-    return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${stoke}${cards}</div>`;
+      `<button class="tb-card row can" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><span class="r-name">${I.svg(f[k].ic, 13, 'currentColor')} ${esc(f[k].n)}</span><span class="r-sub">${esc(f[k].d)}</span><span class="r-price">pick</span></button>`).join('')).join('');
+    const sink = `<button class="tb-card row" data-tool="stoke" hidden><span class="r-name">${I.svg('spark', 13, 'currentColor')} Feed the bed</span><span class="r-sub">+12% income</span><span class="r-price" data-stokecost></span></button>`;
+    return `<div class="tb-group rows" style="--acc:${P.accent}">${forks}${sink}${cards}</div>`;
   };
   Mycel.prototype.toolbarUpdate = function (tb) {
     const sb = tb.querySelector('[data-tool="stoke"]'), sc = tb.querySelector('[data-stokecost]');
     if (sb) {
       const on = this.overdriveOn();
       sb.hidden = !on;
-      if (on) { sc.innerHTML = I.svg('loaf', 11, '#a7f3d0') + ' ' + fmt(this.stokeCost()); sb.disabled = this.nuts < this.stokeCost(); }
+      if (on) { sc.textContent = fmt(this.stokeCost()); sb.classList.toggle('can', this.nuts >= this.stokeCost()); sb.disabled = this.nuts < this.stokeCost(); }
     }
     for (let fi = 0; fi < FORKS.length; fi++) {
       const open = this.forkOpen(fi);
@@ -353,18 +360,20 @@
         if (b) b.hidden = !open;
       }
     }
-    for (let k = 0; k < UPG.length; k++) {
-      const b = tb.querySelector(`[data-tool="u${k}"]`), c = tb.querySelector(`[data-ucost="${k}"]`);
-      if (!b || !c) continue;
-      const has = this.bought[k], open = this.life >= UPG[k].at;
-      b.hidden = !this.shown(k);
-      c.innerHTML = has ? 'owned' : open ? I.svg('coin', 11, '#a7f3d0') + ' ' + fmt(UPG[k].cost) : 'unlocks at ' + fmt(UPG[k].at);
-      b.disabled = has || !open || this.nuts < UPG[k].cost;
+    for (let i = 0; i < UPG.length; i++) {
+      const b = tb.querySelector(`[data-tool="u${i}"]`);
+      if (!b) continue;
+      const has = this.bought[i], open = this.life >= UPG[i].at, can = open && this.nuts >= UPG[i].cost;
+      b.classList.toggle('owned', has);
+      b.classList.toggle('locked', !has && !open);
+      b.classList.toggle('can', can);
+      const price = b.querySelector('.r-price');
+      if (price) price.textContent = has ? '' : open ? fmt(UPG[i].cost) : 'unlocks at ' + fmt(UPG[i].at);
+      const sub = b.querySelector('.r-sub');
+      if (sub) sub.textContent = has ? 'owned' : UPG[i].d;
+      b.disabled = has || !open || this.nuts < UPG[i].cost;
     }
   };
-
-  /* The game's own emblem: a mushroom over a web of threads. Not one of the bundle's marks. */
-  const EMBLEM = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3c4.4 0 8 2.6 8 5.6 0 1-.8 1.6-2 1.6H6c-1.2 0-2-.6-2-1.6C4 5.6 7.6 3 12 3z" fill="#4ade80"/><path d="M9.6 10.2h4.8v5.2c0 1.6-.9 2.6-2.4 2.6s-2.4-1-2.4-2.6z" fill="#e2e8f0"/><path d="M3 19.4c3-1.6 6-1.6 9 0s6 1.6 9 0" fill="none" stroke="#a7f3d0" stroke-width="1.4" stroke-linecap="round"/></svg>';
 
   window.RunEngines.mycel = {
     label: 'Position Clicker', icon: EMBLEM,

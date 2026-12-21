@@ -12,6 +12,8 @@
   const { W, H, esc } = window.RunHost;
   const I = window.RunIcons;
   const C = window.RunCrate;
+  const UI = window.RunUI;
+  const P = UI.pal('kiln');
 
   const TARGET = 5000;
   /* crack: chance per press at heat h = crack * h^1.9, capped. bank: value of a batch at heat h. */
@@ -46,6 +48,8 @@
     this.banks = sv ? sv.banks : 0;
     this.stokes = sv ? (sv.stokes || 0) : 0;
     this.overShown = false;
+    this.viewT = -1;
+    this.view = { pots: '0', batch: '0', risk: '0', life: '0', target: '0' };
     this.target = Math.round(TARGET * this.diff);
     this.h.banner('KILN', 'press to stoke the batch, bank before it cracks', '#fdba74');
   }
@@ -202,6 +206,8 @@
     this.pop = this.pop.filter((p) => p.t > 0);
     this.saveT += dt;
     if (this.saveT > 2) { this.saveT = 0; this.save(); }
+    /* the header reads a snapshot taken ten times a second, so the figures step instead of shivering */
+    if (this.t - this.viewT > 0.1) { this.viewT = this.t; this.view = { pots: fmt(this.pots), batch: fmt(this.batch()), risk: Math.round(this.risk() * 100), life: fmt(this.life), target: fmt(this.target) }; }
     if (this.life >= this.target) this.end();
   };
   Kiln.prototype.end = function () {
@@ -241,7 +247,8 @@
   Kiln.prototype.draw = function (ctx) {
     const h = this.h;
     h.drawBg(0.6, false, 3);
-    this.cx = W * 0.28; this.cy = H * 0.42; this.cr = Math.min(W * 0.13, H * 0.24);
+    ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
+    this.cx = W * 0.28; this.cy = H * 0.60; this.cr = Math.min(W * 0.13, H * 0.24);
     /* the kiln: a domed oven with a mouth that runs hotter as the batch climbs */
     const heatK = Math.min(1, this.heat / 24);
     ctx.save();
@@ -293,59 +300,61 @@
     h.label('BANK ' + fmt(this.batch()), b.x + b.w / 2, b.y + b.h / 2, Math.max(14, b.h * 0.34), this.heat > 0 ? '#451a03' : 'rgba(255,255,255,.55)', 'center');
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 15, '#fde68a', 'center'); ctx.globalAlpha = 1; }
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.cx, this.cy - this.cr * 1.3, 13, '#fdba74', 'center');
-    /* the ladder */
+    /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
     const lx = W * 0.58, lw = W - lx - 16;
-    ctx.fillStyle = 'rgba(5,7,14,.55)'; ctx.fillRect(lx, 70, lw, H - 86);
-    h.label('THE KILN YARD', lx + lw / 2, 88, 12, 'rgba(226,232,240,.7)', 'center');
-    const rows = [];
-    for (let i = 0; i < UPG.length; i++) if (this.shown(i)) rows.push(i);
-    const hidden = UPG.length - rows.length;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
-    const bottom = H - (forkOpen ? 44 : 14);
-    const rowH = Math.min(42, (bottom - 108) / Math.max(3, rows.length + (hidden ? 1 : 0)));
-    for (let ri = 0; ri < rows.length; ri++) {
-      const i = rows[ri], y = 108 + ri * rowH, has = this.bought[i], open = this.life >= UPG[i].at, can = open && this.pots >= UPG[i].cost;
-      ctx.globalAlpha = has ? 1 : can ? 0.95 : open ? 0.62 : 0.34;
-      const sz = Math.max(10, rowH * 0.34), isz = Math.max(11, rowH * 0.42);
-      I.draw(ctx, open || has ? UPG[i].ic : 'die', lx + 18, y + sz * 0.1, isz, has ? '#86efac' : open ? '#fde68a' : 'rgba(148,163,184,.9)', 2.2);
-      h.label(UPG[i].n, lx + 32, y, sz, has ? '#86efac' : '#e2e8f0', 'left');
-      h.label(open ? UPG[i].d : 'not yet found', lx + 32, y + rowH * 0.44, Math.max(9, rowH * 0.26), 'rgba(148,163,184,.9)', 'left');
-      h.label(has ? 'owned' : open ? fmt(UPG[i].cost) : 'unlocks at ' + fmt(UPG[i].at), lx + lw - 10, y + rowH * 0.44, Math.max(9, rowH * 0.28), has ? '#86efac' : '#fde68a', 'right');
-      ctx.globalAlpha = 1;
+    const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
+    ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH);
+    const gap = 5;
+    const rowH = Math.max(28, (railH - 14 - gap * (UPG.length - 1)) / UPG.length);
+    for (let i = 0; i < UPG.length; i++) {
+      const y = railTop + 7 + i * (rowH + gap);
+      const has = this.bought[i], open = this.life >= UPG[i].at;
+      UI.row(ctx, h, lx + 6, y, lw - 12, rowH, {
+        p: P, name: UPG[i].n, sub: UPG[i].d, icon: UPG[i].ic,
+        state: has ? 'owned' : open ? 'open' : 'locked',
+        price: fmt(UPG[i].cost), unlock: fmt(UPG[i].at), prog: this.pots / UPG[i].cost
+      });
     }
-    if (hidden > 0) h.label('+ ' + hidden + ' more to find', lx + lw / 2, 108 + rows.length * rowH + rowH * 0.3, Math.max(9, rowH * 0.24), 'rgba(148,163,184,.75)', 'center');
     for (let fi = 0; fi < FORKS.length; fi++) {
       if (!this.forkOpen(fi)) continue;
       const f = FORKS[fi];
-      ctx.fillStyle = 'rgba(251,191,36,.18)'; ctx.fillRect(lx + 6, H - 40, lw - 12, 26);
-      ctx.strokeStyle = 'rgba(251,191,36,.55)'; ctx.lineWidth = 1; ctx.strokeRect(lx + 6, H - 40, lw - 12, 26);
-      h.label('FORK', lx + 14, H - 27, 10, '#fbbf24', 'left');
-      h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 27, 10, '#fde68a', 'center');
+      ctx.fillStyle = 'rgba(245,181,61,.16)'; ctx.fillRect(lx + 6, H - 42, lw - 12, 26);
+      ctx.strokeStyle = P.accent; ctx.lineWidth = 1; ctx.strokeRect(lx + 6, H - 42, lw - 12, 26);
+      h.label('FORK', lx + 14, H - 29, 10, P.accent, 'left');
+      h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 29, 10, P.text, 'center');
       break;
     }
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
-    ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
-    const pt = fmt(this.pots) + ' pots';
-    h.label(pt, 14, 26, 22, '#fde68a', 'left');
-    ctx.font = '800 22px system-ui';
-    const hx = 14 + ctx.measureText(pt).width + 12;
-    h.label(fmt(this.life) + ' of ' + fmt(this.target) + ' fired', hx, 26, 13, 'rgba(226,232,240,.8)', 'left');
-    h.bar(14, 44, W - 28, 9, Math.min(1, this.life / this.target), '#7c2d12', '#fbbf24', '');
+    /* the counter second, under the press target */
+    const cw = W * 0.54 - 14;
+    UI.counter(ctx, {
+      p: P, x: 14, y: 66, w: cw, h: 82, size: 34,
+      value: this.view.pots, unit: 'POTS',
+      chips: [{ t: 'BATCH ' + this.view.batch }, { t: 'NEXT ' + this.view.risk + ' CRACK' }]
+    });
+    h.bar(14, 158, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
+    h.label(this.view.life + ' of ' + this.view.target + ' fired', 14, 176, 11, P.dim, 'left');
   };
 
+
   Kiln.prototype.toolbarHTML = function () {
-    const stoke = `<button class="tb-card over" data-tool="stoke" hidden><b>${I.svg('spark', 14, '#fde68a')} Stoke the fire</b><small>+12% batch value</small><span class="tb-cost" data-stokecost></span></button>`;
-    const cards = UPG.map((u, i) => `<button class="tb-card" data-tool="u${i}"><b>${I.svg(u.ic, 14, '#fde68a')} ${esc(u.n)}</b><small>${esc(u.d)}</small><span class="tb-cost" data-ucost="${i}"></span></button>`).join('');
+    const cards = UPG.map((u, i) => UI.card({
+      id: 'u' + i, name: u.n, sub: u.d, icon: I.svg(u.ic, 13, 'currentColor'),
+      state: this.bought[i] ? 'owned' : this.life >= u.at ? 'open' : 'locked',
+      price: fmt(u.cost), unlock: fmt(u.at), prog: this.pots / u.cost
+    })).join('');
     const forks = FORKS.map((f, fi) => ['a', 'b'].map((k, oi) =>
-      `<button class="tb-card fork" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><b>${I.svg(f[k].ic, 14, '#fde68a')} ${esc(f[k].n)}</b><small>${esc(f[k].d)}</small><span class="tb-cost">pick</span></button>`).join('')).join('');
-    return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${stoke}${cards}</div>`;
+      `<button class="tb-card row can" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><span class="r-name">${I.svg(f[k].ic, 13, 'currentColor')} ${esc(f[k].n)}</span><span class="r-sub">${esc(f[k].d)}</span><span class="r-price">pick</span></button>`).join('')).join('');
+    const sink = `<button class="tb-card row" data-tool="stoke" hidden><span class="r-name">${I.svg('spark', 13, 'currentColor')} Stoke the fire</span><span class="r-sub">+12% batch value</span><span class="r-price" data-stokecost></span></button>`;
+    return `<div class="tb-group rows" style="--acc:${P.accent}">${forks}${sink}${cards}</div>`;
   };
   Kiln.prototype.toolbarUpdate = function (tb) {
     const sb = tb.querySelector('[data-tool="stoke"]'), sc = tb.querySelector('[data-stokecost]');
     if (sb) {
       const on = this.overdriveOn();
       sb.hidden = !on;
-      if (on) { sc.innerHTML = I.svg('spark', 11, '#fde68a') + ' ' + fmt(this.stokeCost()); sb.disabled = this.pots < this.stokeCost(); }
+      if (on) { sc.textContent = fmt(this.stokeCost()); sb.classList.toggle('can', this.pots >= this.stokeCost()); sb.disabled = this.pots < this.stokeCost(); }
     }
     for (let fi = 0; fi < FORKS.length; fi++) {
       const open = this.forkOpen(fi);
@@ -355,17 +364,19 @@
       }
     }
     for (let i = 0; i < UPG.length; i++) {
-      const b = tb.querySelector(`[data-tool="u${i}"]`), c = tb.querySelector(`[data-ucost="${i}"]`);
-      if (!b || !c) continue;
-      const has = this.bought[i], open = this.life >= UPG[i].at;
-      b.hidden = !this.shown(i);
-      c.innerHTML = has ? 'owned' : open ? I.svg('coin', 11, '#fde68a') + ' ' + fmt(UPG[i].cost) : 'unlocks at ' + fmt(UPG[i].at);
+      const b = tb.querySelector(`[data-tool="u${i}"]`);
+      if (!b) continue;
+      const has = this.bought[i], open = this.life >= UPG[i].at, can = open && this.pots >= UPG[i].cost;
+      b.classList.toggle('owned', has);
+      b.classList.toggle('locked', !has && !open);
+      b.classList.toggle('can', can);
+      const price = b.querySelector('.r-price');
+      if (price) price.textContent = has ? '' : open ? fmt(UPG[i].cost) : 'unlocks at ' + fmt(UPG[i].at);
+      const sub = b.querySelector('.r-sub');
+      if (sub) sub.textContent = has ? 'owned' : UPG[i].d;
       b.disabled = has || !open || this.pots < UPG[i].cost;
     }
   };
-
-  /* The game's own emblem: a fired pot with a flame in its mouth. Not one of the bundle's marks. */
-  const EMBLEM = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5.5 11c0-4 2.9-7 6.5-7s6.5 3 6.5 7v5.2c0 2.1-2.9 3.6-6.5 3.6s-6.5-1.5-6.5-3.6V11z" fill="#b45309"/><path d="M9 11.6c0-1.4 1.3-2.2 1.3-3.6 1.4 1.1 2.9 2.2 2.9 3.9 0 1.4-1 2.3-2.1 2.3S9 13 9 11.6z" fill="#fb923c"/><rect x="4" y="8.2" width="16" height="1.6" rx=".8" fill="#7c2d12"/></svg>';
 
   window.RunEngines.kiln = {
     label: 'Push Your Luck', icon: EMBLEM,
