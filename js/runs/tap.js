@@ -26,9 +26,9 @@
     { n: 'Steel head', d: '+2 per press', cost: 320, at: 90, power: 2, ic: 'anvil' },
     { n: 'Apprentice', d: '+2 / s', cost: 780, at: 390, auto: 2, ic: 'mug' },
     { n: 'Quench', d: '+60% per press', cost: 1100, at: 1350, mult: 1.6, ic: 'hourglass' },
-    { n: 'Forge crew', d: 'x1.5 per press, +3 / s', cost: 2500, at: 3600, mult: 1.5, auto: 3, ic: 'sword' },
     { n: 'Masterwork', d: '+8 per press', cost: 1400, at: 3000, power: 8, ic: 'crown' },
-    { n: 'Guild contract', d: 'x2 per press', cost: 2300, at: 3300, mult: 2, ic: 'guild-hall' }
+    { n: 'Guild contract', d: 'x2 per press', cost: 2300, at: 3300, mult: 2, ic: 'guild-hall' },
+    { n: 'Forge crew', d: 'x1.5 per press, +3 / s', cost: 2500, at: 3600, mult: 1.5, auto: 3, ic: 'sword' }
   ];
   /* The game's own emblem, and not one of the bundle's marks: the bundle dresses resources, upgrades and what
      is on screen, while a game keeps its own face - its tile, its thumbnail, the badge on its page. */
@@ -174,6 +174,11 @@
   Tap.prototype.upCostAt = function (i) { return UPG[i].cost; };
   Tap.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
+    /* on a wide screen the rail is the buying surface, so its rows are live */
+    if (this.railRows) for (let k = 0; k < this.railRows.length; k++) {
+      const r = this.railRows[k];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { this.buy(r.i); return; }
+    }
     /* the crate is checked first and only on its own square, so a press meant for the anvil is never eaten */
     if (this.crate && C.hit(this.crate, x, y, this.crate.s)) { this.collect(); return; }
     if (Math.hypot(x - this.cx, y - this.cy) <= this.cr) this.press();
@@ -262,7 +267,7 @@
     const h = this.h;
     h.drawBg(0.58, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cx = W * 0.30; this.cy = H * 0.62; this.cr = Math.min(W * 0.17, H * 0.30);
+    this.cx = W * 0.30; this.cr = Math.min(W * 0.17, (H - 250) / 2); this.cy = Math.max(H * 0.62, 214 + this.cr);
     const k = this.combo();
     ctx.save();
     const gr = ctx.createRadialGradient(this.cx, this.cy, this.cr * 0.2, this.cx, this.cy, this.cr);
@@ -304,14 +309,17 @@
     if (k > 1.05) h.label('x' + k.toFixed(1) + ' / x' + this.cap().toFixed(1), this.cx, this.cy - this.cr - 16, Math.max(14, this.cr * 0.2), '#fdba74', 'center');
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 16, '#fde68a', 'center'); ctx.globalAlpha = 1; }
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
+    this.railRows = [];
+    const showRail = W >= 900;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
-    ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH);
+    if (showRail) { ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH); }
     const gap = 5;
     const rowH = Math.max(28, (railH - 14 - gap * (UPG.length - 1)) / UPG.length);
-    for (let i = 0; i < UPG.length; i++) {
+    for (let i = 0; i < (showRail ? UPG.length : 0); i++) {
       const y = railTop + 7 + i * (rowH + gap);
+      this.railRows.push({ i: i, x: lx + 6, y: y, w: lw - 12, h: rowH });
       const has = this.bought[i], open = this.life >= UPG[i].at;
       UI.row(ctx, h, lx + 6, y, lw - 12, rowH, {
         p: P, name: UPG[i].n, sub: UPG[i].d, icon: UPG[i].ic,
@@ -332,12 +340,12 @@
     /* the counter second, under the press target, in figures that never move their neighbours */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {
-      p: P, x: 14, y: 66, w: cw, h: 82, size: 34,
+      p: P, x: 14, y: 66, w: cw, h: 96, size: 34,
       value: this.view.sparks, unit: 'SPARKS',
       chips: [{ t: this.view.press + ' / press' }, { t: this.view.auto + ' / s' }]
     });
-    h.bar(14, 158, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
-    h.label(this.view.life + ' of ' + this.view.target + ' struck', 14, 176, 11, P.dim, 'left');
+    h.bar(14, 172, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
+    h.label(this.view.life + ' of ' + this.view.target + ' struck', 14, 190, 11, P.dim, 'left');
   };
 
   Tap.prototype.toolbarHTML = function () {

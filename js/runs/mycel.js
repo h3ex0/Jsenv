@@ -24,9 +24,9 @@
     { n: 'Wide hyphae', d: '+0.2 chain per neighbour', cost: 320, at: 90, chain: 0.2, ic: 'gear' },
     { n: 'Spore burst', d: 'x2 what a press pays', cost: 780, at: 390, burst: 2, ic: 'spark' },
     { n: 'Damp cellar', d: '+35% income', cost: 1400, at: 1350, inc: 1.2, ic: 'mug' },
-    { n: 'Old log', d: '+0.2 chain per neighbour', cost: 2500, at: 3600, chain: 0.2, ic: 'anvil' },
     { n: 'Night growth', d: '+35% income', cost: 1100, at: 3000, inc: 1.2, ic: 'hourglass' },
-    { n: 'Mother spore', d: 'x1.6 income', cost: 2300, at: 3300, mult: 1.35, ic: 'crown' }
+    { n: 'Mother spore', d: 'x1.6 income', cost: 2300, at: 3300, mult: 1.35, ic: 'crown' },
+    { n: 'Old log', d: '+0.2 chain per neighbour', cost: 2500, at: 3600, chain: 0.2, ic: 'anvil' }
   ];
   const FORKS = [
     { at: 0.15, a: { n: 'Thick walls', d: '+0.2 chain per neighbour', ic: 'shield', chain: 0.2 }, b: { n: 'Fast spores', d: '+50% income', ic: 'spark', inc: 1.3 } },
@@ -171,6 +171,11 @@
   };
   Mycel.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
+    /* on a wide screen the rail is the buying surface, so its rows are live */
+    if (this.railRows) for (let k = 0; k < this.railRows.length; k++) {
+      const r = this.railRows[k];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { this.buy(r.i); return; }
+    }
     if (this.crate && C.hit(this.crate, x, y, this.crate.s)) { this.collect(); return; }
     const i = this.cellAt(x, y);
     if (i >= 0) this.press(i);
@@ -255,9 +260,9 @@
     const h = this.h;
     h.drawBg(0.62, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cs = Math.min(W * 0.12, (H - 200) / N);
+    this.cs = Math.min(W * 0.12, (H - 236) / N);
     this.gx = W * 0.06;
-    this.gy = 190;
+    this.gy = 202;
     const bw = N * this.cs;
     /* the bed */
     ctx.save();
@@ -298,14 +303,17 @@
     h.label('THE BED  ' + this.planted + ' / ' + (N * N) + ' seeded', this.gx, this.gy - 18, 12, 'rgba(226,232,240,.75)', 'left');
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy - 18, 12, '#a7f3d0', 'right');
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
+    this.railRows = [];
+    const showRail = W >= 900;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
-    ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH);
+    if (showRail) { ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH); }
     const gap = 5;
     const rowH = Math.max(28, (railH - 14 - gap * (UPG.length - 1)) / UPG.length);
-    for (let i = 0; i < UPG.length; i++) {
+    for (let i = 0; i < (showRail ? UPG.length : 0); i++) {
       const y = railTop + 7 + i * (rowH + gap);
+      this.railRows.push({ i: i, x: lx + 6, y: y, w: lw - 12, h: rowH });
       const has = this.bought[i], open = this.life >= UPG[i].at;
       UI.row(ctx, h, lx + 6, y, lw - 12, rowH, {
         p: P, name: UPG[i].n, sub: UPG[i].d, icon: UPG[i].ic,
@@ -326,12 +334,12 @@
     /* the counter second, under the press target */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {
-      p: P, x: 14, y: 66, w: cw, h: 82, size: 34,
+      p: P, x: 14, y: 66, w: cw, h: 96, size: 34,
       value: this.view.nuts, unit: 'NUTRIENTS',
       chips: [{ t: this.view.income + ' / s' }, { t: this.view.planted + ' / 16 seeded' }]
     });
-    h.bar(14, 158, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
-    h.label(this.view.life + ' of ' + this.view.target + ' drawn', 14, 176, 11, P.dim, 'left');
+    h.bar(14, 172, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
+    h.label(this.view.life + ' of ' + this.view.target + ' drawn', 14, 190, 11, P.dim, 'left');
   };
 
 

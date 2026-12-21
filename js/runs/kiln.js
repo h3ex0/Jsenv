@@ -24,9 +24,9 @@
     { n: 'Draught door', d: '-15% crack chance', cost: 300, at: 90, resist: 0.15, ic: 'gear' },
     { n: 'Salt glaze', d: '+50% batch value', cost: 780, at: 390, val: 1.5, ic: 'crown' },
     { n: 'Second chamber', d: '+1 heat per press', cost: 1400, at: 1350, heat: 1, ic: 'guild-hall' },
-    { n: 'Master potter', d: '+60% batch value', cost: 2500, at: 3600, val: 1.6, ic: 'sword' },
     { n: 'Guild kiln', d: '-25% crack chance', cost: 1100, at: 3000, resist: 0.25, ic: 'shield' },
-    { n: 'Royal commission', d: 'x2 batch value', cost: 2300, at: 3300, mult: 2, ic: 'mug' }
+    { n: 'Royal commission', d: 'x2 batch value', cost: 2300, at: 3300, mult: 2, ic: 'mug' },
+    { n: 'Master potter', d: '+60% batch value', cost: 2500, at: 3600, val: 1.6, ic: 'sword' }
   ];
   const FORKS = [
     { at: 0.15, a: { n: 'Steady hands', d: '-25% crack chance', ic: 'shield', resist: 0.25 }, b: { n: 'Hotter fire', d: '+1 heat per press', ic: 'spark', heat: 1 } },
@@ -171,6 +171,11 @@
   Kiln.prototype.bankRect = function () { const w = Math.min(W * 0.30, 240), h = Math.max(46, H * 0.11); return { x: W * 0.08, y: H - h - 18, w: w, h: h }; };
   Kiln.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
+    /* on a wide screen the rail is the buying surface, so its rows are live */
+    if (this.railRows) for (let k = 0; k < this.railRows.length; k++) {
+      const r = this.railRows[k];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { this.buy(r.i); return; }
+    }
     if (this.crate && C.hit(this.crate, x, y, this.crate.s)) { this.collect(); return; }
     const b = this.bankRect();
     if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { this.bank(); return; }
@@ -248,7 +253,7 @@
     const h = this.h;
     h.drawBg(0.6, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cx = W * 0.28; this.cy = H * 0.60; this.cr = Math.min(W * 0.13, H * 0.24);
+    this.cx = W * 0.28; this.cr = Math.min(W * 0.13, H * 0.24, (H - 308) / 2.2); this.cy = Math.max(H * 0.60, 218 + this.cr * 1.25);
     /* the kiln: a domed oven with a mouth that runs hotter as the batch climbs */
     const heatK = Math.min(1, this.heat / 24);
     ctx.save();
@@ -300,14 +305,17 @@
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 15, '#fde68a', 'center'); ctx.globalAlpha = 1; }
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.cx, this.cy - this.cr * 1.3, 13, '#fdba74', 'center');
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
+    this.railRows = [];
+    const showRail = W >= 900;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
-    ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH);
+    if (showRail) { ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH); }
     const gap = 5;
     const rowH = Math.max(28, (railH - 14 - gap * (UPG.length - 1)) / UPG.length);
-    for (let i = 0; i < UPG.length; i++) {
+    for (let i = 0; i < (showRail ? UPG.length : 0); i++) {
       const y = railTop + 7 + i * (rowH + gap);
+      this.railRows.push({ i: i, x: lx + 6, y: y, w: lw - 12, h: rowH });
       const has = this.bought[i], open = this.life >= UPG[i].at;
       UI.row(ctx, h, lx + 6, y, lw - 12, rowH, {
         p: P, name: UPG[i].n, sub: UPG[i].d, icon: UPG[i].ic,
@@ -328,12 +336,12 @@
     /* the counter second, under the press target */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {
-      p: P, x: 14, y: 66, w: cw, h: 82, size: 34,
+      p: P, x: 14, y: 66, w: cw, h: 96, size: 34,
       value: this.view.pots, unit: 'POTS',
       chips: [{ t: 'BATCH ' + this.view.batch }, { t: 'NEXT ' + this.view.risk + ' CRACK' }]
     });
-    h.bar(14, 158, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
-    h.label(this.view.life + ' of ' + this.view.target + ' fired', 14, 176, 11, P.dim, 'left');
+    h.bar(14, 172, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
+    h.label(this.view.life + ' of ' + this.view.target + ' fired', 14, 190, 11, P.dim, 'left');
   };
 
 

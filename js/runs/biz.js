@@ -167,6 +167,11 @@
   Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: W * 0.08, y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
   Biz.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
+    /* on a wide screen the rail is the buying surface, so its rows are live */
+    if (this.railRows) for (let k = 0; k < this.railRows.length; k++) {
+      const r = this.railRows[k];
+      if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { this.buy(r.i); return; }
+    }
     /* the crate is checked first and only on its own square, so a tap meant for the counter is never eaten */
     if (this.crate && C.hit(this.crate, x, y, this.crate.s)) { this.collect(); return; }
     const r = this.btnRect();
@@ -275,14 +280,17 @@
     }
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
     /* the rail: every tier, in the order they open, with no scrolling and no re-ordering */
+    this.railRows = [];
+    const showRail = W >= 900;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
-    ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH);
+    if (showRail) { ctx.fillStyle = P.rail; ctx.fillRect(lx, railTop, lw, railH); }
     const gap = 5;
     const rowH = Math.max(28, (railH - 14 - gap * (BIZ.length - 1)) / BIZ.length);
-    for (let i = 0; i < BIZ.length; i++) {
+    for (let i = 0; i < (showRail ? BIZ.length : 0); i++) {
       const y = railTop + 7 + i * (rowH + gap);
+      this.railRows.push({ i: i, x: lx + 6, y: y, w: lw - 12, h: rowH });
       const cost = this.cost(i);
       UI.row(ctx, h, lx + 6, y, lw - 12, rowH, {
         p: P, name: BIZ[i].n, sub: '+' + BIZ[i].rate + ' / s  x' + this.owned[i], icon: BIZ[i].k,
@@ -302,12 +310,12 @@
     /* the counter second, under the press target */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {
-      p: P, x: 14, y: 66, w: cw, h: 82, size: 34,
+      p: P, x: 14, y: 66, w: cw, h: 96, size: 34,
       value: this.view.coins, unit: 'COINS',
       chips: [{ t: this.view.income + ' / s' }, { t: '+' + this.view.serve + ' / serve' }]
     });
-    h.bar(14, 158, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
-    h.label(this.view.life + ' of ' + this.view.target + ' lifetime', 14, 176, 11, P.dim, 'left');
+    h.bar(14, 172, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
+    h.label(this.view.life + ' of ' + this.view.target + ' lifetime', 14, 190, 11, P.dim, 'left');
   };
 
 
