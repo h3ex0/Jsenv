@@ -54,14 +54,24 @@
     round(ctx, o.x, o.y, o.w, o.h, 12); ctx.fill();
     ctx.strokeStyle = p.line; ctx.lineWidth = 1; ctx.stroke();
     const cx = o.x + o.w / 2;
-    num(ctx, o.value, cx, o.y + o.h * 0.40, o.size || 34, p.text, 'center');
+    const hasProg = o.prog != null;
+    num(ctx, o.value, cx, o.y + o.h * 0.28, o.size || 34, p.text, 'center');
     ctx.font = '800 11px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = p.dim; ctx.fillText(o.unit, cx, o.y + o.h * 0.40 + (o.size || 34) * 0.62);
-    let cx2 = cx - (o.chips.length * 0);
+    ctx.fillStyle = p.dim; ctx.fillText(o.unit, cx, o.y + o.h * 0.28 + (o.size || 34) * 0.60);
     const sizes = o.chips.map((c) => { ctx.font = '800 12px ' + MONO; return ctx.measureText(c.t).width + 12 * 1.3 + 10; });
     const total = sizes.reduce((a, b) => a + b, 0);
     let x = cx - total / 2;
-    o.chips.forEach((c, i) => { chip(ctx, c.t, x, o.y + o.h * 0.83, 12, c.hot ? p.ink : p.dim, c.hot ? p.accent : 'rgba(255,255,255,.06)'); x += sizes[i]; });
+    const chipY = o.y + (hasProg ? o.h * 0.60 : o.h * 0.70);
+    o.chips.forEach((c, i) => { chip(ctx, c.t, x, chipY, 12, c.hot ? p.ink : p.dim, c.hot ? p.accent : 'rgba(255,255,255,.06)'); x += sizes[i]; });
+    if (hasProg) {
+      const bx = o.x + 12, bw = o.w - 24, by = o.y + o.h - 26;
+      ctx.fillStyle = 'rgba(255,255,255,.10)'; round(ctx, bx, by, bw, 6, 3); ctx.fill();
+      ctx.fillStyle = p.accent; round(ctx, bx, by, Math.max(2, bw * Math.min(1, o.prog)), 6, 3); ctx.fill();
+      if (o.note) {
+        ctx.font = '700 11px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = p.dim; ctx.fillText(o.note, bx, o.y + o.h - 10);
+      }
+    }
     ctx.restore();
   }
 

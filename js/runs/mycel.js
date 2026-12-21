@@ -262,7 +262,7 @@
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
     this.cs = Math.min(W * 0.12, (H - 236) / N);
     this.gx = W * 0.06;
-    this.gy = 202;
+    this.gy = 214;
     const bw = N * this.cs;
     /* the bed */
     ctx.save();
@@ -300,7 +300,6 @@
     }
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 15, '#a7f3d0', 'center'); ctx.globalAlpha = 1; }
     /* the captions sit above the bed: under it they ran into the field's bottom edge on a phone */
-    h.label('THE BED  ' + this.planted + ' / ' + (N * N) + ' seeded', this.gx, this.gy - 18, 12, 'rgba(226,232,240,.75)', 'left');
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy - 18, 12, '#a7f3d0', 'right');
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
@@ -334,12 +333,11 @@
     /* the counter second, under the press target */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {
-      p: P, x: 14, y: 66, w: cw, h: 96, size: 34,
+      p: P, x: 14, y: 66, w: cw, h: 108, size: 34,
       value: this.view.nuts, unit: 'NUTRIENTS',
-      chips: [{ t: this.view.income + ' / s' }, { t: this.view.planted + ' / 16 seeded' }]
+      chips: [{ t: this.view.income + ' / s' }, { t: this.view.planted + ' / 16 seeded' }],
+      prog: Math.min(1, this.life / this.target), note: this.view.life + ' of ' + this.view.target + ' drawn'
     });
-    h.bar(14, 172, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
-    h.label(this.view.life + ' of ' + this.view.target + ' drawn', 14, 190, 11, P.dim, 'left');
   };
 
 

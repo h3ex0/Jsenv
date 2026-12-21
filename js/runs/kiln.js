@@ -336,12 +336,11 @@
     /* the counter second, under the press target */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {
-      p: P, x: 14, y: 66, w: cw, h: 96, size: 34,
+      p: P, x: 14, y: 66, w: cw, h: 108, size: 34,
       value: this.view.pots, unit: 'POTS',
-      chips: [{ t: 'BATCH ' + this.view.batch }, { t: 'NEXT ' + this.view.risk + ' CRACK' }]
+      chips: [{ t: 'BATCH ' + this.view.batch }, { t: 'NEXT ' + this.view.risk + ' CRACK' }],
+      prog: Math.min(1, this.life / this.target), note: this.view.life + ' of ' + this.view.target + ' fired'
     });
-    h.bar(14, 172, cw, 8, Math.min(1, this.life / this.target), 'rgba(255,255,255,.10)', P.accent, '');
-    h.label(this.view.life + ' of ' + this.view.target + ' fired', 14, 190, 11, P.dim, 'left');
   };
 
 
