@@ -45,6 +45,7 @@
     });
     this.lobs = [];
     this.t = 0; this.spawnT = 1; this.kills = 0; this.boss = null; this.bossDead = false; this.choosing = false; this.over = false;
+    this.press = 0; this.pressT = 0; this.pressFlash = 0;
   }
 
   Arena.prototype.spawn = function (kind) {
@@ -125,6 +126,17 @@
     this.spawnT -= dt;
     if (this.spawnT <= 0 && !this.bossDead) {
       this.spawnT = Math.max(0.28, 1.4 - this.t * 0.0055) * (this.boss ? 3 : 1);
+      /* The spawn interval tightens all run - 1.4s at the start to a 0.28s floor - and that acceleration was
+         the one thing the arena never told the player about: the elites arrive with a banner, but the field
+         getting thicker does not. press is that curve as 0..1, and each fifth of it is a visible step. */
+      const base = Math.max(0.28, 1.4 - this.t * 0.0055);
+      this.press = Math.min(1, Math.max(0, (1.4 - base) / (1.4 - 0.28)));
+      const tier = Math.min(5, Math.floor(this.press * 5 + 1e-6));
+      if (tier > this.pressT) {
+        this.pressT = tier; this.pressFlash = 1.2;
+        this.h.text(W / 2, TOP + 34, 'THE SWARM THICKENS', '#fdba74', 18);
+      }
+      if (this.pressFlash > 0) this.pressFlash = Math.max(0, this.pressFlash - dt);
       if (this.foes.length < 140) {
         const r = Math.random();
         let kind = 'f0';
@@ -526,6 +538,28 @@
     if (p.surgeT > 0) x += h.pill(`⚡ ${Math.ceil(p.surgeT)}s`, x, 9, '#fde68a') + 6;
     if (p.wardT > 0) x += h.pill(`🛡 ${Math.ceil(p.wardT)}s`, x, 9, '#7dd3fc') + 6;
     h.pill(`Lv ${this.lvl}`, x, 9);
+    /* The field tightens as the swarm thickens: a border that closes in a few pixels a step, and five pips
+       that fill in the corner. Both are sized off the field so a phone reads them at a glance. */
+    /* The field tightens as the swarm thickens: a border that closes in a few pixels a step, and five pips
+       that fill in the corner. Both are sized in screen pixels (the field is drawn at its own scale), so a
+       phone reads them at a glance instead of getting a 5px smear. */
+    const sc = Math.max(1, W / (ctx.canvas.clientWidth || W));
+    const pr = this.press || 0, inset = pr * 16 * sc;
+    ctx.save();
+    ctx.strokeStyle = pr > 0.6 ? 'rgba(248,113,113,.62)' : 'rgba(253,186,116,.5)';
+    ctx.lineWidth = Math.max(2, 2.5 * sc);
+    ctx.globalAlpha = 0.45 + 0.55 * pr;
+    ctx.strokeRect(inset + 3 * sc, TOP + inset + 3 * sc, W - (inset + 3 * sc) * 2, H - TOP - (inset + 3 * sc) * 2);
+    ctx.restore();
+    const pipW = 13 * sc, pipH = 17 * sc, gap = 5 * sc, totalW = 5 * pipW + 4 * gap;
+    const py = H - pipH - 10 * sc;
+    for (let i = 0; i < 5; i++) {
+      const on = pr >= (i + 1) / 5 - 1e-6;
+      ctx.fillStyle = on ? (i < 3 ? '#fbbf24' : '#f87171') : 'rgba(255,255,255,.18)';
+      ctx.fillRect(W - 12 * sc - totalW + i * (pipW + gap), py, pipW, pipH);
+    }
+    if (this.pressFlash > 0) { ctx.fillStyle = `rgba(253,186,116,${0.3 * this.pressFlash})`; ctx.fillRect(W - 12 * sc - totalW - 5 * sc, py - 5 * sc, totalW + 10 * sc, pipH + 10 * sc); }
+    h.label('SWARM', W - 12 * sc, py - 11 * sc, 11 * sc, 'rgba(255,255,255,.85)', 'right');
     if (this.boss) h.anim.bar(this.boss, W / 2 - 220, TOP + 8, 440, 16, this.boss.hp / this.boss.max, '#dc2626', '#f97316', this.d.boss);
     if (this.boss && this.boss.tel) { // the mark is on the floor before the hit, so it can be walked out of
       const tl = this.boss.tel, k = 1 - tl.t / 1.15, r = 140;
