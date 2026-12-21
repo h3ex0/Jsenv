@@ -281,13 +281,12 @@
       ctx.restore();
     }
     h.label('STOKE', this.cx, this.cy + this.cr * 0.95, 13, '#fde68a', 'center');
-    /* the gauge: heat, the batch it is worth, and the odds of losing it on the next press */
-    const gx = W * 0.06, gy = 74, gw = W * 0.44, gh = 12;
-    h.bar(gx, gy, gw, gh, Math.min(1, this.heat / 30), '#7c2d12', '#f59e0b', '');
-    h.label('HEAT ' + Math.floor(this.heat), gx, gy - 12, 12, '#fdba74', 'left');
-    h.label('BATCH ' + fmt(this.batch()) + ' pots', gx, gy + 26, 14, '#fde68a', 'left');
+    /* the heat gauge sits under the counter card, where nothing can collide with it */
+    const gx = 14, gy = 196, gw = W * 0.54 - 14, gh = 10;
     const r = Math.round(this.risk() * 100);
-    h.label('NEXT PRESS: ' + r + '% CRACK', gx + gw, gy + 26, 13, r > 45 ? '#f87171' : r > 20 ? '#fbbf24' : '#86efac', 'right');
+    h.bar(gx, gy, gw, gh, Math.min(1, this.heat / 30), '#7c2d12', '#f59e0b', '');
+    h.label('HEAT ' + Math.floor(this.heat) + ' / 30', gx, gy + 24, 12, '#fdba74', 'left');
+    h.label(r + '% crack next', gx + gw, gy + 24, 12, r > 45 ? '#f87171' : r > 20 ? '#fbbf24' : '#86efac', 'right');
     /* the bank button */
     const b = this.bankRect();
     ctx.save();
