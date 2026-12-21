@@ -102,14 +102,14 @@
     current = null;
     setBgArt(null);
     document.body.style.setProperty('--h', 220);
-    document.title = 'Realm Hub — 30 Idle MMORPGs';
+    document.title = 'Realm Hub — ' + E.DEFS.length + ' Idle MMORPGs';
     app.innerHTML = `
       <section class="hero" id="hero">
         <div class="hero-art" id="hero-art"></div>
         <div class="hero-body">
-          <div class="hero-kicker">30 worlds · one realm</div>
+          <div class="hero-kicker">${E.DEFS.length} worlds · one realm</div>
           <h1>Realm Hub</h1>
-          <p>Thirty worlds, each one a real run: build a line, hold a lane, clear a dungeon. Nothing ticks while you are away.</p>
+          <p>${E.DEFS.length} worlds, each one a real run: build a line, hold a lane, clear a dungeon. Nothing ticks while you are away.</p>
           <div class="row"><a class="btn primary big" id="hero-play" href="#/">▶ Play</a><span class="hero-name" id="hero-name"></span></div>
         </div>
       </section>
@@ -135,7 +135,7 @@
   function heroRotate(first) {
     const el = $('#hero-art'); if (!el) return;
     const recent = E.DEFS.slice().sort((a, b) => (E.st(b.id).played || 0) - (E.st(a.id).played || 0));
-    const d = first ? (E.st(recent[0].id).played ? recent[0] : E.DEFS[Math.floor(Math.random() * 30)]) : E.DEFS[(heroIdx + 1) % 30];
+    const d = first ? (E.st(recent[0].id).played ? recent[0] : E.DEFS[Math.floor(Math.random() * E.DEFS.length)]) : E.DEFS[(heroIdx + 1) % E.DEFS.length];
     heroIdx = d.idx;
     const layer = document.createElement('div');
     layer.className = 'hero-layer'; layer.style.backgroundImage = `url(assets/art/${d.id}.webp)`;
@@ -621,7 +621,7 @@
   /* ---------- settings ---------- */
   $('#btn-settings').onclick = () => {
     modal(`<h2>Settings</h2>
-      <p class="muted">All 30 worlds save together in this browser. Export to back up or move to another device.</p>
+      <p class="muted">All ${E.DEFS.length} worlds save together in this browser. Export to back up or move to another device.</p>
       <div class="row"><button class="btn" id="s-export">Export save</button><button class="btn" id="s-import">Import save</button></div>
       <textarea id="s-text" placeholder="Save code appears here, or paste one to import."></textarea>
       <div class="row"><button class="btn danger" id="s-wipe">Wipe all progress</button></div>
@@ -631,7 +631,7 @@
       try { E.importSave($('#s-text').value); location.reload(); } catch (e) { toast('❌ Invalid save code'); }
     };
     $('#s-wipe').onclick = () => {
-      if (confirm('Wipe ALL progress in all 30 worlds? This cannot be undone.')) { E.wipe(); location.hash = '#/'; location.reload(); }
+      if (confirm('' + 'Wipe ALL progress in all ' + E.DEFS.length + ' worlds? This cannot be undone.')) { E.wipe(); location.hash = '#/'; location.reload(); }
     };
   };
 

@@ -378,6 +378,7 @@
     }
   };
 
+  const EMBLEM = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5.5 11c0-4 2.9-7 6.5-7s6.5 3 6.5 7v5.2c0 2.1-2.9 3.6-6.5 3.6s-6.5-1.5-6.5-3.6V11z" fill="#b45309"/><path d="M9 11.6c0-1.4 1.3-2.2 1.3-3.6 1.4 1.1 2.9 2.2 2.9 3.9 0 1.4-1 2.3-2.1 2.3S9 13 9 11.6z" fill="#fb923c"/><rect x="4" y="8.2" width="16" height="1.6" rx=".8" fill="#7c2d12"/></svg>';
   window.RunEngines.kiln = {
     label: 'Push Your Luck', icon: EMBLEM,
     goal: (d) => `Stoke the batch in ${d.name}, bank it before the crack chance bites, and fire ${fmt(TARGET)} pots.`,

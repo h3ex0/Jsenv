@@ -375,6 +375,7 @@
     }
   };
 
+  const EMBLEM = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3c4.4 0 8 2.6 8 5.6 0 1-.8 1.6-2 1.6H6c-1.2 0-2-.6-2-1.6C4 5.6 7.6 3 12 3z" fill="#4ade80"/><path d="M9.6 10.2h4.8v5.2c0 1.6-.9 2.6-2.4 2.6s-2.4-1-2.4-2.6z" fill="#e2e8f0"/><path d="M3 19.4c3-1.6 6-1.6 9 0s6 1.6 9 0" fill="none" stroke="#a7f3d0" stroke-width="1.4" stroke-linecap="round"/></svg>';
   window.RunEngines.mycel = {
     label: 'Position Clicker', icon: EMBLEM,
     goal: (d) => `Seed the bed in ${d.name}, chain the spores so their neighbours pay, and draw ${fmt(TARGET)} nutrients.`,
