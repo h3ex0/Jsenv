@@ -276,6 +276,7 @@
       if (this.crate.y < laneY) this.crate.y = laneY;
       const x0 = this.gx + half, x1 = this.gx + N * this.cs - half;
       if (x1 > x0) { if (this.crate.x < x0) this.crate.x = x0; if (this.crate.x > x1) this.crate.x = x1; }
+      C.keep(this.crate, W, H, 0);
     }
     const bw = N * this.cs;
     /* the bed */

@@ -281,7 +281,7 @@
       ctx.restore();
       h.label('OVERDRIVE' + (this.feasts ? '  x' + this.feasts : ''), this.bx, r.y + r.h + 20, 13, '#fdba74', 'center');
     }
-    if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
+    if (this.crate) { C.keep(this.crate, W, H, 0); C.draw(ctx, this.crate, this.crate.s, this.crate.gold); }
     /* the rail: every tier, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
     const showRail = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;

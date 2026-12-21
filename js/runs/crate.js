@@ -26,6 +26,15 @@
     return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
   }
 
+  /** Nudge a crate back inside the field after the viewport changed, so it is never half off an edge. */
+  function keep(c, W, H, top) {
+    if (!c) return;
+    const half = c.s * 0.62;
+    const x0 = 6 + half, x1 = W - 6 - half, y0 = (top || 0) + half, y1 = H - 6 - half;
+    if (x1 > x0) { if (c.x < x0) c.x = x0; if (c.x > x1) c.x = x1; }
+    if (y1 > y0) { if (c.y < y0) c.y = y0; if (c.y > y1) c.y = y1; }
+  }
+
   function hit(c, x, y, s) {
     if (!c) return false;
     return Math.abs(x - c.x) <= s * 0.62 && Math.abs(y - c.y) <= s * 0.62;
@@ -67,5 +76,5 @@
     ctx.restore();
   }
 
-  window.RunCrate = { size: size, place: place, hit: hit, draw: draw };
+  window.RunCrate = { size: size, place: place, keep: keep, hit: hit, draw: draw };
 })();

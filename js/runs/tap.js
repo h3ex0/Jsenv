@@ -339,7 +339,7 @@
       h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 29, 10, P.text, 'center');
       break;
     }
-    if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
+    if (this.crate) { C.keep(this.crate, W, H, 0); C.draw(ctx, this.crate, this.crate.s, this.crate.gold); }
     /* the counter second, under the press target, in figures that never move their neighbours */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {
