@@ -32,13 +32,17 @@
      frame (keep.x = art half + margin) while the gate units walk out of stays a little narrower. */
   const CASTLE_HALF = G.castleHalf, CASTLE_ART_HALF = G.castleArtHalf;
   const ROLES = ['Melee', 'Ranged', 'Tank', 'Splash caster', 'Healer', 'Siege'];
+  /* Damage per gold is flat across the roster (about 0.30 a second for every unit), so a dearer unit is never a
+     worse buy: what the extra gold buys is a body that survives, a longer reach, or an effect the cheap one has
+     not got. Before this the Squire was 2.4 times the damage per gold of the Dragon Rider, and spamming the
+     cheapest unit beat building a line in every measured run. */
   const UNITS = [
-    { cost: 25, hp: 70, dmg: 9, rate: 0.9, range: 52, speed: 62, h: 70 },
-    { cost: 40, hp: 45, dmg: 11, rate: 1.1, range: 200, speed: 52, h: 72, ranged: true },
-    { cost: 75, hp: 270, dmg: 15, rate: 1.1, range: 54, speed: 44, h: 86 },
-    { cost: 120, hp: 90, dmg: 30, rate: 1.6, range: 220, speed: 40, h: 84, ranged: true, splash: 55 },
-    { cost: 190, hp: 420, dmg: 28, rate: 1.0, range: 56, speed: 42, h: 96, heal: 12 },
-    { cost: 320, hp: 950, dmg: 70, rate: 1.3, range: 80, speed: 46, h: 118, splash: 70 }
+    { cost: 25, hp: 70, dmg: 7, rate: 0.9, range: 52, speed: 62, h: 70 },
+    { cost: 40, hp: 45, dmg: 13, rate: 1.1, range: 200, speed: 52, h: 72, ranged: true },
+    { cost: 75, hp: 270, dmg: 25, rate: 1.1, range: 54, speed: 44, h: 86 },
+    { cost: 120, hp: 90, dmg: 58, rate: 1.6, range: 220, speed: 40, h: 84, ranged: true, splash: 55 },
+    { cost: 190, hp: 420, dmg: 57, rate: 1.0, range: 56, speed: 42, h: 96, heal: 12 },
+    { cost: 320, hp: 950, dmg: 125, rate: 1.3, range: 80, speed: 46, h: 118, splash: 70 }
   ];
   const FREE_TIERS = 3;
   /* Four abilities, each on its own cooldown, so a fight is something you play, not something you watch.
@@ -127,8 +131,9 @@
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in
        Eldoria, 105s in Gladiator and no clear at all in Olympus, against idle-keep death times of 129-184s.
        Each value is set so a competent line clears at about 1.5x the time an untouched keep survives there. */
-    const FORT = { eldoria: 1550, samurai: 1200, necropolis: 920, gladiator: 1200, olympus: 850 };
-    const fortHP = (FORT[host.id] || 1200) * this.diff;
+    const FORT = { eldoria: 4200, samurai: 3200, necropolis: 2500, gladiator: 3200, olympus: 2300 };
+    const kd = DIFF_BASE * Math.pow(this.diff, DIFF_K);
+    const fortHP = (FORT[host.id] || 3200) * Math.pow(kd, 0.5);
     this.fort = { hp: fortHP, max: fortHP, x: G.lane.fortX, cd: 0, dmg: 13 * this.diff };
     this.units = []; this.foes = []; this.pending = []; this.foeWait = []; this.surge = 0;
     /* Each unit line carries its own level. It used to live only in this instance, so every new level -
@@ -159,6 +164,13 @@
      kinds open as the fight goes on, so a new player starts with enough and still has something to unlock.
      Winning in a world is what keeps it: every win there brings its troops in 15 s earlier, down to nothing. */
   const UNLOCK_AT = [0, 0, 0, 25, 50, 80];
+  /* How a level's difficulty lands on the enemy. The level's own multiplier is 1.35 a step; these exponents
+     decide how much of it the enemies take and how much the wall takes, so the ladder can be tuned to a win
+     rate without touching the player's economy. */
+  const DIFF_HP = 0.75, DIFF_DMG = 1.2;
+  /* How much of the level's 1.35 multiplier the enemy gets at all: below 1 the ladder climbs in smaller steps,
+     so a level can be a real step up without the whole ladder being three playable steps and three walls. */
+  const DIFF_K = 0.75, DIFF_BASE = 1.15;
   Battle.prototype.unlockAt = function (t) { return Math.max(0, (UNLOCK_AT[t] || 0) - 15 * (this.h.run().wins || 0)); };
   Battle.prototype.unlocked = function (t) { return this.t >= this.unlockAt(t); };
   Battle.prototype.lockText = function (t) { return Math.ceil(Math.max(0, this.unlockAt(t) - this.t)) + 's'; };
@@ -257,15 +269,15 @@
     return pool[Math.floor(Math.random() * pool.length)];
   };
   Battle.prototype.spawnFoe = function (kind) {
-    const k = this.diff, T = this.t, ramp = 1 + T * 0.009;
+    const k = DIFF_BASE * Math.pow(this.diff, DIFF_K), T = this.t, ramp = 1 + T * 0.009;
     const base = kind === 'boss' ? { hp: 1300, dmg: 30, rate: 1.6, range: 95, speed: 24, h: 160, splash: 70, gold: 250, art: 'boss' }
       : (FOES[kind] || FOES.f0);
     // reinforcements that cannot get through a full gate are not lost: they harden the next ones out
     if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += 0.05; return; }
     const sg = 1 + this.surge; this.surge = 0;
     const f = Object.assign({}, base, { kind, side: -1, key: base.art, rank: 1, kills: 0, style: kind === 'boss' ? 'fireball' : 'orb',
-      hp: base.hp * k * ramp * sg * this.fw.hp, max: base.hp * k * ramp * sg * this.fw.hp, shield: base.shield ? base.shield * k * this.fw.hp : 0, maxShield: base.shield ? base.shield * k * this.fw.hp : 0,
-      dmg: base.dmg * k * Math.sqrt(ramp) * Math.sqrt(sg) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
+      hp: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * this.fw.hp, max: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * this.fw.hp, shield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0, maxShield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0,
+      dmg: base.dmg * Math.pow(k, DIFF_DMG) * Math.sqrt(ramp) * Math.sqrt(sg) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
     this.seen = this.seen || {};
     if (kind !== 'boss' && FOE_INTRO[kind] && !this.seen[kind]) {
       this.seen[kind] = true;
@@ -548,7 +560,7 @@
     if (this.lullT > 0) {
       this.lullT -= dt;
       if (this.lullT <= 0) { this.waveN++; this.waveLeft = WAVE_SIZE; this.waveKinds = {}; }
-    } else if (this.waveN <= WAVE_CAP) {
+    } else {
       this.spawnT -= dt;
       if (this.spawnT <= 0) {
         this.spawnT = Math.max(2.4, 6.6 - this.t * 0.02) * rand(0.85, 1.15) * (this.surgeEvT > 0 ? 0.6 : 1) * this.fw.spawn;
@@ -557,8 +569,7 @@
         if (this.t > 40 && Math.random() < 0.3) this.spawnFoe('f0');
         if (this.waveLeft <= 0) {
           this.lullT = LULL;
-          if (this.waveN >= WAVE_CAP) this.h.banner('THE CAMP IS SPENT', 'no more reinforcements - break the fortress', '#a7f3d0');
-          else this.h.banner('THE LINE THINS', 'nothing new is coming for a moment - push now', '#a7f3d0');
+          this.h.banner('THE LINE THINS', 'nothing new is coming for a moment - push now', '#a7f3d0');
         }
       }
     }

@@ -14,14 +14,18 @@
     [[-1, 4], [4, 4], [4, 1], [8, 1], [8, 8], [11, 8], [11, 4], [15, 4]]
   ];
   let PATH = LAYOUTS[0];
+  /* The rapid-fire tower was three times the raw damage per gold of the mortar and the chain tower, so a board
+     of nothing but rapid fire beat a built-out one. Its damage is down and the towers whose value is an effect
+     rather than a number are up: the choice is meant to be what the board does, not which tower has the best
+     damage per gold. */
   const TOWERS = [
-    { key: 'u0', cost: 50, dmg: 7, rate: 0.35, range: 125, kind: 'bolt', role: 'Rapid fire' },
-    { key: 'u1', cost: 100, dmg: 50, rate: 1.6, range: 240, kind: 'rail', role: 'Sniper' },
-    { key: 'u2', cost: 80, dmg: 3, rate: 0.7, range: 130, kind: 'cryo', slow: 0.45, role: 'Slows enemies' },
-    { key: 'u3', cost: 140, dmg: 26, rate: 1.4, range: 165, kind: 'mortar', splash: 65, role: 'Splash damage', tier: 3 },
+    { key: 'u0', cost: 50, dmg: 6, rate: 0.35, range: 125, kind: 'bolt', role: 'Rapid fire' },
+    { key: 'u1', cost: 100, dmg: 62, rate: 1.6, range: 240, kind: 'rail', role: 'Sniper' },
+    { key: 'u2', cost: 80, dmg: 5, rate: 0.7, range: 130, kind: 'cryo', slow: 0.5, role: 'Slows enemies' },
+    { key: 'u3', cost: 140, dmg: 36, rate: 1.4, range: 165, kind: 'mortar', splash: 70, role: 'Splash damage', tier: 3 },
     // the fifth and sixth units join the defence as the waves get harder
-    { key: 'u4', cost: 220, dmg: 22, rate: 1.1, range: 170, kind: 'chain', chains: 4, role: 'Chain lightning', wave: 6 },
-    { key: 'u5', cost: 260, dmg: 0, rate: 0, range: 135, kind: 'aura', boost: 0.3, role: '+30% damage to towers in range', wave: 10 }
+    { key: 'u4', cost: 220, dmg: 30, rate: 1.1, range: 170, kind: 'chain', chains: 4, role: 'Chain lightning', wave: 6 },
+    { key: 'u5', cost: 260, dmg: 0, rate: 0, range: 135, kind: 'aura', boost: 0.35, role: '+35% damage to towers in range', wave: 10 }
   ];
 
   /* Every tower picks a path at level 4: two named builds per tower, and the choice is visible on the
@@ -138,7 +142,7 @@
      has to spend better every wave, the wave still gets harder, but the economy tracks the thing it fights. */
   TD.prototype.poolMul = function () {
     const w = this.wave;
-    return Math.pow(1.13, Math.min(w, 25) - 1) * Math.pow(1.20, Math.max(0, w - 25)) * this.diff;
+    return Math.pow(1.15, Math.min(w, 25) - 1) * Math.pow(1.30, Math.max(0, w - 25)) * this.diff;
   };
   TD.prototype.spawn = function (kind) {
     /* One ramp for the whole run: 13% a wave. Waves 26-30 used to run at 6% so they would not double the
@@ -384,6 +388,9 @@
   TD.prototype.update = function (dt) {
     if (this.over) return;
     this.t += dt;
+    /* the first wave comes on its own: a player who never presses the button used to sit on an empty board for
+       as long as they liked, which reads as a broken game rather than a choice */
+    if (this.wave === 0 && this.t > 3 && !this.queue.length && !this.foes.length) this.startWave();
     if (this.wave > 0 && !this.queue.length && !this.foes.length && this.wave < WAVES) {
       if (this.breakT <= 0) this.breakT = 12;
       this.breakT -= dt;
