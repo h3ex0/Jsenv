@@ -241,7 +241,23 @@ window.GAMES = [
     adj: 'Timeless', perks: ['Warden Order', 'Temporal Loop', 'Eternity Crown'],
     prestige: 'Epochs', boss: 'Paradox Beast', twist: 'season',
     lore: 'Guard the timeline from paradoxes. Every second counts.',
-    chat: ['wait didnt this already happen', 'rift opened in 1888', 'who broke the timeline'] }
+    chat: ['wait didnt this already happen', 'rift opened in 1888', 'who broke the timeline'] },
+
+  { id: 'coincask', name: 'Coin & Cask', icon: '🪙', genre: 'Merchant Guild', cat: 'Historical', hue: 40,
+    cur: 'Coins', curIcon: '🪙', click: 'Serve a customer', clickIcon: '🧾',
+    gens: ['🍋 Lemon stall', '🥖 Bakery', '⚒️ Smithy', '🍺 Tavern', '⚖️ Trading post', '🏛️ Guild hall'],
+    adj: 'Bustling', perks: ['Market stall', 'Trade charter', 'Guild charter'],
+    prestige: 'Reputation', boss: 'The tax collector', twist: 'golden',
+    lore: 'One stall, one pair of hands, and a street that is always thirsty.',
+    chat: ['sold out before noon again', 'the smith wants paying up front', 'anyone got a spare barrel'] },
+
+  { id: 'sparkforge', name: 'Sparkforge', icon: '🔨', genre: 'Forge', cat: 'Fantasy', hue: 20,
+    cur: 'Sparks', curIcon: '✨', click: 'Strike the anvil', clickIcon: '🔨',
+    gens: ['🔨 Heavier hammer', '💨 Bellows', '⚒️ Steel head', '🧑‍🏭 Apprentice', '💧 Quench', '🏭 Forge crew'],
+    adj: 'Blistering', perks: ['Anvil rights', 'Forge lease', 'Masterwork seal'],
+    prestige: 'Renown', boss: 'The cold iron', twist: 'combo',
+    lore: 'One anvil, one hammer, and a rhythm worth keeping.',
+    chat: ['hit it while its hot', 'my arm is done', 'that combo tho'] }
 ];
 
 /* Combat + forge flavour per game:
@@ -293,7 +309,9 @@ window.GAME_GEAR = {
     // trade runs (sea and overland)
     tidebound: 'trade', merchant: 'trade', wildwest: 'trade', wasteland: 'trade', beastmaster: 'trade',
     // endless siege with ascension
-    ironforge: 'siege', feralwilds: 'siege', chronowardens: 'siege'
+    ironforge: 'siege', feralwilds: 'siege', chronowardens: 'siege',
+    // clickers
+    coincask: 'biz', sparkforge: 'tap'
   };
   window.GAMES.forEach((g) => { if (ENGINES[g.id]) g.engine = ENGINES[g.id]; });
 })();

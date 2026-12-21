@@ -505,6 +505,10 @@
      across the next level and the next attempt, the way a generator's level already was. */
   Host.prototype.unitsLv = function () { const r = rs(this.id); return Array.isArray(r.units) && r.units.length === 6 ? r.units : null; };
   Host.prototype.saveUnitsLv = function (lv) { const r = rs(this.id); r.units = lv.slice(0, 6); E.save(); };
+  /* A clicker's progress belongs to the world, not to the session: closing the tab and coming back should
+     not lose the business you bought. Engines store whatever they need as one object. */
+  Host.prototype.engLoad = function () { const r = rs(this.id); return r.eng || null; };
+  Host.prototype.engSave = function (v) { const r = rs(this.id); r.eng = v; E.save(); };
 
   window.RunHost = { Host, W, H, img, rs, metaCost, rand, TAU, esc, heroTier: (id) => HERO_TIER[id] || 0 };
 })();
