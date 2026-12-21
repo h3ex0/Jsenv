@@ -3,7 +3,7 @@
 import { spawn } from 'child_process';
 import fs from 'fs';
 
-const PORT = 9333;
+const PORT = +(process.env.CDP_PORT || 9333); // CDP_PORT lets two probes run side by side
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function launch() {
