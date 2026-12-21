@@ -541,7 +541,7 @@
     const tier = t.lv >= 7 ? 3 : t.lv >= 4 ? 2 : 1;
     return 'tw' + t.type + (tier > 1 ? '_t' + tier : '');
   };
-  TD.prototype.castleArt = function () { const k = this.castle.hp / this.castle.max; return k > 0.66 ? 'castle' : k > 0.33 ? 'castle2' : 'castle3'; };
+  TD.prototype.castleArt = function () { const k = this.castle.hp / this.castle.max; return k > 0.66 ? 'keep_player_intact' : k > 0.33 ? 'keep_player_damaged' : 'keep_player_ruined'; };
   /** The castle at the end of the route: it takes the damage, so it is on screen taking it. */
   /* Painted keep, like Eldoria's. The flat drawing in js/runs/castle.js is behind the same flag. */
   const FLAT_KEEP = false;
@@ -562,7 +562,11 @@
     if (this.h.hasArt(art)) {
       ctx.save();
       if (c.hitT > 0) ctx.filter = 'brightness(1.7) saturate(0.7)';
-      this.h.sprite(art, cx, base, 120, { shadow: 'soft' });
+      /* fitted inside the keep's box (about 132 wide by 120 tall) and anchored on the art's structure
+         baseline, which sits nine canvas pixels above the canvas bottom */
+      const aTD = this.h.aspect(art) || 1.1;
+      const hTD = Math.min(120, 132 / aTD);
+      this.h.sprite(art, cx, base + hTD * (378 - 369) / 378, hTD, { shadow: 'soft' });
       ctx.restore();
     } else {
       // geometric keep until the art loads: same silhouette, so the scene reads either way

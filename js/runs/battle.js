@@ -894,11 +894,16 @@
 
   /* The keeps are painted art now, four damage stages each: intact, cracked, badly damaged, ruined.
      Which stage is drawn follows the keep's health, so a wall you are losing looks like a wall you are losing. */
+  const STAGE_NAME = ['intact', 'cracked', 'damaged', 'ruined'];
   Battle.prototype.castleArt = function (hp, max, side) {
     const k = Math.max(0, hp / max);
     const stage = k > 0.72 ? 1 : k > 0.46 ? 2 : k > 0.2 ? 3 : 4;
-    return (side === 1 ? 'keep' : 'fort') + stage;
+    return 'keep_' + (side === 1 ? 'player_' : 'enemy_') + STAGE_NAME[stage - 1];
   };
+  /* The art is a 672x378 canvas whose structure bottom sits on y=369, so drawing its canvas bottom on the
+     ground line would float the keep nine canvas pixels up. The offset is carried in art pixels and scaled
+     with the art, which keeps the baseline fixed at every size. */
+  const KEEP_ART_W = 672, KEEP_ART_H = 378, KEEP_ART_FLOOR = 369;
   /* The keeps ship as painted art: four damage stages each, in the world's palette. js/runs/castle.js can
      draw them flat instead, but the drawn version reads as a placeholder next to the painterly backdrop, so
      it stays behind this flag until generated flat art lands and this draw call is pointed at it. */
@@ -929,14 +934,17 @@
       ctx.translate(shakeX, 0);
       // fit the plate to its slot: a ruined wall is painted much wider than an intact one, and the wide
       // stages were the ones being sliced by the frame edge
-      const aArt = this.h.aspect(art) || 1.1, slot = side === 1 ? W * 0.34 : W * 0.30;
-      const artH = Math.min(CASTLE_ART_H, slot / aArt);
+      /* fitted inside the keep's measured box (art half-width either side, castle height up) rather than to
+         the frame width, so a wider or shorter painting never changes the box the lane is laid out on */
+      const aArt = this.h.aspect(art) || 1.1;
+      const artH = Math.min(CASTLE_ART_H, (CASTLE_ART_HALF * 2) / aArt);
+      const artFloor = artH * (KEEP_ART_FLOOR / KEEP_ART_H);
       /* The enemy fortress is the same art as the player keep, so it was also facing right - away from
          the lane, with its gate and its one lit face pointing off the right edge of the frame. Mirroring it
          about its own centre puts its gate toward the fight and gives the two keeps the symmetry the map
          reads as: on a field drawn straight on, the keep on the left shows its right face and the one on
          the right shows its left. Its base does not move: it still stands on the same ground row. */
-      this.h.sprite(art, x, gy, artH, { shadow: 'soft', tint: tint, flip: side === -1 });
+      this.h.sprite(art, x, gy + artH * (KEEP_ART_H - KEEP_ART_FLOOR) / KEEP_ART_H, artH, { shadow: 'soft' });
       ctx.restore();
       const k = 1 - hp / max;
       // a badly damaged keep smoulders and throws dust off its broken wall

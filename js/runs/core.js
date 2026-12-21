@@ -299,24 +299,32 @@
     }
     if (dark) { ctx.fillStyle = `rgba(5,7,14,${dark})`; ctx.fillRect(0, 0, W, H); }
   };
+  /* The keeps ship as generated PNGs while every other sprite is WebP, so their lookup tries both. Only keys
+     that start with keep_ pay for the second attempt, so no other sprite asks the server for a 404. */
+  function keepImg(id, key) {
+    return img(`assets/sprites/${id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`)
+      || img(`assets/sprites/${id}/${key}.png`) || img(`assets/sprites/_pack/${key}.png`);
+  }
   const FALLBACK = { f0: '👺', f1: '👹', f2: '🐜', f3: '🧬', f4: '🦍', boss: '💀', castle: '🏰', castle2: '🏰', castle3: '🏚️' };
   /** Draw a sprite bottom-centred at (x, y) with height h. */
   /** Width-to-height ratio of a sprite once loaded (an estimate until then). */
   Host.prototype.aspect = function (key) {
     /* The same fallback chain sprite() draws with: a world's own art, then the shared pack. Without the pack
        lookup a shared missile reported 0.8 for a 4.3:1 arrow and every shot was drawn five times too long. */
-    const im = img(`assets/sprites/${this.id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`);
+    const im = key.indexOf('keep_') === 0 ? keepImg(this.id, key)
+      : img(`assets/sprites/${this.id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`);
     return im ? im.width / im.height : 0.8;
   };
   // which unit the player steers in arena and dungeon runs (default: the first)
   const HERO_TIER = { emberfall: 3 };
   Host.prototype.heroTier = function () { return HERO_TIER[this.id] || 0; };
   /** Is this sprite's art on disk and loaded? (used to fall back to drawn geometry while art loads) */
-  Host.prototype.hasArt = function (key) { return !!img(`assets/sprites/${this.id}/${key}.webp`) || !!img(`assets/sprites/_pack/${key}.webp`); };
+  Host.prototype.hasArt = function (key) { return !!(key.indexOf('keep_') === 0 ? keepImg(this.id, key)
+    : img(`assets/sprites/${this.id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`)); };
   Host.prototype.sprite = function (key, x, y, h, o) {
     o = o || {};
     const ctx = this.ctx;
-    let src = `assets/sprites/${this.id}/${key}.webp`, im = img(src);
+    let src = `assets/sprites/${this.id}/${key}.webp`, im = key.indexOf('keep_') === 0 ? keepImg(this.id, key) : img(src);
     // a world that has no art for this key borrows the shared pack, then the base key (a tower's tier art falls back to its base)
     if (!im && failed(src)) { const shared = img(`assets/sprites/_pack/${key}.webp`); if (shared) im = shared; }
     if (!im && failed(src) && key.indexOf('_') > 0) { const base = key.replace(/_[^_]+$/, ''); const b = img(`assets/sprites/${this.id}/${base}.webp`) || img(`assets/sprites/_pack/${base}.webp`); if (b) im = b; }
