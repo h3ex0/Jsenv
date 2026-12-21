@@ -125,11 +125,11 @@
       ctx.globalAlpha = 1;
     }
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
-    h.label('✨ ' + fmt(this.sparks), 14, 26, 24, '#fde68a', 'left');
-    h.label(fmt(this.power()) + ' / press', W - 14, 26, 18, '#fdba74', 'right');
+    h.label(fmt(this.sparks) + ' sparks', 14, 26, 22, '#fde68a', 'left');
+    h.label(fmt(this.power()) + ' / press', 168, 26, 16, '#fdba74', 'left');
     h.bar(14, 44, W - 28, 9, Math.min(1, this.life / this.target), '#7c2d12', '#fbbf24', '');
     h.label(fmt(this.life) + ' of ' + fmt(this.target) + ' struck', 14, 66, 11, 'rgba(226,232,240,.75)', 'left');
-    if (this.auto() > 0) h.label(fmt(this.auto()) + ' / s', 200, 26, 14, '#86efac', 'left');
+    if (this.auto() > 0) h.label(fmt(this.auto()) + ' / s', 340, 26, 13, '#86efac', 'left');
   };
 
   Tap.prototype.toolbarHTML = function () {

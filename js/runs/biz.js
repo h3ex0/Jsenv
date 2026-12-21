@@ -125,8 +125,8 @@
       y += rowH;
     }
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
-    h.label('🪙 ' + fmt(this.coins), 14, 26, 24, '#fde68a', 'left');
-    h.label(fmt(this.income()) + ' / s', W - 14, 26, 20, '#86efac', 'right');
+    h.label(fmt(this.coins) + ' coins', 14, 26, 22, '#fde68a', 'left');
+    h.label(fmt(this.income()) + ' / s', 168, 26, 17, '#86efac', 'left');
     h.bar(14, 44, W - 28, 9, Math.min(1, this.life / this.target), '#78350f', '#fbbf24', '');
     h.label(fmt(this.life) + ' of ' + fmt(this.target) + ' lifetime', 14, 66, 11, 'rgba(226,232,240,.75)', 'left');
   };
