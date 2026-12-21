@@ -536,3 +536,6 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
   .run-overlay .result .row.center { gap: 5px; }
   .run-overlay .result .row.center .btn { font-size: 9.5px; padding: 4px 8px; }
 }
+
+/* the row is display:flex, which would otherwise beat the hidden attribute */
+.tb-card.row[hidden] { display: none !important; }
