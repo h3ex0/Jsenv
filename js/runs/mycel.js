@@ -9,7 +9,9 @@
  * the bed and its chains are this game's own. */
 (function () {
   'use strict';
-  const { W, H, esc } = window.RunHost;
+  const { esc } = window.RunHost;
+  /* the field follows the screen on a phone; these are refreshed at the top of every draw */
+  let W = window.RunHost.W, H = window.RunHost.H;
   const I = window.RunIcons;
   const C = window.RunCrate;
   const UI = window.RunUI;
@@ -257,11 +259,12 @@
   };
 
   Mycel.prototype.draw = function (ctx) {
+    if (window.RunHost.field) { const f = window.RunHost.field(); W = f.w; H = f.h; }
     const h = this.h;
     h.drawBg(0.62, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cs = Math.min(W * 0.12, (H - 236) / N);
-    this.gx = (((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.06 : W * 0.30);
+    this.cs = Math.min(((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.12 : W * 0.21, (H - 236) / N);
+    const wideM = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; this.gx = wideM ? W * 0.06 : Math.round((W - N * this.cs) / 2);
     this.gy = 214;
     const bw = N * this.cs;
     /* the bed */

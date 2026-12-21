@@ -9,7 +9,9 @@
  * other clickers use; only the press mechanic is this game's own. */
 (function () {
   'use strict';
-  const { W, H, esc } = window.RunHost;
+  const { esc } = window.RunHost;
+  /* the field follows the screen on a phone; these are refreshed at the top of every draw */
+  let W = window.RunHost.W, H = window.RunHost.H;
   const I = window.RunIcons;
   const C = window.RunCrate;
   const UI = window.RunUI;
@@ -168,7 +170,8 @@
   };
   Kiln.prototype.UPGat = function (i) { return UPG[i].at; };
   Kiln.prototype.upCostAt = function (i) { return UPG[i].cost; };
-  Kiln.prototype.bankRect = function () { const w = Math.min(W * 0.30, 240), h = Math.max(46, H * 0.11); return { x: W * 0.08, y: H - h - 18, w: w, h: h }; };
+  /* the bank button sits directly under the kiln, inside the same thumb reach as STOKE */
+  Kiln.prototype.bankRect = function () { const w = Math.min(W * 0.34, 240), h = Math.max(44, Math.min(56, H * 0.10)); return { x: Math.round(this.cx - w / 2), y: Math.round(this.cy + this.cr * 0.95 + 30), w: w, h: h }; };
   Kiln.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
     /* on a wide screen the rail is the buying surface, so its rows are live */
@@ -250,10 +253,14 @@
   };
 
   Kiln.prototype.draw = function (ctx) {
+    if (window.RunHost.field) { const f = window.RunHost.field(); W = f.w; H = f.h; }
     const h = this.h;
     h.drawBg(0.6, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cx = (((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.28 : W * 0.50); this.cr = Math.min(W * 0.13, H * 0.24, (H - 308) / 2.2); this.cy = Math.max(H * 0.60, 218 + this.cr * 1.25);
+    const wideK = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
+    this.cx = wideK ? W * 0.28 : W * 0.50;
+    this.cr = Math.min(wideK ? W * 0.13 : W * 0.21, H * 0.24, (H - (wideK ? 308 : 340)) / 2.4);
+    this.cy = Math.max(H * 0.58, 218 + this.cr * 1.25);
     /* the kiln: a domed oven with a mouth that runs hotter as the batch climbs */
     const heatK = Math.min(1, this.heat / 24);
     ctx.save();

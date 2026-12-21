@@ -548,3 +548,9 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 @media (min-width: 620px) {
   .run-toolbar .tb-group.rows > .tb-card.row[data-tool^="u"] { display: none !important; }
 }
+
+/* The clickers lay out to the viewport: on a phone the field is taller than 4/3 so the press target can be
+   forty-odd per cent of the screen with the card and the list still in reach. */
+@media (max-width: 620px) {
+  .run-stage.fluid { aspect-ratio: 3 / 4; }
+}

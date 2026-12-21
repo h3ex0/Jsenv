@@ -10,7 +10,11 @@
      playfield instead of a letterbox strip. The lane engines size their actors from H, so the same
      change makes units and mobs larger there without touching their numbers. */
   const NARROW = (window.innerWidth || 960) < 620;
-  const W = 960, H = NARROW ? 720 : 540;
+  let W = 960, H = NARROW ? 720 : 540;
+  /* The clickers lay out to the screen instead of to a fixed 960-wide scene: on a phone the field is the
+     viewport's own width, so the press target is a real size in the hand and the type is readable. Every
+     other engine keeps the fixed field it was tuned for. */
+  const FLUID = { tap: 1, biz: 1, kiln: 1, mycel: 1 };
   /** Backing-store scale: the canvas is drawn at screen resolution so sprites and art stay sharp. */
   const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -42,8 +46,9 @@
     this.d = def; this.id = def.id; this.hooks = hooks || {};
     this.eng = window.RunEngines[def.engine];
     this.G = window.GAME_GEAR[def.id];
+    const fluid = !!FLUID[def.engine];
     root.innerHTML = `
-      <div class="run-stage">
+      <div class="run-stage${fluid ? ' fluid' : ''}">
         <canvas width="${W * DPR}" height="${H * DPR}"></canvas>
         <div class="run-overlay"></div>
         <div class="run-hud-btns"><button class="btn tiny speed" data-act="speed" title="Game speed (F)"></button><button class="btn tiny" data-act="pause" title="Pause (P)">⏸ Pause</button></div>
@@ -52,6 +57,8 @@
     this.root = root;
     this.canvas = root.querySelector('canvas');
     this.ctx = this.canvas.getContext('2d');
+    this.fluid = fluid;
+    window.RunHost.field = () => ({ w: W, h: H });
     this.overlay = root.querySelector('.run-overlay');
     this.toolbar = root.querySelector('.run-toolbar');
     /* The field's coordinate system. Every engine sizes its actors, keeps and lane from this one
@@ -234,6 +241,17 @@
   /* ---------- frame ---------- */
   Host.prototype.frame = function (dt) {
     const ctx = this.ctx;
+    /* a fluid engine draws in the viewport's own units, so a phone gets a real-sized target and readable
+       type instead of a 960-wide scene shrunk into a strip */
+    if (this.fluid) {
+      const cw = Math.round(this.canvas.clientWidth), ch = Math.round(this.canvas.clientHeight);
+      if (cw > 0 && ch > 0 && (cw !== W || ch !== H)) {
+        W = cw; H = ch;
+        this.canvas.width = Math.round(W * DPR);
+        this.canvas.height = Math.round(H * DPR);
+        if (this.grid) this.grid = window.RunGrid ? window.RunGrid.make(W, H, W < 620) : this.grid;
+      }
+    }
     if (this.state === 'play') {
       // hit-stop: the world nearly stops for a few frames, so the blow reads
       if (this.stop > 0) this.stop = Math.max(0, this.stop - dt);

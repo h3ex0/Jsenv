@@ -9,7 +9,9 @@
  * plan rather than a menu of eight grey rows at second zero. Progress lives in the run save. */
 (function () {
   'use strict';
-  const { W, H, esc } = window.RunHost;
+  const { esc } = window.RunHost;
+  /* the field follows the screen on a phone; these are refreshed at the top of every draw */
+  let W = window.RunHost.W, H = window.RunHost.H;
   const I = window.RunIcons;
   const C = window.RunCrate;
   const UI = window.RunUI;
@@ -264,10 +266,11 @@
   };
 
   Tap.prototype.draw = function (ctx) {
+    if (window.RunHost.field) { const f = window.RunHost.field(); W = f.w; H = f.h; }
     const h = this.h;
     h.drawBg(0.58, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cx = (((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.30 : W * 0.50); this.cr = Math.min(W * 0.17, (H - 250) / 2, 190); this.cy = Math.max(H * 0.62, 214 + this.cr);
+    const wideT = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; this.cx = wideT ? W * 0.30 : W * 0.50; this.cr = Math.min(wideT ? W * 0.17 : W * 0.21, (H - 250) / 2, wideT ? 190 : 1e6); this.cy = Math.max(H * 0.62, 214 + this.cr);
     const k = this.combo();
     ctx.save();
     const gr = ctx.createRadialGradient(this.cx, this.cy, this.cr * 0.2, this.cx, this.cy, this.cr);

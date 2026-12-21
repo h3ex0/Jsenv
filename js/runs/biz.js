@@ -12,7 +12,9 @@
  * Everything the player has is in the run save, so a reload picks up where it was. */
 (function () {
   'use strict';
-  const { W, H, esc } = window.RunHost;
+  const { esc } = window.RunHost;
+  /* the field follows the screen on a phone; these are refreshed at the top of every draw */
+  let W = window.RunHost.W, H = window.RunHost.H;
   const I = window.RunIcons;
   const C = window.RunCrate;
   const UI = window.RunUI;
@@ -164,7 +166,7 @@
     if (id[0] === 'f') return this.pick(+id[1], +id[2]);
     if (id[0] === 'b') return this.buy(+id.slice(1));
   };
-  Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: (((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.08 : W * 0.34), y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
+  Biz.prototype.btnRect = function () { const wideB = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; const s = Math.min(wideB ? W * 0.30 : W * 0.42, H * 0.46); return { x: wideB ? W * 0.08 : Math.round(W * 0.50 - s / 2), y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
   Biz.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
     /* on a wide screen the rail is the buying surface, so its rows are live */
@@ -238,6 +240,7 @@
   };
 
   Biz.prototype.draw = function (ctx) {
+    if (window.RunHost.field) { const f = window.RunHost.field(); W = f.w; H = f.h; }
     const h = this.h;
     h.drawBg(0.6, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
