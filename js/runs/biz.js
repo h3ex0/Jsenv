@@ -135,7 +135,8 @@
     return [
       { x0: r.x, x1: r.x + r.w, y0: 200, y1: r.y - 4 },
       { x0: r.x, x1: r.x + r.w, y0: r.y + r.h + 4, y1: H - 8 },
-      { x0: 12, x1: Math.max(60, r.x - 4), y0: 200, y1: H - 8 }
+      { x0: 12, x1: Math.max(60, r.x - 4), y0: 200, y1: H - 8 },
+      { x0: r.x + r.w + 4, x1: W - 12, y0: 200, y1: H - 8 }
     ];
   };
   Biz.prototype.crateDelay = function () {
@@ -144,7 +145,9 @@
   };
   Biz.prototype.spawnCrate = function () {
     const s = C.size(this.h.canvas, W);
-    const p = C.place(this.crateBands(), s, Math.random);
+    /* both side strips fit on a phone, so the side a crate turns up on varies */
+    const bands = this.crateBands(); if (Math.random() < 0.5) bands.reverse();
+    const p = C.place(bands, s, Math.random);
     this.crateN++;
     this.crate = { x: p.x, y: p.y, life: 4, total: 4, age: 0, gold: this.crateN % 2 === 1, s: s };
   };
@@ -174,10 +177,10 @@
       const r = this.railRows[k];
       if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { this.buy(r.i); return; }
     }
-    /* the crate is checked first and only on its own square, so a tap meant for the counter is never eaten */
-    if (this.crate && C.hit(this.crate, x, y, this.crate.s)) { this.collect(); return; }
+    /* the counter wins every press that lands on it: a crate is never allowed to eat a serve */
     const r = this.btnRect();
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) this.serve();
+    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { this.serve(); return; }
+    if (this.crate && C.hit(this.crate, x, y, this.crate.s)) this.collect();
   };
   Biz.prototype.key = function (e) { if (e.code === 'Space') { this.serve(); return; } return false; };
 
@@ -281,7 +284,7 @@
       ctx.restore();
       h.label('OVERDRIVE' + (this.feasts ? '  x' + this.feasts : ''), this.bx, r.y + r.h + 20, 13, '#fdba74', 'center');
     }
-    if (this.crate) { C.keep(this.crate, W, H, 0); C.draw(ctx, this.crate, this.crate.s, this.crate.gold); }
+    if (this.crate) { C.fit(this.crate, this.crateBands(), this.crate.s); C.draw(ctx, this.crate, this.crate.s, this.crate.gold); }
     /* the rail: every tier, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
     const showRail = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
@@ -309,7 +312,7 @@
       h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 29, 10, P.text, 'center');
       break;
     }
-    if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
+    if (this.crate) { C.fit(this.crate, this.crateBands(), this.crate.s); C.draw(ctx, this.crate, this.crate.s, this.crate.gold); }
     /* the counter second, under the press target */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {

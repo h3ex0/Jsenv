@@ -181,9 +181,9 @@
       const r = this.railRows[k];
       if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) { this.buy(r.i); return; }
     }
-    /* the crate is checked first and only on its own square, so a press meant for the anvil is never eaten */
-    if (this.crate && C.hit(this.crate, x, y, this.crate.s)) { this.collect(); return; }
-    if (Math.hypot(x - this.cx, y - this.cy) <= this.cr) this.press();
+    /* the anvil wins every press that lands on it: a crate is never allowed to eat a press */
+    if (Math.hypot(x - this.cx, y - this.cy) <= this.cr) { this.press(); return; }
+    if (this.crate && C.hit(this.crate, x, y, this.crate.s)) this.collect();
   };
   Tap.prototype.key = function (e) { if (e.code === 'Space') { this.press(); return; } return false; };
   Tap.prototype.update = function (dt) {
@@ -339,7 +339,7 @@
       h.label(f.a.n + '  or  ' + f.b.n, lx + lw / 2 + 10, H - 29, 10, P.text, 'center');
       break;
     }
-    if (this.crate) { C.keep(this.crate, W, H, 0); C.draw(ctx, this.crate, this.crate.s, this.crate.gold); }
+    if (this.crate) { C.fit(this.crate, this.crateBands(), this.crate.s); C.draw(ctx, this.crate, this.crate.s, this.crate.gold); }
     /* the counter second, under the press target, in figures that never move their neighbours */
     const cw = W * 0.54 - 14;
     UI.counter(ctx, {

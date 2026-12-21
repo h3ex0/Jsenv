@@ -35,6 +35,21 @@
     if (y1 > y0) { if (c.y < y0) c.y = y0; if (c.y > y1) c.y = y1; }
   }
 
+  /** Push a crate into the nearest drop band that can hold it, for when the field was relaid out under it. */
+  function fit(c, bands, s) {
+    if (!c || !bands) return;
+    const half = s * 0.62;
+    let best = null, bd = Infinity;
+    for (const b of bands) {
+      const x0 = b.x0 + half, x1 = b.x1 - half, y0 = b.y0 + half, y1 = b.y1 - half;
+      if (x1 < x0 || y1 < y0) continue;
+      const x = Math.min(Math.max(c.x, x0), x1), y = Math.min(Math.max(c.y, y0), y1);
+      const d = (x - c.x) * (x - c.x) + (y - c.y) * (y - c.y);
+      if (d < bd) { bd = d; best = { x: x, y: y }; }
+    }
+    if (best) { c.x = best.x; c.y = best.y; }
+  }
+
   function hit(c, x, y, s) {
     if (!c) return false;
     return Math.abs(x - c.x) <= s * 0.62 && Math.abs(y - c.y) <= s * 0.62;
@@ -76,5 +91,5 @@
     ctx.restore();
   }
 
-  window.RunCrate = { size: size, place: place, keep: keep, hit: hit, draw: draw };
+  window.RunCrate = { size: size, place: place, keep: keep, fit: fit, hit: hit, draw: draw };
 })();
