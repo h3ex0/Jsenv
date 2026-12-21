@@ -115,7 +115,13 @@
     const m = (k) => host.metaLv(k);
     this.arms = (1 + 0.08 * m('arms')) * host.prestigeBonus();
     this.gold = 120 + 40 * m('gold');
-    this.income = 14 * (1 + 0.1 * m('tactics'));
+    /* The wall and the enemy damage both scale with the difficulty (1.35 per level), but the economy did not,
+       so a level that needed a 2.4x bigger wall broken in the same time was paid the same 14 gold a second.
+       Measured on real runs: difficulty 1-3 clear with the keep above half, difficulty 4 loses with both a
+       conservative and an aggressive line, the second one leaving a third of the wall standing. Income now
+       follows the difficulty at its square root - half the wall's growth - so each level stays harder than the
+       last instead of flattening, but the ladder can still be climbed. */
+    this.income = 14 * (1 + 0.1 * m('tactics')) * Math.sqrt(this.diff);
     this.incLv = 0; this.drillLv = 0; this.fortLv = 0; this.sent = [0, 0, 0, 0, 0, 0];
     this.keep = { hp: 1500 * (1 + 0.15 * m('fort')), max: 1500 * (1 + 0.15 * m('fort')), x: G.lane.keepX, cd: 0, dmg: 14 * (1 + 0.15 * m('fort')) };
     /* One wall per world, because the five worlds are not the same fight: an identical wall gave a 209s clear in

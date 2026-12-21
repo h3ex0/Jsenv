@@ -57,6 +57,9 @@
     /* The field's coordinate system. Every engine sizes its actors, keeps and lane from this one
        object, so a size is either a grid fraction or a number that does not belong. */
     this.grid = window.RunGrid ? window.RunGrid.make(W, H, NARROW) : null;
+    /* Dev only, behind the same flag as the grid overlay: the balance harness plays real runs through this
+       handle. No flag, no handle, and a player never has one. */
+    if (this.grid && this.grid.debug) window.__H = this;
     this.state = 'menu'; this.inst = null; this.t = 0;
     this.speed = SPEEDS.includes(+localStorage.getItem(SPEED_KEY)) ? +localStorage.getItem(SPEED_KEY) : 1;
     this.showSpeed();
