@@ -14,7 +14,7 @@
     anvil: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 4.6h11.2c-.6 1.6-1.8 2.4-3.6 2.4H8.2v1.6h2.6v1.4H5.2v-1.4h1.6V7H6.2C3.9 7 2.6 6 2 4.6z" fill="#cbd5e1"/><rect x="4.4" y="11.4" width="7.2" height="1.4" rx=".6" fill="#94a3b8"/></svg>',
     hammer: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="2.6" y="3.4" width="10.8" height="4" rx="1" fill="#cbd5e1"/><rect x="7.1" y="7" width="1.9" height="6.4" rx=".8" fill="#a16207"/></svg>'
   };
-  const TARGET = 2500;
+  const TARGET = 6000;
   const UPG = [
     { n: 'Heavier hammer', d: '+1 per press', cost: 25, at: 0, power: 1 },
     { n: 'Bellows', d: '+0.5 / s', cost: 80, at: 0, auto: 0.5 },
@@ -22,8 +22,8 @@
     { n: 'Apprentice', d: '+2 / s', cost: 500, at: 260, auto: 2 },
     { n: 'Quench', d: '+60% per press', cost: 700, at: 900, mult: 1.6 },
     { n: 'Forge crew', d: 'x1.5 per press, +3 / s', cost: 1600, at: 2400, mult: 1.5, auto: 3 },
-    { n: 'Masterwork', d: '+8 per press', cost: 3200, at: 5200, power: 8 },
-    { n: 'Guild contract', d: 'x2 per press', cost: 6000, at: 11000, mult: 2 }
+    { n: 'Masterwork', d: '+8 per press', cost: 2200, at: 3000, power: 8 },
+    { n: 'Guild contract', d: 'x2 per press', cost: 3000, at: 4200, mult: 2 }
   ];
   const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : Math.floor(n).toLocaleString('en-US'));
 
@@ -128,7 +128,7 @@
       const sz = Math.max(10, rowH * 0.38);
       h.label((has ? '✓ ' : open ? '• ' : '· ') + UPG[i].n, lx + 10, y, sz, has ? '#86efac' : '#e2e8f0', 'left');
       h.label(UPG[i].d, lx + 10, y + rowH * 0.44, Math.max(9, rowH * 0.3), 'rgba(148,163,184,.9)', 'left');
-      h.label(has ? 'owned' : open ? fmt(UPG[i].cost) : 'at ' + fmt(UPG[i].at), lx + lw - 10, y + rowH * 0.44, Math.max(9, rowH * 0.32), has ? '#86efac' : '#fde68a', 'right');
+      h.label(has ? 'owned' : open ? fmt(UPG[i].cost) : 'unlocks ' + fmt(UPG[i].at), lx + lw - 10, y + rowH * 0.44, Math.max(9, rowH * 0.32), has ? '#86efac' : '#fde68a', 'right');
       ctx.globalAlpha = 1;
     }
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
@@ -148,7 +148,7 @@
       const b = tb.querySelector(`[data-tool="u${i}"]`), c = tb.querySelector(`[data-ucost="${i}"]`);
       if (!b || !c) continue;
       const has = this.bought[i], open = this.life >= UPG[i].at;
-      c.innerHTML = has ? 'owned' : open ? SVG.spark + ' ' + fmt(UPG[i].cost) : 'locked at ' + fmt(UPG[i].at);
+      c.innerHTML = has ? 'owned' : open ? SVG.spark + ' ' + fmt(UPG[i].cost) : 'unlocks at ' + fmt(UPG[i].at);
       b.disabled = has || !open || this.sparks < UPG[i].cost;
     }
   };
