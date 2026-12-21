@@ -543,25 +543,28 @@
   };
   TD.prototype.castleArt = function () { const k = this.castle.hp / this.castle.max; return k > 0.66 ? 'castle' : k > 0.33 ? 'castle2' : 'castle3'; };
   /** The castle at the end of the route: it takes the damage, so it is on screen taking it. */
+  /* Painted keep, like Eldoria's. The flat drawing in js/runs/castle.js is behind the same flag. */
+  const FLAT_KEEP = false;
   TD.prototype.drawCastle = function (ctx) {
-    const c = this.castle, hue = this.d.hue, base = c.y + T * 0.4, art = this.castleArt();
-    /* the keep stands inside the board: the exit cell is the last column, so a castle centred on it had
-       half its body off the right edge. Its own half-width is what decides how far in it has to sit. */
-    const cx = Math.min(c.x - 16, W - 58);
+    if (FLAT_KEEP && window.RunCastle) {
+      const cc = this.castle, base2 = cc.y + T * 0.4, cx2 = Math.min(cc.x - 16, W - 58), k2 = Math.max(0, cc.hp / cc.max);
+      ctx.save();
+      window.RunCastle.flat(ctx, { x: cx2, base: base2, w: 104, h: 150, hue: this.d.hue,
+        stage: k2 > 0.66 ? 1 : k2 > 0.33 ? 2 : 3, side: 1, enemy: false, t: this.t });
+      ctx.restore();
+      return;
+    }
+    const c = this.castle, hue = this.d.hue, base = c.y + T * 0.4, art = this.castleArt(), cx = c.x - 16;
     const k = Math.max(0, c.hp / c.max);
     // wall health over the gate
     this.h.bar(cx - 46, base - 136, 92, 7, k, '#f87171', '#fbbf24', Math.round(k * 100) + '%');
     if (this.sel === 'castle') { ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.setLineDash([5, 6]); ctx.lineWidth = 2; ctx.strokeRect(cx - 50, base - 146, 100, 150); ctx.setLineDash([]); }
-    /* flat, like the rest of the board: the castle used to be a painted sprite at about 45 degrees, so it
-       read as a different camera standing on a flat map. Same footprint and same base line as before. */
-    ctx.save();
-    window.RunCastle.flat(ctx, { x: cx, base: base, w: 104, h: 150, hue: hue, stage: k > 0.66 ? 1 : k > 0.33 ? 2 : 3, side: 1, enemy: false, t: this.t });
-    if (c.hitT > 0) {
-      ctx.globalAlpha = 0.16 * c.hitT; ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.ellipse(cx, base - 54, 62, 64, 0, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-    if (false) {
+    if (this.h.hasArt(art)) {
+      ctx.save();
+      if (c.hitT > 0) ctx.filter = 'brightness(1.7) saturate(0.7)';
+      this.h.sprite(art, cx, base, 120, { shadow: 'soft' });
+      ctx.restore();
+    } else {
       // geometric keep until the art loads: same silhouette, so the scene reads either way
       const dmg = 1 - k;
       ctx.save();
