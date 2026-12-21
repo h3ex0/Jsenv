@@ -136,7 +136,7 @@
   Mycel.prototype.crateBands = function () {
     return [
       { x0: W * 0.06, x1: W * 0.56, y0: this.gy + N * this.cs + 6, y1: H - 8 },
-      { x0: W * 0.06, x1: W * 0.56, y0: 70, y1: this.gy - 6 }
+      { x0: W * 0.06, x1: W * 0.56, y0: 200, y1: this.gy - 6 }
     ];
   };
   Mycel.prototype.crateDelay = function () { return (25 + Math.random() * 15) * (this.overdriveOn() ? 0.45 : 1); };
@@ -303,7 +303,7 @@
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy - 18, 12, '#a7f3d0', 'right');
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
-    const showRail = W >= 900;
+    const showRail = (window.innerWidth || 960) >= 620;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);

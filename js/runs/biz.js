@@ -131,9 +131,9 @@
   Biz.prototype.crateBands = function () {
     const r = this.btnRect();
     return [
-      { x0: r.x, x1: r.x + r.w, y0: 66, y1: r.y - 4 },
+      { x0: r.x, x1: r.x + r.w, y0: 200, y1: r.y - 4 },
       { x0: r.x, x1: r.x + r.w, y0: r.y + r.h + 4, y1: H - 8 },
-      { x0: 12, x1: Math.max(60, r.x - 4), y0: 66, y1: H - 8 }
+      { x0: 12, x1: Math.max(60, r.x - 4), y0: 200, y1: H - 8 }
     ];
   };
   Biz.prototype.crateDelay = function () {
@@ -281,7 +281,7 @@
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
     /* the rail: every tier, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
-    const showRail = W >= 900;
+    const showRail = (window.innerWidth || 960) >= 620;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);

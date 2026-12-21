@@ -545,6 +545,6 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .tb-card.row.can .r-price { background: var(--acc, #f5b53d); color: #1a1205; }
 
 /* One buying surface per viewport: on a wide screen the rail carries every rung, so the list under the field keeps only the fork choices; on a phone the list is the surface and the rail is not drawn. */
-@media (min-width: 900px) {
+@media (min-width: 620px) {
   .run-toolbar .tb-group.rows > .tb-card.row[data-tool^="u"] { display: none !important; }
 }

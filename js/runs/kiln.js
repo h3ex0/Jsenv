@@ -141,7 +141,7 @@
   Kiln.prototype.crateBands = function () {
     return [
       { x0: 12, x1: W * 0.56, y0: this.cy + this.cr + 4, y1: H - 8 },
-      { x0: 12, x1: Math.max(60, this.cx - this.cr - 4), y0: 66, y1: H - 8 },
+      { x0: 12, x1: Math.max(60, this.cx - this.cr - 4), y0: 200, y1: H - 8 },
       { x0: 12, x1: W * 0.56, y0: 62, y1: Math.max(96, this.cy - this.cr - 4) }
     ];
   };
@@ -306,7 +306,7 @@
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.cx, this.cy - this.cr * 1.3, 13, '#fdba74', 'center');
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
-    const showRail = W >= 900;
+    const showRail = (window.innerWidth || 960) >= 620;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
