@@ -171,7 +171,7 @@
   Kiln.prototype.UPGat = function (i) { return UPG[i].at; };
   Kiln.prototype.upCostAt = function (i) { return UPG[i].cost; };
   /* the bank button sits directly under the kiln, inside the same thumb reach as STOKE */
-  Kiln.prototype.bankRect = function () { const w = Math.min(W * 0.34, 240), h = Math.max(44, Math.min(56, H * 0.10)); return { x: Math.round(this.cx - w / 2), y: Math.round(this.cy + this.cr * 0.95 + 30), w: w, h: h }; };
+  Kiln.prototype.bankRect = function () { const w = Math.min(W * 0.34, 240), h = this.bankH || Math.max(44, Math.min(56, H * 0.10)); return { x: Math.round(this.cx - w / 2), y: Math.round(Math.min(this.cy + this.cr * 0.95 + 30, H - 6 - h)), w: w, h: h }; };
   Kiln.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
     /* on a wide screen the rail is the buying surface, so its rows are live */
@@ -260,7 +260,12 @@
     const wideK = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
     this.cx = Math.round(UI.playW(W, wideK) / 2);
     this.cr = Math.min(wideK ? W * 0.13 : W * 0.21, H * 0.24, (H - (wideK ? 308 : 340)) / 2.4);
-    this.cy = Math.max(UI.targetTop() + this.cr * 1.25, Math.round((UI.targetTop() + H - 8) / 2));
+    /* the kiln and the BANK button under it are one block, centred together in the room below the card,
+       so BANK stays in the same thumb reach and never hangs off the bottom of a short field */
+    this.bankH = Math.max(44, Math.min(56, H * 0.10));
+    const kTop = UI.targetTop(), kAvail = Math.max(80, H - 8 - kTop);
+    this.cy = Math.max(kTop + this.cr * 1.25,
+      Math.round(kTop + (kAvail - (this.cr * 2.15 + 30 + this.bankH)) / 2 + this.cr * 1.25));
     /* the kiln: a domed oven with a mouth that runs hotter as the batch climbs */
     const heatK = Math.min(1, this.heat / 24);
     ctx.save();
