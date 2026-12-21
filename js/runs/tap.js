@@ -22,8 +22,8 @@
     { n: 'Apprentice', d: '+2 / s', cost: 500, at: 260, auto: 2 },
     { n: 'Quench', d: '+60% per press', cost: 700, at: 900, mult: 1.6 },
     { n: 'Forge crew', d: 'x1.5 per press, +3 / s', cost: 1600, at: 2400, mult: 1.5, auto: 3 },
-    { n: 'Masterwork', d: '+8 per press', cost: 2200, at: 3000, power: 8 },
-    { n: 'Guild contract', d: 'x2 per press', cost: 3000, at: 4200, mult: 2 }
+    { n: 'Masterwork', d: '+8 per press', cost: 1200, at: 2400, power: 8 },
+    { n: 'Guild contract', d: 'x2 per press', cost: 1800, at: 3600, mult: 2 }
   ];
   const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : Math.floor(n).toLocaleString('en-US'));
 
