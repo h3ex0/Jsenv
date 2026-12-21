@@ -261,7 +261,7 @@
     h.drawBg(0.62, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
     this.cs = Math.min(W * 0.12, (H - 236) / N);
-    this.gx = ((window.innerWidth || 960) >= 620 ? W * 0.06 : W * 0.30);
+    this.gx = (((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.06 : W * 0.30);
     this.gy = 214;
     const bw = N * this.cs;
     /* the bed */
@@ -303,7 +303,7 @@
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy - 18, 12, '#a7f3d0', 'right');
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
-    const showRail = (window.innerWidth || 960) >= 620;
+    const showRail = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);

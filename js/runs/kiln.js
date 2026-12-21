@@ -253,7 +253,7 @@
     const h = this.h;
     h.drawBg(0.6, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cx = ((window.innerWidth || 960) >= 620 ? W * 0.28 : W * 0.50); this.cr = Math.min(W * 0.13, H * 0.24, (H - 308) / 2.2); this.cy = Math.max(H * 0.60, 218 + this.cr * 1.25);
+    this.cx = (((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.28 : W * 0.50); this.cr = Math.min(W * 0.13, H * 0.24, (H - 308) / 2.2); this.cy = Math.max(H * 0.60, 218 + this.cr * 1.25);
     /* the kiln: a domed oven with a mouth that runs hotter as the batch climbs */
     const heatK = Math.min(1, this.heat / 24);
     ctx.save();
@@ -306,7 +306,7 @@
     if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.cx, this.cy - this.cr * 1.3, 13, '#fdba74', 'center');
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
-    const showRail = (window.innerWidth || 960) >= 620;
+    const showRail = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);

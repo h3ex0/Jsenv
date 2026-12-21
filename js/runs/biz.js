@@ -164,7 +164,7 @@
     if (id[0] === 'f') return this.pick(+id[1], +id[2]);
     if (id[0] === 'b') return this.buy(+id.slice(1));
   };
-  Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: ((window.innerWidth || 960) >= 620 ? W * 0.08 : W * 0.34), y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
+  Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: (((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.08 : W * 0.34), y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
   Biz.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
     /* on a wide screen the rail is the buying surface, so its rows are live */
@@ -281,7 +281,7 @@
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
     /* the rail: every tier, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
-    const showRail = (window.innerWidth || 960) >= 620;
+    const showRail = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);

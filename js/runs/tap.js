@@ -267,7 +267,7 @@
     const h = this.h;
     h.drawBg(0.58, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cx = ((window.innerWidth || 960) >= 620 ? W * 0.30 : W * 0.50); this.cr = Math.min(W * 0.17, (H - 250) / 2, 190); this.cy = Math.max(H * 0.62, 214 + this.cr);
+    this.cx = (((this.h.canvas.getBoundingClientRect().width) || 960) >= 620 ? W * 0.30 : W * 0.50); this.cr = Math.min(W * 0.17, (H - 250) / 2, 190); this.cy = Math.max(H * 0.62, 214 + this.cr);
     const k = this.combo();
     ctx.save();
     const gr = ctx.createRadialGradient(this.cx, this.cy, this.cr * 0.2, this.cx, this.cy, this.cr);
@@ -310,7 +310,7 @@
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 16, '#fde68a', 'center'); ctx.globalAlpha = 1; }
     /* the rail: every rung, in the order they open, with no scrolling and no re-ordering */
     this.railRows = [];
-    const showRail = (window.innerWidth || 960) >= 620;
+    const showRail = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
     const lx = W * 0.58, lw = W - lx - 16;
     const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
     const railTop = 66, railH = H - railTop - (forkOpen ? 54 : 16);
