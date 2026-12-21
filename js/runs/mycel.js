@@ -286,8 +286,9 @@
       ctx.restore();
     }
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 15, '#a7f3d0', 'center'); ctx.globalAlpha = 1; }
-    h.label('THE BED  ' + this.planted + ' / ' + (N * N) + ' seeded', this.gx, this.gy + bw + 22, 12, 'rgba(226,232,240,.75)', 'left');
-    if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy + bw + 22, 12, '#a7f3d0', 'right');
+    /* the captions sit above the bed: under it they ran into the field's bottom edge on a phone */
+    h.label('THE BED  ' + this.planted + ' / ' + (N * N) + ' seeded', this.gx, this.gy - 14, 12, 'rgba(226,232,240,.75)', 'left');
+    if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy - 14, 12, '#a7f3d0', 'right');
     /* the ladder */
     const lx = W * 0.58, lw = W - lx - 16;
     ctx.fillStyle = 'rgba(5,7,14,.55)'; ctx.fillRect(lx, 70, lw, H - 86);
