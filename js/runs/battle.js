@@ -900,57 +900,28 @@
     return (side === 1 ? 'keep' : 'fort') + stage;
   };
   Battle.prototype.drawCastle = function (ctx, bs, side, col) {
-    /* Both castles stand on the ground line the units stand on. They used to be drawn ten pixels below
-       it, which at the smaller 0.42 art height read as the keep sunk and the dark enemy wall sunk further. */
-    const x = bs.x, hp = bs.hp, max = bs.max, base = GROUND + 1, gy = GROUND + 1, w = 110, h = 190;
-    const art = this.castleArt(hp, max, side);
-    if (this.h.hasArt(art)) {
-      // each world keeps its own palette: the art is neutral stone, so it is rotated toward the world's hue
-      const rot = side === 1 ? Math.round(((col == null ? this.d.hue : col) - 36 + 540) % 360 - 180) : 0;
-      const tint = (side === 1 ? `hue-rotate(${rot}deg) saturate(${1.05})` : 'saturate(1.1) brightness(0.95)') + (bs.hitT > 0 ? ' brightness(1.45)' : '');
-      ctx.save();
-      const shakeX = bs.hitT > 0 ? Math.sin(this.t * 90) * 3 * bs.hitT : 0;
-      ctx.translate(shakeX, 0);
-      // fit the plate to its slot: a ruined wall is painted much wider than an intact one, and the wide
-      // stages were the ones being sliced by the frame edge
-      const aArt = this.h.aspect(art) || 1.1, slot = side === 1 ? W * 0.34 : W * 0.30;
-      const artH = Math.min(CASTLE_ART_H, slot / aArt);
-      /* The enemy fortress is the same art as the player keep, so it was also facing right - away from
-         the lane, with its gate and its one lit face pointing off the right edge of the frame. Mirroring it
-         about its own centre puts its gate toward the fight and gives the two keeps the symmetry the map
-         reads as: on a field drawn straight on, the keep on the left shows its right face and the one on
-         the right shows its left. Its base does not move: it still stands on the same ground row. */
-      this.h.sprite(art, x, gy, artH, { shadow: 'soft', tint: tint, flip: side === -1 });
-      ctx.restore();
-      const k = 1 - hp / max;
-      // a badly damaged keep smoulders and throws dust off its broken wall
-      if (k > 0.3 && Math.random() < 0.5) this.h.burst(x + rand(-52, 52), gy - CASTLE_ART_H * rand(0.15, 0.55), 1, k > 0.6 ? '#f97316' : '#6b7280', 50, -70);
-      if (k > 0.65 && Math.random() < 0.35) this.h.burst(x + rand(-40, 40), gy - 6, 1, '#a8a29e', 40, -30);
-      return;
-    }
+    /* Flat, like the rest of the lane: the keeps used to be painted sprites at about 45 degrees with a
+       20 degree tilt, which read as a different camera standing in the same scene. The shape is drawn in
+       js/runs/castle.js as a front elevation; the footprint, the base line and the collision box are still
+       the ones the grid owns, so the path, the waves and the hitboxes do not move. */
+    const x = bs.x, hp = bs.hp, max = bs.max, base = GROUND + 1, w = 110, h = 190;
+    const k = Math.max(0, hp / max);
+    const stage = k > 0.72 ? 1 : k > 0.46 ? 2 : k > 0.2 ? 3 : 4;
+    const hue = side === 1 ? (col == null ? this.d.hue : col) : 0;
     ctx.save();
-    // the castle is drawn at its design size, scaled about its base to stand up against bigger units
+    const shakeX = bs.hitT > 0 ? Math.sin(this.t * 90) * 3 * bs.hitT : 0;
+    ctx.translate(shakeX, 0);
     ctx.translate(x, base); ctx.scale(CASTLE_SCALE, CASTLE_SCALE); ctx.translate(-x, -base);
-    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(x, base, 80, 14, 0, 0, Math.PI * 2); ctx.fill();
-    const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
-    g.addColorStop(0, `hsl(${col} 18% 22%)`); g.addColorStop(0.5, `hsl(${col} 16% 38%)`); g.addColorStop(1, `hsl(${col} 18% 20%)`);
-    ctx.fillStyle = g;
-    ctx.fillRect(x - w / 2, base - h, w, h);
-    ctx.fillRect(x - w / 2 - 14, base - h * 0.62, 30, h * 0.62); ctx.fillRect(x + w / 2 - 16, base - h * 0.62, 30, h * 0.62);
-    for (let i = 0; i < 5; i++) ctx.fillRect(x - w / 2 + i * 25, base - h - 14, 14, 14);
-    ctx.fillStyle = '#0b0b10'; ctx.beginPath(); ctx.arc(x, base - 34, 22, Math.PI, 0); ctx.fillRect(x - 22, base - 34, 44, 34); ctx.fill();
-    ctx.fillStyle = 'rgba(255,200,120,.8)'; ctx.fillRect(x - 30, base - h + 40, 10, 16); ctx.fillRect(x + 20, base - h + 40, 10, 16);
-    // damage cracks
-    const k = 1 - hp / max;
-    ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 2;
-    for (let i = 0; i < Math.floor(k * 8); i++) { ctx.beginPath(); ctx.moveTo(x - 40 + i * 11, base - h + 20 + i * 13); ctx.lineTo(x - 30 + i * 9, base - h + 50 + i * 12); ctx.stroke(); }
-    // flag
-    ctx.strokeStyle = '#ddd'; ctx.beginPath(); ctx.moveTo(x, base - h - 14); ctx.lineTo(x, base - h - 60); ctx.stroke();
-    ctx.fillStyle = side === 1 ? `hsl(${this.d.hue} 80% 55%)` : '#dc2626';
-    const wv = Math.sin(this.t * 6) * 4;
-    ctx.beginPath(); ctx.moveTo(x, base - h - 60); ctx.lineTo(x + side * 34, base - h - 52 + wv); ctx.lineTo(x, base - h - 42); ctx.fill();
+    window.RunCastle.flat(ctx, { x: x, base: base, w: w, h: h, hue: hue, stage: stage, side: side, enemy: side === -1, t: this.t });
     ctx.restore();
-    if (k > 0.5 && Math.random() < 0.3) this.h.burst(x + rand(-40, 40), base - h + rand(0, 60), 1, '#f97316', 60, -60);
+    /* a wall that is being hit flashes: the sprite used to do this with a brightness filter */
+    if (bs.hitT > 0) {
+      ctx.save(); ctx.globalAlpha = 0.16 * bs.hitT; ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(x, base - h * 0.36, w * 0.6, h * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    if (k < 0.7 && Math.random() < 0.5) this.h.burst(x + rand(-52, 52), base - h * rand(0.15, 0.55), 1, k < 0.4 ? '#f97316' : '#6b7280', 50, -70);
+    if (k < 0.35 && Math.random() < 0.35) this.h.burst(x + rand(-40, 40), base - 6, 1, '#a8a29e', 40, -30);
   };
 
   /* Frame art, where a world has it: f1 standing, f2/f3 the two walking strides, f4 the attack swing.
