@@ -549,12 +549,16 @@
     // wall health over the gate
     this.h.bar(cx - 46, base - 136, 92, 7, k, '#f87171', '#fbbf24', Math.round(k * 100) + '%');
     if (this.sel === 'castle') { ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.setLineDash([5, 6]); ctx.lineWidth = 2; ctx.strokeRect(cx - 50, base - 146, 100, 150); ctx.setLineDash([]); }
-    if (this.h.hasArt(art)) {
-      ctx.save();
-      if (c.hitT > 0) ctx.filter = 'brightness(1.7) saturate(0.7)';
-      this.h.sprite(art, cx, base, 120, { shadow: 'soft' });
-      ctx.restore();
-    } else {
+    /* flat, like the rest of the board: the castle used to be a painted sprite at about 45 degrees, so it
+       read as a different camera standing on a flat map. Same footprint and same base line as before. */
+    ctx.save();
+    window.RunCastle.flat(ctx, { x: cx, base: base, w: 104, h: 150, hue: hue, stage: k > 0.66 ? 1 : k > 0.33 ? 2 : 3, side: 1, enemy: false, t: this.t });
+    if (c.hitT > 0) {
+      ctx.globalAlpha = 0.16 * c.hitT; ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(cx, base - 54, 62, 64, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    if (false) {
       // geometric keep until the art loads: same silhouette, so the scene reads either way
       const dmg = 1 - k;
       ctx.save();
