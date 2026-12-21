@@ -270,7 +270,7 @@
     const h = this.h;
     h.drawBg(0.58, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    const wideT = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; this.cx = wideT ? W * 0.30 : W * 0.50; this.cr = Math.min(wideT ? W * 0.17 : W * 0.21, (H - 250) / 2, wideT ? 190 : 1e6); this.cy = Math.max(H * 0.62, 214 + this.cr);
+    const wideT = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; this.cx = wideT ? W * 0.30 : W * 0.50; this.cr = Math.min(wideT ? W * 0.17 : W * 0.21, (H - 250) / 2, wideT ? 190 : 1e6); this.cy = wideT ? Math.max(H * 0.62, 214 + this.cr) : Math.max(H * 0.66, 214 + this.cr);
     const k = this.combo();
     ctx.save();
     const gr = ctx.createRadialGradient(this.cx, this.cy, this.cr * 0.2, this.cx, this.cy, this.cr);

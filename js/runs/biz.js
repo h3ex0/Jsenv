@@ -166,7 +166,7 @@
     if (id[0] === 'f') return this.pick(+id[1], +id[2]);
     if (id[0] === 'b') return this.buy(+id.slice(1));
   };
-  Biz.prototype.btnRect = function () { const wideB = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; const s = Math.min(wideB ? W * 0.30 : W * 0.42, H * 0.46); return { x: wideB ? W * 0.08 : Math.round(W * 0.50 - s / 2), y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
+  Biz.prototype.btnRect = function () { const wideB = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; const s = Math.min(wideB ? W * 0.30 : W * 0.42, H * 0.46); return { x: wideB ? W * 0.08 : Math.round(W * 0.50 - s / 2), y: wideB ? (H + 60) / 2 - s / 2 + 26 : Math.round(H * 0.60 - s / 2), w: s, h: s }; };
   Biz.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
     /* on a wide screen the rail is the buying surface, so its rows are live */
