@@ -267,7 +267,8 @@
     /* the bed leaves a lane under itself so a crate always has somewhere to land that is not a cell */
     this.lane = wideM0 ? 46 : 64;
     this.cs = Math.min(wideM0 ? W * 0.12 : W * 0.21, (H - 236 - this.lane) / N);
-    const wideM = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620; this.gx = wideM ? W * 0.06 : Math.round((W - N * this.cs) / 2);
+    const wideM = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
+    this.gx = Math.round(UI.playW(W, wideM) / 2 - (N * this.cs) / 2);
     this.gy = 214;
     /* a crate can never sit on a cell: if a relayout moved the bed under one, it is nudged into the lane */
     if (this.crate) {

@@ -258,9 +258,9 @@
     h.drawBg(0.6, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
     const wideK = ((this.h.canvas.getBoundingClientRect().width) || 960) >= 620;
-    this.cx = wideK ? W * 0.28 : W * 0.50;
+    this.cx = Math.round(UI.playW(W, wideK) / 2);
     this.cr = Math.min(wideK ? W * 0.13 : W * 0.21, H * 0.24, (H - (wideK ? 308 : 340)) / 2.4);
-    this.cy = Math.max(H * 0.58, 218 + this.cr * 1.25);
+    this.cy = Math.max(UI.targetTop() + this.cr * 1.25, Math.round((UI.targetTop() + H - 8) / 2));
     /* the kiln: a domed oven with a mouth that runs hotter as the batch climbs */
     const heatK = Math.min(1, this.heat / 24);
     ctx.save();

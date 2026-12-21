@@ -141,5 +141,21 @@
       <span class="r-name">${o.icon || ''} ${o.name}</span><span class="r-sub">${o.sub}</span>${right}${bar}</button>`;
   }
 
-  window.RunUI = { pal: pal, num: num, chip: chip, counter: counter, row: row, card: card, MONO: MONO };
+  /* The counter card and the play area are shared furniture, so their footprint is stated once here.
+     CARD is the card's own rect (it never moves); PLAY is the field left of the rail, which is the room a
+     target actually has. A target must clear the card's bottom edge plus GAP, and sit centred in PLAY, at
+     every width - that is the rule the layout sweep checks. */
+  const CARD = { x: 14, y: 66, h: 108, bottom: 174, gap: 14 };
+  function playW(W, wide) { return wide ? W * 0.58 : W; }
+  function targetTop() { return CARD.bottom + CARD.gap; }
+  /** Vertical placement of a target of height h: below the card, then centred in what is left. */
+  function targetY(H, h) {
+    const top = targetTop(), avail = Math.max(h, H - 8 - top);
+    return Math.round(top + (avail - h) / 2);
+  }
+  /** The largest a target may be and still clear the card at this height. */
+  function targetFit(H, want) { return Math.min(want, Math.max(40, H - 8 - targetTop())); }
+
+  window.RunUI = { pal: pal, num: num, chip: chip, counter: counter, row: row, card: card, MONO: MONO,
+    CARD: CARD, playW: playW, targetTop: targetTop, targetY: targetY, targetFit: targetFit };
 })();
