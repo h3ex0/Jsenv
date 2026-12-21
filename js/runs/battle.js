@@ -170,7 +170,7 @@
   const DIFF_HP = 0.75, DIFF_DMG = 1.2;
   /* How much of the level's 1.35 multiplier the enemy gets at all: below 1 the ladder climbs in smaller steps,
      so a level can be a real step up without the whole ladder being three playable steps and three walls. */
-  const DIFF_K = 0.75, DIFF_BASE = 1.15;
+  const DIFF_K = 0.75, DIFF_BASE = 0.85;
   Battle.prototype.unlockAt = function (t) { return Math.max(0, (UNLOCK_AT[t] || 0) - 15 * (this.h.run().wins || 0)); };
   Battle.prototype.unlocked = function (t) { return this.t >= this.unlockAt(t); };
   Battle.prototype.lockText = function (t) { return Math.ceil(Math.max(0, this.unlockAt(t) - this.t)) + 's'; };
@@ -275,9 +275,11 @@
     // reinforcements that cannot get through a full gate are not lost: they harden the next ones out
     if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += 0.05; return; }
     const sg = 1 + this.surge; this.surge = 0;
-    const f = Object.assign({}, base, { kind, side: -1, key: base.art, rank: 1, kills: 0, style: kind === 'boss' ? 'fireball' : 'orb',
-      hp: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * this.fw.hp, max: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * this.fw.hp, shield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0, maxShield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0,
-      dmg: base.dmg * Math.pow(k, DIFF_DMG) * Math.sqrt(ramp) * Math.sqrt(sg) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
+    const rank = kind === 'boss' ? 3 : Math.min(3, 1 + Math.floor(this.waveN / 3));
+    const rk = Math.pow(1.22, rank - 1);
+    const f = Object.assign({}, base, { kind, side: -1, key: base.art, rank: rank, kills: 0, style: kind === 'boss' ? 'fireball' : 'orb',
+      hp: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * rk * this.fw.hp, max: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * rk * this.fw.hp, shield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0, maxShield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0,
+      dmg: base.dmg * Math.pow(k, DIFF_DMG) * Math.sqrt(ramp) * Math.sqrt(sg) * Math.pow(1.15, rank - 1) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
     this.seen = this.seen || {};
     if (kind !== 'boss' && FOE_INTRO[kind] && !this.seen[kind]) {
       this.seen[kind] = true;
@@ -325,7 +327,11 @@
 
   /* Enemy ranks. A mob that kills one of yours is promoted: more health, more damage, a bigger
      body and a numeral over its head, so the same grunt you ignored can become the problem. */
+  /* A rank used to be earned by killing one of yours, which meant every exchange that went the enemy's way made
+     the next one worse and the match was decided by the first fight. Ranks are still on the field, but they come
+     from the wave the enemy arrived in, so they are a difficulty-side stat instead of a feedback loop. */
   Battle.prototype.promote = function (f) {
+    return;
     if (f.boss || (f.rank || 1) >= 3) return; // rank 3 is the ceiling: endless promotion made late lines unbreakable
     f.rank = (f.rank || 1) + 1; f.kills = (f.kills || 0) + 1;
     f.max *= 1.28; f.hp = Math.min(f.max, f.hp * 1.28 + f.max * 0.12);
@@ -638,7 +644,7 @@
     this.turret(this.fort, this.units, -1, dt);
     // deaths
     for (const f of this.foes) if (f.hp <= 0) {
-      this.kills++; this.gold += f.gold;
+      this.kills++; this.gold += Math.round(f.gold * 0.85); // tempo, not a second economy
       this.h.text(f.x, f.y - f.h - 20, '+' + f.gold + ' 🪙', '#fde68a', 14);
       this.h.anim.die(f, f.key, f.h, { fromX: f.x - 10, boss: f.boss, color: '#fca5a5' });
       if (f.boss) { this.h.banner('CHAMPION SLAIN', '+' + f.gold + ' gold', '#fde68a'); this.h.shake(18); }
