@@ -164,7 +164,7 @@
     if (id[0] === 'f') return this.pick(+id[1], +id[2]);
     if (id[0] === 'b') return this.buy(+id.slice(1));
   };
-  Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: W * 0.08, y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
+  Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: ((window.innerWidth || 960) >= 620 ? W * 0.08 : W * 0.34), y: (H + 60) / 2 - s / 2 + 26, w: s, h: s }; };
   Biz.prototype.pointer = function (type, x, y) {
     if (type !== 'down' || this.over) return;
     /* on a wide screen the rail is the buying surface, so its rows are live */

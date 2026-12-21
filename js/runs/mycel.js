@@ -261,7 +261,7 @@
     h.drawBg(0.62, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
     this.cs = Math.min(W * 0.12, (H - 236) / N);
-    this.gx = W * 0.06;
+    this.gx = ((window.innerWidth || 960) >= 620 ? W * 0.06 : W * 0.30);
     this.gy = 214;
     const bw = N * this.cs;
     /* the bed */

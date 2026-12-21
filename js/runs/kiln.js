@@ -253,7 +253,7 @@
     const h = this.h;
     h.drawBg(0.6, false, 3);
     ctx.fillStyle = P.wash; ctx.fillRect(0, 0, W, H);
-    this.cx = W * 0.28; this.cr = Math.min(W * 0.13, H * 0.24, (H - 308) / 2.2); this.cy = Math.max(H * 0.60, 218 + this.cr * 1.25);
+    this.cx = ((window.innerWidth || 960) >= 620 ? W * 0.28 : W * 0.50); this.cr = Math.min(W * 0.13, H * 0.24, (H - 308) / 2.2); this.cy = Math.max(H * 0.60, 218 + this.cr * 1.25);
     /* the kiln: a domed oven with a mouth that runs hotter as the batch climbs */
     const heatK = Math.min(1, this.heat / 24);
     ctx.save();
