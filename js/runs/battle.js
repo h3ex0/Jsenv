@@ -905,8 +905,11 @@
      with the art, which keeps the baseline fixed at every size. */
   const KEEP_ART_W = 672, KEEP_ART_H = 378, KEEP_ART_FLOOR = 369;
   /* The painted art is 672x378, so a keep that is 8.5 grid units across stands 4.78u tall: the width is the
-     number that was chosen, and the height follows the art rather than a cap that would letterbox it. */
-  const KEEP_ART_WIDE = 8.5;
+     number that was chosen, and the height follows the art rather than a cap that would letterbox it.
+     A phone's lane is only about 14.8 units wide, so two 8.5-unit keeps nearly meet and the fight is squeezed
+     into the gap. Below the width where the clickers' rail appears (620 of field) the art drops to 6 units,
+     which puts the open ground back between the walls. The baseline and the centre do not move either way. */
+  const KEEP_ART_WIDE = 8.5, KEEP_ART_WIDE_NARROW = 6, KEEP_RAIL_MIN = 620;
   /* The keeps ship as painted art: four damage stages each, in the world's palette. js/runs/castle.js can
      draw them flat instead, but the drawn version reads as a placeholder next to the painterly backdrop, so
      it stays behind this flag until generated flat art lands and this draw call is pointed at it. */
@@ -928,6 +931,13 @@
        it, which at the smaller 0.42 art height read as the keep sunk and the dark enemy wall sunk further. */
     const x = bs.x, hp = bs.hp, max = bs.max, base = GROUND + 1, gy = GROUND + 1, w = 110, h = 190;
     const art = this.castleArt(hp, max, side);
+    /* which keep width this field gets, re-read twice a second rather than every frame */
+    if (this.keepWideT == null || this.t - this.keepWideT > 0.5) {
+      this.keepWideT = this.t;
+      const cw = this.h.canvas ? this.h.canvas.getBoundingClientRect().width : 960;
+      this.keepWide = (cw || 960) >= KEEP_RAIL_MIN;
+    }
+    const keepW = this.keepWide === false ? KEEP_ART_WIDE_NARROW : KEEP_ART_WIDE;
     if (this.h.hasArt(art)) {
       // each world keeps its own palette: the art is neutral stone, so it is rotated toward the world's hue
       const rot = side === 1 ? Math.round(((col == null ? this.d.hue : col) - 36 + 540) % 360 - 180) : 0;
@@ -940,7 +950,7 @@
       /* fitted inside the keep's measured box (art half-width either side, castle height up) rather than to
          the frame width, so a wider or shorter painting never changes the box the lane is laid out on */
       const aArt = this.h.aspect(art) || 1.1;
-      const artH = (G.u * KEEP_ART_WIDE) / aArt;
+      const artH = (G.u * keepW) / aArt;
       /* The enemy fortress is the same art as the player keep, so it was also facing right - away from
          the lane, with its gate and its one lit face pointing off the right edge of the frame. Mirroring it
          about its own centre puts its gate toward the fight and gives the two keeps the symmetry the map
