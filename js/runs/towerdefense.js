@@ -544,7 +544,10 @@
   TD.prototype.castleArt = function () { const k = this.castle.hp / this.castle.max; return k > 0.66 ? 'castle' : k > 0.33 ? 'castle2' : 'castle3'; };
   /** The castle at the end of the route: it takes the damage, so it is on screen taking it. */
   TD.prototype.drawCastle = function (ctx) {
-    const c = this.castle, hue = this.d.hue, base = c.y + T * 0.4, art = this.castleArt(), cx = c.x - 16;
+    const c = this.castle, hue = this.d.hue, base = c.y + T * 0.4, art = this.castleArt();
+    /* the keep stands inside the board: the exit cell is the last column, so a castle centred on it had
+       half its body off the right edge. Its own half-width is what decides how far in it has to sit. */
+    const cx = Math.min(c.x - 16, W - 58);
     const k = Math.max(0, c.hp / c.max);
     // wall health over the gate
     this.h.bar(cx - 46, base - 136, 92, 7, k, '#f87171', '#fbbf24', Math.round(k * 100) + '%');
