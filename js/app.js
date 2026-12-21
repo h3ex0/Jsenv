@@ -89,7 +89,7 @@
       if (s.total > 0) { started++; lv += E.level(d.id); }
     });
     $('#topstats').innerHTML =
-      `<span>Worlds joined <b>${started}/30</b></span>`;
+      `<span>Worlds joined <b>${started}/${E.DEFS.length}</b></span>`;
   }
 
   /* ---------- dashboard ---------- */

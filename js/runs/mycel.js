@@ -13,23 +13,23 @@
   const I = window.RunIcons;
   const C = window.RunCrate;
 
-  const TARGET = 60000;
+  const TARGET = 22000;
   const N = 4;                                   // the bed is N x N cells
-  const RULE = { income: 0.05, chain: 0.4, burst: 2.2 };
+  const RULE = { income: 0.05, chain: 0.4, burst: 2.2, maxLevel: 12, curve: 0.7 };
   const UPG = [
-    { n: 'Rich compost', d: '+40% income', cost: 40, at: 0, inc: 1.4, ic: 'loaf' },
-    { n: 'Deep roots', d: '+30% income', cost: 110, at: 0, inc: 1.3, ic: 'tower' },
+    { n: 'Rich compost', d: '+40% income', cost: 40, at: 0, inc: 1.25, ic: 'loaf' },
+    { n: 'Deep roots', d: '+30% income', cost: 110, at: 0, inc: 1.2, ic: 'tower' },
     { n: 'Wide hyphae', d: '+0.2 chain per neighbour', cost: 320, at: 90, chain: 0.2, ic: 'gear' },
     { n: 'Spore burst', d: 'x2 what a press pays', cost: 780, at: 390, burst: 2, ic: 'spark' },
-    { n: 'Damp cellar', d: '+35% income', cost: 1400, at: 1350, inc: 1.35, ic: 'mug' },
+    { n: 'Damp cellar', d: '+35% income', cost: 1400, at: 1350, inc: 1.2, ic: 'mug' },
     { n: 'Old log', d: '+0.2 chain per neighbour', cost: 2500, at: 3600, chain: 0.2, ic: 'anvil' },
-    { n: 'Night growth', d: '+35% income', cost: 1100, at: 3000, inc: 1.35, ic: 'hourglass' },
-    { n: 'Mother spore', d: 'x1.6 income', cost: 2300, at: 3300, mult: 1.6, ic: 'crown' }
+    { n: 'Night growth', d: '+35% income', cost: 1100, at: 3000, inc: 1.2, ic: 'hourglass' },
+    { n: 'Mother spore', d: 'x1.6 income', cost: 2300, at: 3300, mult: 1.35, ic: 'crown' }
   ];
   const FORKS = [
-    { at: 0.15, a: { n: 'Thick walls', d: '+0.2 chain per neighbour', ic: 'shield', chain: 0.2 }, b: { n: 'Fast spores', d: '+50% income', ic: 'spark', inc: 1.5 } },
-    { at: 0.40, a: { n: 'Compost tea', d: 'x2 what a press pays', ic: 'loaf', burst: 2 }, b: { n: 'Sun trap', d: '+45% income', ic: 'scales', inc: 1.45 } },
-    { at: 0.70, a: { n: 'Elder grove', d: 'x1.7 income', ic: 'crown', inc: 1.7 }, b: { n: 'Deep bed', d: '+0.3 chain per neighbour', ic: 'guild-hall', chain: 0.3 } }
+    { at: 0.15, a: { n: 'Thick walls', d: '+0.2 chain per neighbour', ic: 'shield', chain: 0.2 }, b: { n: 'Fast spores', d: '+50% income', ic: 'spark', inc: 1.3 } },
+    { at: 0.40, a: { n: 'Compost tea', d: 'x2 what a press pays', ic: 'loaf', burst: 2 }, b: { n: 'Sun trap', d: '+45% income', ic: 'scales', inc: 1.25 } },
+    { at: 0.70, a: { n: 'Elder grove', d: 'x1.7 income', ic: 'crown', inc: 1.4 }, b: { n: 'Deep bed', d: '+0.3 chain per neighbour', ic: 'guild-hall', chain: 0.3 } }
   ];
   const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : Math.floor(n).toLocaleString('en-US'));
 
@@ -88,7 +88,9 @@
   Mycel.prototype.chain = function (i) { return 1 + this.chainMult() * this.neighbours(i); };
   Mycel.prototype.income = function () {
     let s = 0;
-    for (let i = 0; i < N * N; i++) if (this.cells[i] > 0) s += this.cells[i] * RULE.income * this.chain(i);
+    /* a cell yields with the 0.7 power of its level, so the twelfth level of one spore is worth less than the
+       first level of a new one: the bed is won by spreading, not by drumming on one square */
+    for (let i = 0; i < N * N; i++) if (this.cells[i] > 0) s += Math.pow(this.cells[i], RULE.curve) * RULE.income * this.chain(i);
     return s * this.incMult();
   };
   Mycel.prototype.save = function () {
@@ -97,8 +99,7 @@
   Mycel.prototype.press = function (i) {
     if (this.over || i == null) return;
     this.presses++;
-    this.cells[i] += 1;
-    if (this.cells[i] === 1) this.planted++;
+    if (this.cells[i] < RULE.maxLevel) { this.cells[i] += 1; if (this.cells[i] === 1) this.planted++; }
     const g = Math.round(this.chain(i) * RULE.burst * this.burstMult() * this.incMult());
     this.nuts += g; this.life += g;
     this.pop.push({ x: this.cellX(i % N), y: this.cellY(Math.floor(i / N)) - 10, t: 1, s: '+' + fmt(g) });
@@ -249,7 +250,7 @@
     h.drawBg(0.62, false, 3);
     this.cs = Math.min(W * 0.12, H * 0.20);
     this.gx = W * 0.06;
-    this.gy = 86;
+    this.gy = 112;
     const bw = N * this.cs;
     /* the bed */
     ctx.save();
@@ -287,8 +288,8 @@
     }
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 15, '#a7f3d0', 'center'); ctx.globalAlpha = 1; }
     /* the captions sit above the bed: under it they ran into the field's bottom edge on a phone */
-    h.label('THE BED  ' + this.planted + ' / ' + (N * N) + ' seeded', this.gx, this.gy - 14, 12, 'rgba(226,232,240,.75)', 'left');
-    if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy - 14, 12, '#a7f3d0', 'right');
+    h.label('THE BED  ' + this.planted + ' / ' + (N * N) + ' seeded', this.gx, this.gy - 18, 12, 'rgba(226,232,240,.75)', 'left');
+    if (this.overdriveOn()) h.label('OVERDRIVE' + (this.stokes ? '  x' + this.stokes : ''), this.gx + bw, this.gy - 18, 12, '#a7f3d0', 'right');
     /* the ladder */
     const lx = W * 0.58, lw = W - lx - 16;
     ctx.fillStyle = 'rgba(5,7,14,.55)'; ctx.fillRect(lx, 70, lw, H - 86);
