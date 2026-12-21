@@ -145,8 +145,7 @@
     for (let i = 0; i < BIZ.length; i++) {
       const on = this.owned[i] > 0, can = this.coins >= this.cost(i);
       ctx.globalAlpha = on ? 1 : can ? 0.85 : 0.4;
-      drawIcon(ctx, BIZ[i].k, px + 20, y - Math.max(3, rowH * 0.12), Math.max(10, rowH * 0.34), on ? '#fde68a' : '#cbd5e1');
-      h.label(BIZ[i].n, px + 34, y, Math.max(11, rowH * 0.42), on ? '#fde68a' : '#cbd5e1', 'left');
+      h.label(BIZ[i].n, px + 12, y, Math.max(11, rowH * 0.42), on ? '#fde68a' : '#cbd5e1', 'left');
       h.label('x' + this.owned[i], px + pw - 12, y, Math.max(11, rowH * 0.42), on ? '#86efac' : 'rgba(148,163,184,.8)', 'right');
       if (on) h.label('+' + fmt(this.owned[i] * BIZ[i].rate) + '/s', px + pw - 12, y + rowH * 0.38, Math.max(9, rowH * 0.3), '#86efac', 'right');
       ctx.globalAlpha = 1;
