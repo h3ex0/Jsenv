@@ -249,7 +249,6 @@
         W = cw; H = ch;
         this.canvas.width = Math.round(W * DPR);
         this.canvas.height = Math.round(H * DPR);
-        if (this.grid) this.grid = window.RunGrid ? window.RunGrid.make(W, H, W < 620) : this.grid;
       }
     }
     if (this.state === 'play') {
