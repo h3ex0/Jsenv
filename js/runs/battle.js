@@ -168,6 +168,12 @@
      decide how much of it the enemies take and how much the wall takes, so the ladder can be tuned to a win
      rate without touching the player's economy. */
   const DIFF_HP = 0.75, DIFF_DMG = 1.2;
+  /* The top of the ladder needs its own knob. Above level 4 the enemy's damage (kd^1.2) grows half again as fast
+     as the player's income (diff^0.37), and a measured L6 run loses at 125-175s with the enemy fortress still at
+     83-90%: the line collapses at wave 3, long before the wall or the pool matters, which is why every knob on
+     those moved L4 out of its band and left L6 at zero. Only the top level gets this: every level at or below
+     TOP_LV multiplies by zero and is bit-for-bit the fight it was. */
+  const TOP_LV = 5, TOP_DMG = 0.26;
   /* How much of the level's 1.35 multiplier the enemy gets at all: below 1 the ladder climbs in smaller steps,
      so a level can be a real step up without the whole ladder being three playable steps and three walls. */
   const DIFF_K = 0.75, DIFF_BASE = 0.85;
@@ -290,7 +296,7 @@
     const rk = Math.pow(1.22, rank - 1);
     const f = Object.assign({}, base, { kind, side: -1, key: base.art, rank: rank, kills: 0, style: kind === 'boss' ? 'fireball' : 'orb',
       hp: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * rk * this.fw.hp, max: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * rk * this.fw.hp, shield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0, maxShield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0,
-      dmg: base.dmg * Math.pow(k, DIFF_DMG) * Math.sqrt(ramp) * Math.sqrt(sg) * Math.pow(1.15, rank - 1) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
+      dmg: base.dmg * Math.pow(k, DIFF_DMG - TOP_DMG * Math.max(0, this.lvl - TOP_LV)) * Math.sqrt(ramp) * Math.sqrt(sg) * Math.pow(1.15, rank - 1) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
     this.seen = this.seen || {};
     if (kind !== 'boss' && FOE_INTRO[kind] && !this.seen[kind]) {
       this.seen[kind] = true;
