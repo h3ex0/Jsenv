@@ -228,10 +228,12 @@
     this.h.shake(8);
     for (const t of this.towers) this.h.burst(t.x, t.y - 20, 10, '#fde68a', 200);
   };
-  /* No cap: each level costs more, none are forbidden. The curve steepens faster than the damage grows
-     (lv^1.45 against 1.5x a level), so a level-10 tower is something the run pays for rather than the
-     default end state it was when damage grew 1.6x a level. */
-  TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * Math.pow(t.lv, 1.35)); };
+  /* No cap: each level costs more, none are forbidden. Damage grows 1.5x a level and the price grows 1.5x
+     with it, so the gold per point of damage is the same at level 2 and level 12: a tower is tall because the
+     run paid for it level by level, and stacking one tower is no cheaper per point than spreading across the
+     board. The old lv^1.35 price against 1.6x damage made each level cheaper per point than the last, which
+     is why one kind of tower, levelled to the cap, beat a built-out board in every measured run. */
+  TD.prototype.upCost = function (t) { return Math.round(TOWERS[t.type].cost * 0.8 * Math.pow(1.5, t.lv - 1)); };
   TD.prototype.upgrade = function () {
     const t = this.sel; if (!t || t === 'castle') return;
     const c = this.upCost(t); if (this.gold < c) return;
@@ -354,7 +356,7 @@
   /* ---------- simulation ---------- */
   TD.prototype.pathOf = function (t) { return t.path ? PATHS['u' + t.type].find((p) => p.k === t.path) : null; };
   TD.prototype.stats = function (t, lv) {
-    const d = TOWERS[t.type], L = lv == null ? t.lv : lv, k = Math.pow(1.6, L - 1);
+    const d = TOWERS[t.type], L = lv == null ? t.lv : lv, k = Math.pow(1.5, L - 1);
     const pt = this.pathOf(t) || { mod: {} };
     // the capstone stacks on the build the tower took at level 4, once it reaches level 8
     const pm = (L >= CAP_LV && pt.cap) ? mergeMod(pt.mod, pt.cap.mod) : pt.mod;

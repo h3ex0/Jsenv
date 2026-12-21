@@ -158,7 +158,7 @@
   /* Troops arrive during the run, not all at once: the basic line is there from the first second and the stronger
      kinds open as the fight goes on, so a new player starts with enough and still has something to unlock.
      Winning in a world is what keeps it: every win there brings its troops in 15 s earlier, down to nothing. */
-  const UNLOCK_AT = [0, 0, 0, 45, 90, 135];
+  const UNLOCK_AT = [0, 0, 0, 25, 50, 80];
   Battle.prototype.unlockAt = function (t) { return Math.max(0, (UNLOCK_AT[t] || 0) - 15 * (this.h.run().wins || 0)); };
   Battle.prototype.unlocked = function (t) { return this.t >= this.unlockAt(t); };
   Battle.prototype.lockText = function (t) { return Math.ceil(Math.max(0, this.unlockAt(t) - this.t)) + 's'; };
@@ -167,14 +167,14 @@
   /* Every unit of the same kind that takes the field makes the next one dearer, so a single-button
      spam starves itself while a mixed line keeps its price. */
   /* Per-unit levels: every line of yours levels on its own, paid from gold earned in this run. */
-  Battle.prototype.lvlMult = function (lv) { return { hp: 1 + 0.45 * lv, dmg: 1 + 0.42 * lv, speed: 1 + 0.06 * lv }; }; // a level bought has to out-scale the enemy ramp, or a held line never becomes a push
+  Battle.prototype.lvlMult = function (lv) { return { hp: Math.pow(1.35, lv), dmg: Math.pow(1.35, lv), speed: 1 + 0.06 * lv }; }; // geometric, matched to the price: a level stays worth its gold at every level instead of the fourth
   /* The numbers on the card, at the line's current level, so a level you buy is visible before you send it. */
   Battle.prototype.statsLine = function (t) {
     const u = UNITS[t], m = this.lvlMult(this.ulvl[t] || 0);
     const tier = this.unitTier(t);
     return `${Math.round(u.hp * m.hp)} HP · ${Math.round(u.dmg * m.dmg)} dmg${tier > 1 ? ' · T' + tier : ''}`;
   };
-  Battle.prototype.upCost = function (t) { return Math.round(UNITS[t].cost * 0.6 * Math.pow(1.45, this.ulvl[t] || 0)); };
+  Battle.prototype.upCost = function (t) { return Math.round(UNITS[t].cost * 0.6 * Math.pow(1.35, this.ulvl[t] || 0)); };
   Battle.prototype.upgradeUnit = function (t) {
     if (this.over || !UNITS[t]) return;
     const c = this.upCost(t);
@@ -423,7 +423,7 @@
         </button>`).join('')}</div>`;
   };
   /* Drill: the lane only holds so many bodies, so spare gold makes every unit tougher instead. */
-  Battle.prototype.drillCost = function () { return Math.round(150 * Math.pow(1.45, this.drillLv)); };
+  Battle.prototype.drillCost = function () { return Math.round(150 * Math.pow(1.12, this.drillLv)); };
   Battle.prototype.drill = function () {
     const c = this.drillCost();
     if (this.over) return;
@@ -433,7 +433,7 @@
     this.h.text(160, GROUND - 150, 'Troops drilled: +12%', '#93c5fd', 16);
   };
   /* Fortify: the keep grows 15% sturdier per level and is healed by what it gained. Uncapped, priced to bite. */
-  Battle.prototype.fortCost = function () { return Math.round(180 * Math.pow(1.6, this.fortLv)); };
+  Battle.prototype.fortCost = function () { return Math.round(180 * Math.pow(1.15, this.fortLv)); };
   Battle.prototype.fortify = function () {
     const c = this.fortCost(), k = this.keep;
     if (this.over) return;
