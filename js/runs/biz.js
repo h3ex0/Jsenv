@@ -2,78 +2,92 @@
  *
  * The shape is: a click earns coins, the first business costs ten of them, and every business you own pays
  * per second whether you click or not. Costs grow 1.15x per copy, so the shop is a ladder rather than a wall,
- * and the win is a lifetime-coin target that the difficulty scales. Everything the player has is in the run
- * save, so a reload picks up where it was. */
+ * and the win is a lifetime-coin target that the difficulty scales.
+ *
+ * Two things keep the run a set of decisions instead of one solved path. The ledger reveals itself: you see
+ * what you own, the next thing you can buy, and the one after that once you are halfway to its price, so the
+ * shop grows with you instead of opening as a wall of grey rows. And three forks ask you to pick one of two
+ * ways to be good at the trade, at 15, 40 and 70 per cent of the target.
+ *
+ * Everything the player has is in the run save, so a reload picks up where it was. */
 (function () {
   'use strict';
   const { W, H, esc } = window.RunHost;
+  const I = window.RunIcons;
+  /* The six tiers fit inside the target: the last one opens in the final stretch of a run, instead of
+     sitting at a price the run can never reach. Each tier pays itself back in about forty seconds. */
   const BIZ = [
-    { n: 'Lemon stall', k: 'lemon', cost: 10, rate: 0.5 },
-    { n: 'Bakery', k: 'loaf', cost: 60, rate: 2 },
-    { n: 'Smithy', k: 'hammer', cost: 320, rate: 8 },
-    { n: 'Tavern', k: 'mug', cost: 1600, rate: 30 },
-    { n: 'Trading post', k: 'scales', cost: 8000, rate: 120 },
-    { n: 'Guild hall', k: 'hall', cost: 40000, rate: 500 }
+    { n: 'Lemon stall', k: 'scales', cost: 10, rate: 0.25 },
+    { n: 'Bakery', k: 'loaf', cost: 28, rate: 0.8 },
+    { n: 'Smithy', k: 'hammer', cost: 70, rate: 2 },
+    { n: 'Tavern', k: 'mug', cost: 170, rate: 4.8 },
+    { n: 'Trading post', k: 'ship', cost: 300, rate: 9 },
+    { n: 'Guild hall', k: 'guild-hall', cost: 650, rate: 20 }
   ];
-
-  // Drawn marks, not emoji: every glyph in this game is a path so it renders the same on any device.
-  const SVG = {
-    coin: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="#fbbf24" stroke="#78350f" stroke-width="1.6"/><circle cx="8" cy="8" r="2.8" fill="#78350f" opacity=".5"/></svg>',
-    lemon: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><ellipse cx="8" cy="9" rx="6" ry="4.6" fill="#fde68a" transform="rotate(-18 8 9)"/><path d="M10 4.4c1.2-1 2.6-1 3.2-.6-.4.9-1.6 1.5-3.2.6z" fill="#86efac"/></svg>',
-    loaf: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="2" y="5" width="12" height="7.5" rx="3.4" fill="#d6a35a"/><path d="M5 7.2l1.6 3M8 6.8l1.6 3.2M11 7.2l1.2 2.4" stroke="#7c4a13" stroke-width="1.1" stroke-linecap="round"/></svg>',
-    hammer: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="2.6" y="3.4" width="10.8" height="4" rx="1" fill="#cbd5e1"/><rect x="7.1" y="7" width="1.9" height="6.4" rx=".8" fill="#a16207"/></svg>',
-    mug: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="3.4" y="4.6" width="6.6" height="8" rx="1.4" fill="#fbbf24"/><path d="M10.4 6.4h1.6a1.8 1.8 0 0 1 0 3.6h-1.6" fill="none" stroke="#fbbf24" stroke-width="1.5"/></svg>',
-    scales: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><rect x="7.4" y="2.4" width="1.2" height="10.4" fill="#e2e8f0"/><rect x="3" y="3.4" width="10" height="1.2" fill="#e2e8f0"/><circle cx="4.2" cy="9.4" r="2.1" fill="#cbd5e1"/><circle cx="11.8" cy="9.4" r="2.1" fill="#cbd5e1"/></svg>',
-    hall: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 1.8l6 3.4H2z" fill="#e2e8f0"/><rect x="3.2" y="6" width="1.6" height="7.6" fill="#cbd5e1"/><rect x="7.2" y="6" width="1.6" height="7.6" fill="#cbd5e1"/><rect x="11.2" y="6" width="1.6" height="7.6" fill="#cbd5e1"/></svg>',
-    spark: '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M8 1.6l1.7 4.7 4.7 1.7-4.7 1.7L8 14.4 6.3 9.7 1.6 8l4.7-1.7z" fill="#fde68a"/></svg>',
-    anvil: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2 4.6h11.2c-.6 1.6-1.8 2.4-3.6 2.4H8.2v1.6h2.6v1.4H5.2v-1.4h1.6V7H6.2C3.9 7 2.6 6 2 4.6z" fill="#cbd5e1"/><rect x="4.4" y="11.4" width="7.2" height="1.4" rx=".6" fill="#94a3b8"/></svg>'
-  };
-  // the same marks on the canvas, for the in-field ledger and ladder
-  function drawIcon(ctx, k, cx, cy, s, col) {
-    const h = s / 2;
-    ctx.save(); ctx.translate(cx, cy); ctx.fillStyle = col || '#e2e8f0'; ctx.strokeStyle = col || '#e2e8f0';
-    ctx.lineWidth = Math.max(1, s * 0.13); ctx.lineJoin = 'round';
-    if (k === 'lemon') { ctx.beginPath(); ctx.ellipse(0, h * 0.1, h * 0.95, h * 0.72, -0.3, 0, 6.3); ctx.fill(); }
-    else if (k === 'loaf') { ctx.beginPath(); ctx.moveTo(-h, h * 0.45); ctx.quadraticCurveTo(-h, -h * 0.7, 0, -h * 0.7); ctx.quadraticCurveTo(h, -h * 0.7, h, h * 0.45); ctx.closePath(); ctx.fill(); }
-    else if (k === 'hammer') { ctx.fillRect(-h * 0.95, -h * 0.6, h * 1.9, h * 0.55); ctx.fillRect(-h * 0.16, -h * 0.1, h * 0.32, h * 1.0); }
-    else if (k === 'mug') { ctx.fillRect(-h * 0.6, -h * 0.55, h * 1.15, h * 1.15); ctx.beginPath(); ctx.arc(h * 0.62, 0, h * 0.34, -1.3, 1.3); ctx.stroke(); }
-    else if (k === 'scales') { ctx.fillRect(-h * 0.1, -h * 0.75, h * 0.2, h * 1.5); ctx.fillRect(-h * 0.75, -h * 0.72, h * 1.5, h * 0.18); ctx.beginPath(); ctx.arc(-h * 0.55, h * 0.35, h * 0.32, 0, 6.3); ctx.fill(); ctx.beginPath(); ctx.arc(h * 0.55, h * 0.35, h * 0.32, 0, 6.3); ctx.fill(); }
-    else if (k === 'hall') { ctx.beginPath(); ctx.moveTo(0, -h * 0.85); ctx.lineTo(h * 0.95, -h * 0.2); ctx.lineTo(-h * 0.95, -h * 0.2); ctx.closePath(); ctx.fill(); for (let i = -1; i <= 1; i++) ctx.fillRect(i * h * 0.5 - h * 0.1, -h * 0.1, h * 0.2, h * 0.9); }
-    else if (k === 'coin') { ctx.beginPath(); ctx.arc(0, 0, h * 0.9, 0, 6.3); ctx.fill(); ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.arc(0, 0, h * 0.4, 0, 6.3); ctx.fill(); }
-    ctx.restore();
-  }
-  const GROW = 1.15, CLICK_GROW = 1.7, TARGET = 6000;
+  /* The game's own emblem, and not one of the bundle's marks: the bundle dresses resources, upgrades and what
+     is on screen, while a game keeps its own face - its tile, its thumbnail, the badge on its page. */
+  const EMBLEM = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="4.4" y="6.2" width="10.4" height="12" rx="2.2" fill="#b45309"/><rect x="4.4" y="8.8" width="10.4" height="1.5" fill="#7c2d12"/><rect x="4.4" y="13.9" width="10.4" height="1.5" fill="#7c2d12"/><circle cx="17.6" cy="8.4" r="3.8" fill="#fbbf24" stroke="#78350f" stroke-width="1.3"/></svg>';
+  /* Three forks, at 15 / 40 / 70 per cent of the target: two ways to run the shop, one of them. */
+  const FORKS = [
+    { at: 0.15, a: { n: 'Regulars', d: '+3 per serve', ic: 'mug', click: 3 }, b: { n: 'Wholesale', d: 'income x1.35', ic: 'scales', inc: 1.35 } },
+    { at: 0.40, a: { n: 'The chain', d: '+10% income per business type', ic: 'guild-hall', chain: 0.10 }, b: { n: 'Street crier', d: 'each serve pays 2s of income', ic: 'spark', serveSec: 2 } },
+    { at: 0.70, a: { n: 'Guild charter', d: 'income x1.7', ic: 'shield', inc: 1.7 }, b: { n: 'Open till late', d: 'serve x3', ic: 'hourglass', clickMult: 3 } }
+  ];
+  const GROW = 1.15, CLICK_GROW = 1.7, TARGET = 12000;
   const fmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'K' : Math.floor(n).toLocaleString('en-US'));
 
   function Biz(host, o) {
     this.h = host; this.d = host.d; this.lvl = o.level; this.diff = o.diff;
-    this.t = 0; this.over = false; this.flash = 0; this.pop = []; this.saveT = 0;
+    this.t = 0; this.over = false; this.flash = 0; this.pop = []; this.saveT = 0; this.forkShown = [false, false, false];
     const sv = (host.engLoad && host.engLoad()) || null;
     this.coins = sv ? sv.coins : 0;
     this.life = sv ? sv.life : 0;
     this.owned = sv && sv.owned && sv.owned.length === BIZ.length ? sv.owned.slice() : BIZ.map(() => 0);
+    this.picks = sv && sv.picks && sv.picks.length === FORKS.length ? sv.picks.slice() : FORKS.map(() => null);
     this.clickLv = sv ? sv.clickLv : 0;
     this.clicks = sv ? sv.clicks : 0;
     this.target = Math.round(TARGET * this.diff);
     this.h.banner('COIN & CASK', 'serve a customer, then buy the lemon stall', '#fde68a');
   }
-  Biz.prototype.clickPow = function () { return 1 + this.clickLv; };
-  Biz.prototype.income = function () { let s = 0; for (let i = 0; i < BIZ.length; i++) s += this.owned[i] * BIZ[i].rate; return s; };
+  Biz.prototype.forkFx = function () {
+    const f = { click: 0, inc: 1, chain: 0, serveSec: 0, clickMult: 1 };
+    for (let i = 0; i < FORKS.length; i++) {
+      const k = this.picks[i]; if (k == null) continue;
+      const o = FORKS[i][k === 0 ? 'a' : 'b'];
+      if (o.click) f.click += o.click;
+      if (o.inc) f.inc *= o.inc;
+      if (o.chain) f.chain += o.chain;
+      if (o.serveSec) f.serveSec += o.serveSec;
+      if (o.clickMult) f.clickMult *= o.clickMult;
+    }
+    return f;
+  };
+  Biz.prototype.types = function () { let n = 0; for (let i = 0; i < BIZ.length; i++) if (this.owned[i] > 0) n++; return n; };
+  Biz.prototype.clickPow = function () { const f = this.forkFx(); return (1 + this.clickLv + f.click) * f.clickMult; };
+  Biz.prototype.income = function () {
+    const f = this.forkFx();
+    let s = 0; for (let i = 0; i < BIZ.length; i++) s += this.owned[i] * BIZ[i].rate;
+    return s * f.inc * (1 + f.chain * this.types());
+  };
   Biz.prototype.cost = function (i) { return Math.ceil(BIZ[i].cost * Math.pow(GROW, this.owned[i])); };
   Biz.prototype.upCost = function () { return Math.ceil(20 * Math.pow(CLICK_GROW, this.clickLv)); };
-  Biz.prototype.save = function () { if (this.h.engSave) this.h.engSave({ coins: this.coins, life: this.life, owned: this.owned, clickLv: this.clickLv, clicks: this.clicks }); };
+  Biz.prototype.save = function () {
+    if (this.h.engSave) this.h.engSave({ coins: this.coins, life: this.life, owned: this.owned, picks: this.picks, clickLv: this.clickLv, clicks: this.clicks });
+  };
   Biz.prototype.serve = function () {
     if (this.over) return;
-    const g = this.clickPow();
+    const f = this.forkFx();
+    let g = this.clickPow();
+    if (f.serveSec > 0) g += this.income() * f.serveSec;
     this.coins += g; this.life += g; this.clicks++; this.flash = 1;
-    this.pop.push({ x: this.bx + (Math.random() - 0.5) * 70, y: this.by - 8, t: 1, s: '+' + g });
+    this.pop.push({ x: this.bx + (Math.random() - 0.5) * 70, y: this.by - 8, t: 1, s: '+' + fmt(g) });
   };
   Biz.prototype.buy = function (i) {
     if (this.over) return;
     const c = this.cost(i);
     if (this.coins < c) return;
     this.coins -= c; this.owned[i]++; this.save();
-    this.h.text(this.bx, this.by - 40, BIZ[i].i + ' ' + BIZ[i].n, '#fde68a', 16);
+    this.h.text(this.bx, this.by - 40, BIZ[i].n.toUpperCase(), '#fde68a', 16);
   };
   Biz.prototype.buyClick = function () {
     if (this.over) return;
@@ -81,8 +95,16 @@
     if (this.coins < c) return;
     this.coins -= c; this.clickLv++; this.save();
   };
+  Biz.prototype.forkOpen = function (fi) { return this.picks[fi] == null && this.life >= this.target * FORKS[fi].at; };
+  Biz.prototype.pick = function (fi, oi) {
+    if (this.over || this.picks[fi] != null || !this.forkOpen(fi)) return;
+    this.picks[fi] = oi; this.save();
+    const o = FORKS[fi][oi === 0 ? 'a' : 'b'];
+    this.h.banner(o.n.toUpperCase(), o.d + ' - taken', '#fde68a', 3);
+  };
   Biz.prototype.tool = function (id) {
     if (id === 'click') return this.buyClick();
+    if (id[0] === 'f') return this.pick(+id[1], +id[2]);
     if (id[0] === 'b') return this.buy(+id.slice(1));
   };
   Biz.prototype.btnRect = function () { const s = Math.min(W * 0.30, H * 0.46); return { x: W * 0.08, y: (H + 60) / 2 - s / 2, w: s, h: s }; };
@@ -99,6 +121,13 @@
     const inc = this.income();
     if (inc > 0) { const g = inc * dt; this.coins += g; this.life += g; }
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt * 4);
+    for (let fi = 0; fi < FORKS.length; fi++) {
+      if (!this.forkShown[fi] && this.forkOpen(fi)) {
+        this.forkShown[fi] = true;
+        const f = FORKS[fi];
+        this.h.banner('A FORK IN THE ROAD', 'pick one under the field: ' + f.a.n + ' or ' + f.b.n, '#fbbf24', 2);
+      }
+    }
     for (const p of this.pop) { p.t -= dt * 1.6; p.y -= dt * 40; }
     this.pop = this.pop.filter((p) => p.t > 0);
     this.saveT += dt;
@@ -109,11 +138,25 @@
     this.over = true;
     const score = Math.round(this.life / 10) + this.clicks;
     this.h.banner('THE GUILD IS YOURS', '', '#fde68a');
+    const fk = this.picks.filter((p) => p != null).length;
     setTimeout(() => this.h.finish({
       win: true, score, sub: 'A lifetime of ' + fmt(this.life) + ' coins.',
       lines: [['Lifetime coins', fmt(this.life)], ['Per second', fmt(this.income())], ['Serves', this.clicks],
-        ['Businesses', this.owned.reduce((a, b) => a + b, 0)], ['Time', Math.round(this.t) + 's']]
+        ['Businesses', this.owned.reduce((a, b) => a + b, 0)], ['Forks taken', fk + ' / ' + FORKS.length], ['Time', Math.round(this.t) + 's']]
     }), 1300);
+  };
+
+  /* ---------- what the ledger shows ---------- */
+  /* Owned rows, the next one you can buy, and any tier you are halfway to affording. The rest are counted in
+     one line, so the shop opens a tier at a time instead of as a wall. */
+  Biz.prototype.shown = function (i) {
+    if (this.owned[i] > 0) return true;
+    if (i === this.nextIdx()) return true;
+    return this.coins >= this.cost(i) * 0.5;
+  };
+  Biz.prototype.nextIdx = function () {
+    for (let i = 0; i < BIZ.length; i++) if (this.owned[i] === 0) return i;
+    return -1;
   };
 
   Biz.prototype.draw = function (ctx) {
@@ -130,26 +173,41 @@
     ctx.arcTo(r.x, r.y, r.x + r.w, r.y, rad); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(120,53,15,.65)'; ctx.lineWidth = 3; ctx.stroke();
     ctx.restore();
-    ctx.save();
-    ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.arc(this.bx, this.by - r.h * 0.16, r.h * 0.12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(this.bx, this.by - r.h * 0.16, r.h * 0.12 * 0.66, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
+    I.draw(ctx, 'coin', this.bx, this.by - r.h * 0.16, r.h * 0.26, '#78350f', 2.4);
     h.label('Serve', this.bx, this.by + r.h * 0.14, Math.max(15, r.h * 0.13), '#451a03', 'center');
-    h.label('+' + this.clickPow() + ' coin' + (this.clickPow() === 1 ? '' : 's'), this.bx, this.by + r.h * 0.34, Math.max(12, r.h * 0.085), '#78350f', 'center');
+    h.label('+' + fmt(this.clickPow()) + ' coin' + (this.clickPow() === 1 ? '' : 's'), this.bx, this.by + r.h * 0.34, Math.max(12, r.h * 0.085), '#78350f', 'center');
     for (const p of this.pop) { ctx.globalAlpha = Math.max(0, p.t); h.label(p.s, p.x, p.y, 16, '#fde68a', 'center'); ctx.globalAlpha = 1; }
     const px = r.x + r.w + Math.max(16, W * 0.03), pw = W - px - Math.max(12, W * 0.02);
     ctx.fillStyle = 'rgba(5,7,14,.55)'; ctx.fillRect(px, 70, pw, H - 86);
     h.label('THE LEDGER', px + pw / 2, 88, 12, 'rgba(226,232,240,.7)', 'center');
-    let y = 108;
-    const rowH = Math.max(18, (H - 120) / (BIZ.length + 1));
-    for (let i = 0; i < BIZ.length; i++) {
+    const rows = [];
+    for (let i = 0; i < BIZ.length; i++) if (this.shown(i)) rows.push(i);
+    const hidden = BIZ.length - rows.length;
+    /* the fork strip lives at the foot of the panel, so a pending choice never lands on the ledger's heading */
+    const forkOpen = FORKS.some((f, fi) => this.forkOpen(fi));
+    const bottom = H - (forkOpen ? 44 : 14);
+    const rowH = Math.min(52, (bottom - 108) / Math.max(3, rows.length + (hidden ? 1 : 0)));
+    for (let ri = 0; ri < rows.length; ri++) {
+      const i = rows[ri], y = 108 + ri * rowH;
       const on = this.owned[i] > 0, can = this.coins >= this.cost(i);
-      ctx.globalAlpha = on ? 1 : can ? 0.85 : 0.4;
-      h.label(BIZ[i].n, px + 12, y, Math.max(11, rowH * 0.42), on ? '#fde68a' : '#cbd5e1', 'left');
-      h.label('x' + this.owned[i], px + pw - 12, y, Math.max(11, rowH * 0.42), on ? '#86efac' : 'rgba(148,163,184,.8)', 'right');
-      if (on) h.label('+' + fmt(this.owned[i] * BIZ[i].rate) + '/s', px + pw - 12, y + rowH * 0.38, Math.max(9, rowH * 0.3), '#86efac', 'right');
+      ctx.globalAlpha = on ? 1 : can ? 0.9 : 0.42;
+      I.draw(ctx, BIZ[i].k, px + 18, y + rowH * 0.06, Math.max(12, rowH * 0.42), on ? '#fde68a' : '#cbd5e1', 2.2);
+      h.label(BIZ[i].n, px + 34, y, Math.max(11, rowH * 0.34), on ? '#fde68a' : '#cbd5e1', 'left');
+      h.label('x' + this.owned[i], px + pw - 12, y, Math.max(11, rowH * 0.34), on ? '#86efac' : 'rgba(148,163,184,.8)', 'right');
+      if (on) h.label('+' + fmt(this.owned[i] * BIZ[i].rate) + '/s', px + pw - 12, y + rowH * 0.38, Math.max(9, rowH * 0.26), '#86efac', 'right');
+      else h.label(fmt(this.cost(i)) + ' to open', px + 34, y + rowH * 0.38, Math.max(9, rowH * 0.26), 'rgba(148,163,184,.9)', 'left');
       ctx.globalAlpha = 1;
-      y += rowH;
+    }
+    if (hidden > 0) h.label('+ ' + hidden + ' more tier' + (hidden === 1 ? '' : 's') + ' to open', px + pw / 2, 108 + rows.length * rowH + rowH * 0.3, Math.max(9, rowH * 0.24), 'rgba(148,163,184,.75)', 'center');
+    /* A pending fork is the one thing the field has to shout about, or the choice sits below the fold. */
+    for (let fi = 0; fi < FORKS.length; fi++) {
+      if (!this.forkOpen(fi)) continue;
+      const f = FORKS[fi];
+      ctx.fillStyle = 'rgba(251,191,36,.18)'; ctx.fillRect(px + 6, H - 40, pw - 12, 26);
+      ctx.strokeStyle = 'rgba(251,191,36,.55)'; ctx.lineWidth = 1; ctx.strokeRect(px + 6, H - 40, pw - 12, 26);
+      h.label('FORK', px + 14, H - 27, 10, '#fbbf24', 'left');
+      h.label(f.a.n + '  or  ' + f.b.n, px + pw / 2 + 10, H - 27, 10, '#fde68a', 'center');
+      break;
     }
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
     h.label(fmt(this.coins) + ' coins', 14, 26, 22, '#fde68a', 'left');
@@ -159,33 +217,43 @@
   };
 
   Biz.prototype.toolbarHTML = function () {
-    const cards = BIZ.map((b, i) => `<button class="tb-card" data-tool="b${i}"><b>${SVG[b.k] || ''} ${esc(b.n)}</b><small>+${b.rate} / s</small><span class="tb-cost" data-cost="${i}"></span><i class="tb-own" data-own="${i}"></i></button>`).join('');
-    return `<div class="tb-group">${cards}<button class="tb-card wide" data-tool="click"><b>Sharper service</b><small data-clickpow></small><span class="tb-cost" data-clickcost></span></button></div>`;
+    const cards = BIZ.map((b, i) => `<button class="tb-card" data-tool="b${i}"><b>${I.svg(b.k, 14, '#fde68a')} ${esc(b.n)}</b><small>+${b.rate} / s</small><span class="tb-cost" data-cost="${i}"></span><i class="tb-own" data-own="${i}"></i></button>`).join('');
+    const forks = FORKS.map((f, fi) => ['a', 'b'].map((k, oi) =>
+      `<button class="tb-card fork" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><b>${I.svg(f[k].ic, 14, '#fde68a')} ${esc(f[k].n)}</b><small>${esc(f[k].d)}</small><span class="tb-cost">pick</span></button>`).join('')).join('');
+    return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${cards}<button class="tb-card wide" data-tool="click"><b>${I.svg('sword', 14, '#fde68a')} Sharper service</b><small data-clickpow></small><span class="tb-cost" data-clickcost></span></button></div>`;
   };
   Biz.prototype.toolbarUpdate = function (tb) {
+    for (let fi = 0; fi < FORKS.length; fi++) {
+      const open = this.forkOpen(fi);
+      for (let oi = 0; oi < 2; oi++) {
+        const b = tb.querySelector(`[data-tool="f${fi}${oi}"]`);
+        if (b) b.hidden = !open;
+      }
+    }
     for (let i = 0; i < BIZ.length; i++) {
       const c = tb.querySelector(`[data-cost="${i}"]`), o = tb.querySelector(`[data-own="${i}"]`), btn = tb.querySelector(`[data-tool="b${i}"]`);
       if (!c || !btn) continue;
-      const cost = this.cost(i);
-      c.innerHTML = SVG.coin + ' ' + fmt(cost);
+      const cost = this.cost(i), open = this.shown(i);
+      btn.hidden = !open;
+      c.innerHTML = I.svg('coin', 11, '#fde68a') + ' ' + fmt(cost);
       if (o) o.textContent = this.owned[i] ? 'x' + this.owned[i] : '';
       btn.disabled = this.coins < cost;
     }
     const cc = tb.querySelector('[data-clickcost]'), cp = tb.querySelector('[data-clickpow]'), cb = tb.querySelector('[data-tool="click"]');
-    if (cc) cc.innerHTML = SVG.coin + ' ' + fmt(this.upCost());
-    if (cp) cp.textContent = '+' + this.clickPow() + ' -> +' + (this.clickPow() + 1) + ' per serve';
+    if (cc) cc.innerHTML = I.svg('coin', 11, '#fde68a') + ' ' + fmt(this.upCost());
+    if (cp) cp.textContent = '+' + fmt(this.clickPow()) + ' -> +' + fmt(this.clickPow() + 1) + ' per serve';
     if (cb) cb.disabled = this.coins < this.upCost();
   };
 
   window.RunEngines.biz = {
-    label: 'Business Clicker', icon: SVG.coin,
-    goal: (d) => `Serve customers, buy the businesses below the field, and grow ${d.name} from nothing to a lifetime of ${fmt(TARGET)} coins.`,
-    controls: ['Click the counter (or <kbd>Space</kbd>) to serve', 'Buy a business under the field: it pays every second', 'Sharper service raises what one serve is worth'],
+    label: 'Business Clicker', icon: EMBLEM,
+    goal: (d) => `Serve customers, open the businesses below the field, and grow ${d.name} from nothing to a lifetime of ${fmt(TARGET)} coins.`,
+    controls: ['Click the counter (or <kbd>Space</kbd>) to serve', 'Open a business under the field: it pays every second', 'The ledger opens a tier at a time; Sharper service raises what one serve is worth', 'Pick one of two at each fork'],
     meta: (G) => [
-      { k: 'gold', name: 'Seed capital', icon: SVG.coin, desc: '+40 starting coins', base: 120, max: Infinity },
-      { k: 'click', name: 'Silver tongue', icon: SVG.mug, desc: '+1 coin per serve', base: 200, max: Infinity },
-      { k: 'rate', name: 'Guild contacts', icon: SVG.scales, desc: '+10% business income', base: 180, max: Infinity },
-      { k: 'keep', name: 'Savings book', icon: SVG.hall, desc: 'keeps 25% of your coins between runs', base: 250, max: Infinity }
+      { k: 'gold', name: 'Seed capital', icon: I.svg('coin', 16, '#fde68a'), desc: '+40 starting coins', base: 120, max: Infinity },
+      { k: 'click', name: 'Silver tongue', icon: I.svg('mug', 16, '#fde68a'), desc: '+1 coin per serve', base: 200, max: Infinity },
+      { k: 'rate', name: 'Guild contacts', icon: I.svg('gear', 16, '#fde68a'), desc: '+10% business income', base: 180, max: Infinity },
+      { k: 'keep', name: 'Savings book', icon: I.svg('tower', 16, '#fde68a'), desc: 'keeps 25% of your coins between runs', base: 250, max: Infinity }
     ],
     create: (host, o) => new Biz(host, o)
   };
