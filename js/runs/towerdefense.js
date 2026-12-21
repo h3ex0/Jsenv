@@ -28,6 +28,24 @@
     { key: 'u5', cost: 260, dmg: 0, rate: 0, range: 135, kind: 'aura', boost: 0.35, role: '+35% damage to towers in range', wave: 10 }
   ];
 
+  /* Late-game tuning in one block, because every balance pass so far has had to hunt these through five call
+     sites. window.__tdTune overrides any of them, set before the page loads, which is how the harness sweeps them. */
+  const TUNE = Object.assign({
+    POOL: 1.15,           // the enemy pool's step per wave
+    LATE_W: 16,           // the wave the late ramp starts
+    LATE_RAMP: 1.15,      // the pool's step per wave past LATE_W
+    LEAK_W: 8,            // the wave a leak starts costing more than its card says
+    LEAK_K: 1.0,          // extra leak damage per wave past LEAK_W
+    LEAK_SCALE: 0.5,      // a breach's life cost: a minor enemy costs one life, a brute two and a half
+    LEAK_CAP: 4,          // the most a leak can be multiplied, so one breach cannot eat a whole run
+    CLIMB_AT: 0.18,       // climbers come up this share of the route back from the gate
+    CLIMB_HP: 6,          // multiplier on a climber's pool-scaled health
+    CLIMB_PER_WAVE: 1,    // climbers per wave from wave 15
+    REPAIRS: 3,           // wall patches a run: the whole budget, so a leak costs a life that stays lost
+    PATCH_HEAL: 0.25,     // share of the wall one patch restores
+    COMBINE_PAYS: 1       // a merge pays for the level it grants
+  }, (typeof window !== 'undefined' && window.__tdTune) || {});
+
   /* Every tower picks a path at level 4: two named builds per tower, and the choice is visible on the
      tower and in its panel, so a run is a plan rather than a pile of the same turret. */
   const PATHS = {
@@ -89,9 +107,13 @@
     this.gold = 160 + 40 * m('gold');
     this.maxLives = 20 + 2 * m('shield');
     const exit = P.pts[P.pts.length - 1];
-    this.castle = { x: exit[0], y: exit[1], hp: this.maxLives * 6, max: this.maxLives * 6, hitT: 0, lvl: 0, spent: 0 };
+    /* lives are the castle's health, and the wall can only be patched a few times a run: a board that has
+       failed used to heal its own leaks back for forty minutes, because repair cost less than the late gold
+       income. Three patches is the whole budget, so a leak now costs a life that stays lost. */
+    this.castle = { x: exit[0], y: exit[1], hp: this.maxLives * 6, max: this.maxLives * 6, patches: TUNE.REPAIRS, hitT: 0, lvl: 0, spent: 0 };
     this.towers = []; this.foes = []; this.shots = []; this.fx = [];
     this.wave = 0; this.queue = []; this.spawnT = 0; this.breakT = 8; this.kills = 0; this.t = 0;
+    this.leaks = {}; // breaches by kind, so a balance pass can see what actually gets through
     this.place = null; this.sel = null; this.over = false;
     this.ocT = 0; this.ocCd = 0;
   }
@@ -111,8 +133,7 @@
     for (let i = 0; i < n; i++) {
       const r = Math.random();
       let kind = 'f0';
-      if (w >= 15 && r < 0.06) kind = 'breacher';
-      else if (w >= 21 && r < 0.11) kind = 'summoner';
+      if (w >= 21 && r < 0.06) kind = 'summoner';
       else if (w >= 8 && r < 0.16) kind = 'sapper';
       else if (w >= 14 && r < 0.21) kind = 'ghost';
       else if (w >= 13 && r < 0.26) kind = 'brute';
@@ -127,7 +148,10 @@
       if (kind === 'swarm') { this.queue.push('swarm'); this.queue.push('swarm'); } // swarms come in threes
     }
     if (w === WAVES) this.queue.push('boss');
-    if (w >= 28) { this.queue.push('breacher'); if (w % 2 === 0) this.queue.push('breacher'); } // one from wave 28, and a second on the even waves
+    /* The climbers are counted, not rolled: from wave 15 one comes up at the wall every wave, and from 28 a
+       second one joins it. A counted climber is what makes a late wave cost a good board a life or two - a
+       rolled one is a coin toss that can hand a weak board a clean wave. */
+    if (w >= 15) for (let i = 0, n2 = TUNE.CLIMB_PER_WAVE + (w >= 28 ? 1 : 0); i < n2; i++) this.queue.push('breacher');
     const champWave = w === 10 || w === 20;
     if (champWave) this.queue.push('champion');
     if (w % 5 === 0 && w < WAVES) { this.queue.unshift('warden'); this.h.banner(champWave ? 'CHAMPION WAVE' : 'WARDEN', champWave ? 'a champion walks with this one - break the escort first' : 'it shields everything near it - kill it first', champWave ? '#fbbf24' : '#f0abfc'); }
@@ -142,7 +166,7 @@
      has to spend better every wave, the wave still gets harder, but the economy tracks the thing it fights. */
   TD.prototype.poolMul = function () {
     const w = this.wave;
-    return Math.pow(1.15, Math.min(w, 25) - 1) * Math.pow(1.30, Math.max(0, w - 25)) * this.diff;
+    return Math.pow(TUNE.POOL, Math.min(w, TUNE.LATE_W) - 1) * Math.pow(TUNE.LATE_RAMP, Math.max(0, w - TUNE.LATE_W)) * this.diff;
   };
   TD.prototype.spawn = function (kind) {
     /* One ramp for the whole run: 13% a wave. Waves 26-30 used to run at 6% so they would not double the
@@ -152,7 +176,7 @@
     const b = kind === 'warden' ? { hp: 380, speed: 34, h: 82, gold: 140, leak: 6, armor: 2, art: 'f9', tag: '🛡 WARDEN', warden: true }
       : kind === 'champion' ? { hp: 780, speed: 34, h: 84, gold: 150, leak: 7, armor: 5, art: 'boss', tag: '★ CHAMPION', champ: true }
       : kind === 'boss' ? { hp: 2200, speed: 30, h: 96, gold: 250, leak: 12, art: 'boss' }
-      : kind === 'breacher' ? { hp: 240 + w * 12, speed: 46, h: 66, gold: 30 + w, leak: 3 + Math.round(w / 6), armor: 5, art: 'f1', tag: '🪜 CLIMBER', breacher: true }
+      : kind === 'breacher' ? { hp: (240 + w * 12) * TUNE.CLIMB_HP, speed: 46, h: 66, gold: 30 + w, leak: 1, armor: 5, art: 'f1', tag: '🪜 CLIMBER', breacher: true }
       : kind === 'sapper' ? { hp: 70, speed: 118, h: 46, gold: 16 + w, leak: 2, art: 'f2', tag: '💥', sapper: true }
       : kind === 'summoner' ? { hp: 260, speed: 30, h: 72, gold: 34 + w, leak: 2, art: 'f8', tag: '🌀', summon: 3.5 }
       : kind === 'ghost' ? { hp: 130, speed: 64, h: 62, gold: 18 + w, leak: 2, art: 'f7', tag: '👻', ghost: true }
@@ -166,10 +190,12 @@
       : kind === 'brute' ? { hp: 520, speed: 22, h: 88, gold: 34 + w, leak: 5, armor: 6, art: 'f4', tag: '🦍' }
                 : { hp: 26, speed: 62, h: 44, gold: 4 + Math.floor(w / 2), leak: 1, art: 'f0' };
     const foe = Object.assign({}, b, { kind, dist: -20, hp: b.hp * s, max: b.hp * s, slow: 0, flash: 0, shield: (b.shield || 0) * s, armor: (b.armor || 0) * Math.sqrt(s) });
-    /* The climber does not walk the road: it comes up at the wall, past every tower on the route, so the
-       front line is not the thing that stops it. It announces itself where it appears. */
+    /* The climber does not walk the whole road: it comes up at the wall. It used to come up at 86% of the
+       route, which put it behind every tower on a long route and made board quality irrelevant to it. It now
+       comes up CLIMB_AT of the route back from the gate, which is the stretch the board can cover, so whether
+       it gets in is a question about the board. */
     if (b.breacher) {
-      foe.dist = P.len * 0.86;
+      foe.dist = Math.max(0, P.len * (1 - TUNE.CLIMB_AT));
       const [bx, by] = posAt(foe.dist);
       foe.x = bx; foe.y = by;
       this.h.burst(bx, by, 22, '#d6c39a', 210); this.h.shake(4);
@@ -268,9 +294,15 @@
   TD.prototype.partner = function (t) {
     return this.towers.find((o) => o !== t && o.type === t.type && o.lv === t.lv && Math.abs(o.c - t.c) + Math.abs(o.r - t.r) === 1);
   };
+  /* A merge used to hand the surviving tower a level for nothing, and only a board of one kind could harvest
+     that: ten of a kind merged into six, each a level up, worth thousands of gold a mixed board could never
+     claim. It now pays for the level it grants, so merging frees a cell instead of buying damage. */
+  TD.prototype.combineCost = function (t) { return TUNE.COMBINE_PAYS ? this.upCost(t) : 0; };
   TD.prototype.combine = function () {
     const t = this.sel; if (!t || t === 'castle') return;
     const o = this.partner(t); if (!o) return;
+    const fee = this.combineCost(t); if (this.gold < fee) return;
+    this.gold -= fee; t.spent += fee;
     this.towers = this.towers.filter((x) => x !== o);
     t.lv += 1; t.spent += o.spent;
     this.h.burst(t.x, t.y, 26, '#fde68a', 240); this.h.shake(6);
@@ -288,8 +320,9 @@
   TD.prototype.repairCost = function () { return 70 + 30 * this.castle.lvl; };
   TD.prototype.fortCost = function () { return 140 + 70 * this.castle.lvl; };
   TD.prototype.repair = function () {
-    const c = this.repairCost(); if (this.gold < c || this.castle.hp >= this.castle.max) return;
-    this.gold -= c; this.castle.hp = Math.min(this.castle.max, this.castle.hp + this.castle.max * 0.35);
+    const c = this.repairCost();
+    if (this.gold < c || this.castle.hp >= this.castle.max || this.castle.patches <= 0) return;
+    this.gold -= c; this.castle.patches--; this.castle.hp = Math.min(this.castle.max, this.castle.hp + this.castle.max * TUNE.PATCH_HEAL);
     this.h.burst(this.keepCx(), this.castle.y - 40, 26, '#4ade80', 220); this.h.text(this.keepCx(), this.castle.y - 110, 'WALLS REPAIRED', '#4ade80', 15);
   };
   TD.prototype.fortify = function () {
@@ -335,7 +368,7 @@
         const c = this.castle, hp = Math.max(0, Math.round(c.hp)), pct = Math.round(c.hp / c.max * 100);
         sel.innerHTML = `<b>The castle · ${pct}%</b>
           <small class="muted">${hp} / ${c.max} wall HP · ${this.livesNow()} of ${this.maxLives} lives</small>
-          <button class="btn tiny" data-tool="repair" ${this.gold < this.repairCost() || c.hp >= c.max ? 'disabled' : ''}>Repair 35% [U] ${this.repairCost()}</button>
+          <button class="btn tiny" data-tool="repair" ${this.gold < this.repairCost() || c.hp >= c.max || c.patches <= 0 ? 'disabled' : ''}>Repair ${Math.round(TUNE.PATCH_HEAL * 100)}% [U] ${this.repairCost()} · ${c.patches} patch${c.patches === 1 ? '' : 'es'} left</button>
           <button class="btn tiny" data-tool="fort" ${this.gold < this.fortCost() ? 'disabled' : ''}>Fortify +2 lives [S] ${this.fortCost()}</button>`;
       } else {
         const t = t0, nm = this.d.gens[+TOWERS[t.type].key[1]].name, now = this.stats(t), nxt = this.stats(t, t.lv + 1);
@@ -352,7 +385,7 @@
           <button class="btn tiny" data-tool="up" ${this.gold < this.upCost(t) ? 'disabled' : ''}><img class="ui-ic" src="assets/ui/upgrade.png" alt="" onerror="this.style.display='none'"> Lv ${t.lv + 1} [U] ${this.upCost(t)}</button>
           <button class="btn tiny" data-tool="sell"><img class="ui-ic" src="assets/ui/sell.png" alt="" onerror="this.style.display='none'"> Sell [S] +${Math.round(t.spent * 0.7)}</button>
           <button class="btn tiny" data-tool="mode">Target: ${esc((MODES.find((m) => m[0] === (t.mode || 'first')) || MODES[0])[1])} [T]</button>
-          <button class="btn tiny" data-tool="comb" ${this.partner(t) ? '' : 'disabled'}>Combine [C] ${this.partner(t) ? '→ Lv ' + (t.lv + 1) : 'needs a neighbour'}</button>`;
+          <button class="btn tiny" data-tool="comb" ${!this.partner(t) || this.gold < this.combineCost(t) ? 'disabled' : ''}>Combine [C] ${this.partner(t) ? '→ Lv ' + (t.lv + 1) + ' · ' + this.combineCost(t) : 'needs a neighbour'}</button>`;
       }
     }
   };
@@ -436,13 +469,16 @@
       f.cd = 1.1;
       f.hits = (f.hits || 0) + 1;
       this.h.anim.lunge(f, this.castle.x, f.y, f.h * 0.22);
-      const dmg = f.leak * 2;
+      /* A leak costs more every wave past LEAK_W, so a board that has failed is over in a wave or two instead
+         of dripping for forty minutes. A climber is the exception: it always costs exactly one life, so a good
+         board bleeds a little every late wave instead of losing everything to one missed climber. */
+      const dmg = f.breacher ? 6 : f.leak * 2 * TUNE.LEAK_SCALE * this.leakMul();
       this.castle.hp -= dmg; this.castle.hitT = 0.3;
       this.h.text(this.keepCx() + rand(-30, 30), this.castle.y - 92, '-' + Math.round(dmg), '#f87171', 16, 0.7);
       this.h.burst(this.keepCx() - 26, this.castle.y - 6, 9, '#f87171', 190);
       this.h.shake(4); this.h.flash(0.05);
       // three swings and it is inside: the wall pays for the breach, then the enemy is gone
-      if (f.hits >= 3) { f.hp = 0; f.leaked = true; this.h.text(this.keepCx() - 40, this.castle.y - 40, 'BREACH', '#fca5a5', 13, 0.6); }
+      if (f.hits >= 3) { f.hp = 0; f.leaked = true; this.leaks[f.kind] = (this.leaks[f.kind] || 0) + 1; this.h.text(this.keepCx() - 40, this.castle.y - 40, 'BREACH', '#fca5a5', 13, 0.6); }
     }
     if (this.castle.hitT > 0) this.castle.hitT = Math.max(0, this.castle.hitT - dt);
     this.ocT = Math.max(0, this.ocT - dt); this.ocCd = Math.max(0, this.ocCd - dt);
@@ -538,6 +574,7 @@
     f.hp -= d; f.flash = 0.08;
     if (!quiet) this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.random() < 0.55 ? Math.round(d).toString() : null, { color: '#fff', size: 12 });
   };
+  TD.prototype.leakMul = function () { return Math.min(TUNE.LEAK_CAP, 1 + TUNE.LEAK_K * Math.max(0, this.wave - TUNE.LEAK_W)); };
   TD.prototype.livesNow = function () { return Math.max(0, Math.ceil(this.castle.hp / 6)); };
   TD.prototype.end = function (win) {
     this.over = true;
