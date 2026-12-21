@@ -329,7 +329,7 @@
     if (this.crate) C.draw(ctx, this.crate, this.crate.s, this.crate.gold);
     ctx.fillStyle = 'rgba(5,7,14,.85)'; ctx.fillRect(0, 0, W, 58);
     h.label(fmt(this.sparks) + ' sparks', 14, 26, 22, '#fde68a', 'left');
-    h.label(fmt(this.power()) + ' / press', 168, 26, 16, '#fdba74', 'left');
+    h.label(fmt(this.power()) + ' / press', 200, 26, 16, '#fdba74', 'left');
     h.bar(14, 44, W - 28, 9, Math.min(1, this.life / this.target), '#7c2d12', '#fbbf24', '');
     h.label(fmt(this.life) + ' of ' + fmt(this.target) + ' struck', 14, 66, 11, 'rgba(226,232,240,.75)', 'left');
     if (this.auto() > 0) h.label(fmt(this.auto()) + ' / s', 340, 26, 13, '#86efac', 'left');
@@ -337,7 +337,7 @@
 
   Tap.prototype.toolbarHTML = function () {
     const cards = UPG.map((u, i) => `<button class="tb-card" data-tool="u${i}"><b>${I.svg(u.ic, 14, '#fde68a')} ${esc(u.n)}</b><small>${esc(u.d)}</small><span class="tb-cost" data-ucost="${i}"></span></button>`).join('');
-    const stoke = `<button class="tb-card over" data-tool="stoke" hidden><b>${I.svg('spark', 14, '#fde68a')} Stoke the forge</b><small>+15% per press, +2 / s</small><span class="tb-cost" data-stokecost></span></button>`;
+    const stoke = `<button class="tb-card over" data-tool="stoke" hidden><b>${I.svg('spark', 14, '#fde68a')} Stoke the forge</b><small>+10% per press, +2 / s</small><span class="tb-cost" data-stokecost></span></button>`;
     const forks = FORKS.map((f, fi) => ['a', 'b'].map((k, oi) =>
       `<button class="tb-card fork" data-tool="f${fi}${oi}" data-fork="${fi}" hidden><b>${I.svg(f[k].ic, 14, '#fde68a')} ${esc(f[k].n)}</b><small>${esc(f[k].d)}</small><span class="tb-cost">pick</span></button>`).join('')).join('');
     return `<div class="tb-group" data-forks>${forks}</div><div class="tb-group">${stoke}${cards}</div>`;
