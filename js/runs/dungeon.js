@@ -42,7 +42,7 @@
       const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
       return Object.assign({}, a, { key: 'u' + a.t, hp, max: hp, mult, x: 0, y: 0, dx: 0, dy: 0, down: false, flash: 0, cd: 0, lv: 0 });
     });
-    this.zaps = [];
+    this.zaps = []; this.falling = [];
     this.floor = 0; this.gold = 0; this.kills = 0; this.turns = 0; this.route = []; this.routeT = 0; this.choosing = false; this.over = false; this.t = 0;
     this.log = [];
     this.next();
@@ -73,7 +73,7 @@
     const start = rooms[0], end = rooms[rooms.length - 1];
     this.p.x = this.p.dx = start.cx; this.p.y = this.p.dy = start.cy;
     this.stairs = this.floor < FLOORS ? { x: end.cx, y: end.cy } : null;
-    this.foes = []; this.items = [];
+    this.foes = []; this.items = []; this.falling = [];
     this.placeParty(start);
     const f = this.floor, k = this.diff;
     const free = () => {
@@ -183,22 +183,32 @@
     if (p.leech) p.hp = Math.min(p.max, p.hp + dmg * p.leech);
     this.damage(foe, dmg, label);
   };
-  Dungeon.prototype.damage = function (foe, dmg, label, color) {
+  /* by is whoever struck (the hero when left out). The rules resolve at once, as a turn must; with defer set (a list)
+     only what you SEE waits: the blow and the fall go on the list and play when the missile lands. */
+  Dungeon.prototype.damage = function (foe, dmg, label, color, by, defer) {
     const p = this.p;
     dmg = Math.max(1, Math.round(dmg));
-    foe.hp -= dmg; foe.flash = 0.15;
-    const tgt = this.pix(foe), me = this.pix(p);
-    this.h.anim.lunge(me, tgt.x, tgt.y, 14);
-    this.h.anim.hit(tgt, me.x, me.y, (label || '') + dmg, { crit: !!label, color: label ? '#fde68a' : color || '#fff', size: label ? 18 : 16 });
-    this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, 6, '#fca5a5', 140);
+    foe.hp -= dmg;
+    const tgt = this.pix(foe), me = this.pix(by || p);
+    const show = (fn) => { if (defer) defer.push(fn); else fn(); };
+    if (!defer) this.h.anim.lunge(me, tgt.x, tgt.y, 14);
+    show(() => {
+      foe.flash = 0.15;
+      this.h.anim.hit(tgt, me.x, me.y, (label || '') + dmg, { crit: !!label, color: label ? '#fde68a' : color || '#fff', size: label ? 18 : 16 });
+      this.h.burst(tgt.x, tgt.y - 18, 6, '#fca5a5', 140);
+    });
     this.alert(foe.x, foe.y, 3);
     if (foe.hp <= 0 && this.foes.includes(foe)) {
       this.kills++;
       this.foes.splice(this.foes.indexOf(foe), 1);
       const g = Math.round((foe.boss ? 300 : foe.kind === 'f1' ? 25 : 8) * this.floor * p.goldMul);
       this.gold += g;
-      this.h.text(this.sx(foe.x), this.sy(foe.y) - 54, '+' + g + ' gold', '#fde68a', 14);
-      this.h.anim.die(tgt, foe.kind, foe.boss ? 78 : foe.kind === 'f1' ? 56 : 48, { fromX: me.x, boss: foe.boss, color: '#c4b5fd', flip: foe.x < p.x });
+      if (defer) this.falling.push(foe); // still standing until the missile reaches it
+      show(() => {
+        this.falling = this.falling.filter((e) => e !== foe);
+        this.h.text(tgt.x, tgt.y - 52, '+' + g + ' gold', '#fde68a', 14);
+        this.h.anim.die({ x: tgt.x, y: tgt.y + TS / 2 }, foe.art || foe.kind, foe.boss ? 78 : foe.kind === 'f1' || foe.kind === 'brute' ? 56 : 48, { fromX: me.x, boss: foe.boss, color: '#c4b5fd' });
+      });
       if (foe.boss) this.end(true);
     }
   };
@@ -229,9 +239,10 @@
         .sort((e, f) => (Math.abs(e.x - a.x) + Math.abs(e.y - a.y)) - (Math.abs(f.x - a.x) + Math.abs(f.y - a.y)) || e.hp - f.hp);
       const tgt = near[0]; if (!tgt) continue;
       const dmg = a.atk * a.mult * rand(0.85, 1.15);
-      if (a.range > 1) this.zaps.push({ x0: a.x, y0: a.y, x1: tgt.x, y1: tgt.y, c: a.kind === 'lob' ? '#fb923c' : '#93c5fd', life: 0.25 });
+      const far = Math.abs(a.x - tgt.x) + Math.abs(a.y - tgt.y) > 1 || a.kind === 'lob', land = far ? [] : null;
       const hit = a.kind === 'lob' || a.cleave ? this.foes.filter((e) => e === tgt || (!e.asleep && Math.abs(e.x - tgt.x) + Math.abs(e.y - tgt.y) === 1 && (a.kind === 'lob' || Math.abs(e.x - a.x) + Math.abs(e.y - a.y) === 1))) : [tgt];
-      for (const e of hit) this.damage(e, e === tgt ? dmg : dmg * 0.6, '', '#bfdbfe');
+      for (const e of hit) this.damage(e, e === tgt ? dmg : dmg * 0.6, '', '#bfdbfe', a, land);
+      if (far) this.loose(a, tgt, a.kind === 'lob' ? 'fireball' : window.RunAnim.styleFor(this.d.gens[a.t].name), a.kind === 'lob' ? '#fb923c' : '#93c5fd', () => land.forEach((fn) => fn()));
     }
   };
   Dungeon.prototype.alert = function (x, y, r) { for (const e of this.foes) if (Math.abs(e.x - x) + Math.abs(e.y - y) <= r) e.asleep = false; };
@@ -269,19 +280,32 @@
       }
     }
   };
+  /** from looses a missile at to; land() plays the hit when it arrives. */
+  Dungeon.prototype.loose = function (from, to, style, color, land) {
+    const a = this.pix(from), b = this.pix(to);
+    this.h.anim.lunge(a, b.x, b.y, 8);
+    this.h.anim.shoot({ x: a.x, y: a.y - 14, tgt: b, aimAt: 0.25, speed: 620, style, color, size: 0.75, onHit: land });
+  };
   Dungeon.prototype.foeAttack = function (e) {
-    const p = this.p;
-    if (Math.random() < p.dodge) { this.h.text(this.sx(p.x), this.sy(p.y) - 40, 'DODGE', '#86efac', 14); return; }
+    const p = this.p, far = Math.abs(e.x - p.x) + Math.abs(e.y - p.y) > 1;
+    if (Math.random() < p.dodge) {
+      const miss = () => this.h.text(this.sx(p.x), this.sy(p.y) - 40, 'DODGE', '#86efac', 14);
+      if (far) this.loose(e, p, 'orb', '#f43f5e', miss); else { const a = this.pix(e), b = this.pix(p); this.h.anim.lunge(a, b.x, b.y, 14); miss(); }
+      return;
+    }
     const dmg = Math.max(1, Math.round(e.atk * rand(0.8, 1.2) - p.def));
-    p.hp -= dmg; p.flash = 0.2; this.route = [];
+    p.hp -= dmg; this.route = [];
     if (!e.boss && (e.rank || 1) < 3) { // a mob that draws blood gets promoted
       e.rank = (e.rank || 1) + 1; e.max *= 1.3; e.hp = Math.min(e.max, e.hp * 1.3 + 2); e.atk *= 1.2;
       this.h.text(this.sx(e.x), this.sy(e.y) - 52, 'RANK ' + ['', 'I', 'II', 'III'][e.rank], '#f0abfc', 13);
     }
     const me = this.pix(p), fo = this.pix(e);
-    this.h.anim.lunge(fo, me.x, me.y, 14);
-    this.h.anim.hit(me, fo.x, fo.y, '-' + dmg, { color: '#f87171', size: 17 });
-    this.h.shake(e.boss ? 10 : 5);
+    const land = () => {
+      p.flash = 0.2;
+      this.h.anim.hit(me, fo.x, fo.y, '-' + dmg, { color: '#f87171', size: 17 });
+      this.h.shake(e.boss ? 10 : 5);
+    };
+    if (far) this.loose(e, p, 'orb', '#f43f5e', land); else { this.h.anim.lunge(fo, me.x, me.y, 14); land(); }
     if (p.hp <= 0) this.end(false, e);
   };
   Dungeon.prototype.foeHitAlly = function (e, a) {
@@ -290,7 +314,7 @@
     const al = this.pix(a), fo = this.pix(e);
     this.h.anim.lunge(fo, al.x, al.y, 14);
     this.h.anim.hit(al, fo.x, fo.y, '-' + dmg, { color: '#f87171', size: 15 });
-    if (a.hp <= 0) { a.down = true; a.hp = 0; this.h.text(this.sx(a.x), this.sy(a.y) - 58, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); this.h.anim.die(al, a.key, ALLY_H, { fromX: fo.x, color: '#9ca3af', flip: a.x < e.x }); }
+    if (a.hp <= 0) { a.down = true; a.hp = 0; this.h.text(this.sx(a.x), this.sy(a.y) - 58, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); this.h.anim.die({ x: al.x, y: al.y + TS / 2 }, a.key, ALLY_H, { fromX: fo.x, color: '#9ca3af', flip: a.x < e.x }); }
   };
   Dungeon.prototype.stepToward = function (sx, sy, tx, ty) {
     // BFS from target so each enemy finds the next tile on a shortest route
@@ -436,6 +460,7 @@
     p.flash = Math.max(0, p.flash - dt);
     for (const a of this.party) { a.dx += (a.x - a.dx) * Math.min(1, dt * 16); a.dy += (a.y - a.dy) * Math.min(1, dt * 16); a.flash = Math.max(0, a.flash - dt); }
     for (const z of this.zaps) z.life -= dt; this.zaps = this.zaps.filter((z) => z.life > 0);
+    for (const e of this.falling) e.flash = Math.max(0, e.flash - dt);
     for (const e of this.foes) { e.dx += (e.x - e.dx) * Math.min(1, dt * 14); e.dy += (e.y - e.dy) * Math.min(1, dt * 14); e.flash = Math.max(0, e.flash - dt); }
     if (this.route.length && !this.over && !this.choosing) {
       this.routeT -= dt;
@@ -562,7 +587,7 @@
       const bob = Math.sin(this.t * 3 + it.x) * 2;
       ctx.fillText(it.t === 'gold' ? '💰' : it.t === 'potion' ? '🧪' : it.t === 'trap' ? '⚙️' : it.t === 'gear' ? '🗡' : '📦', this.sx(it.x), this.sy(it.y) + bob);
     }
-    for (const e of this.foes) {
+    for (const e of this.foes.concat(this.falling)) {
       if (!this.vis[e.y][e.x]) continue;
       const bx = e.dx * TS + TS / 2, by = OY + e.dy * TS + TS - 2;
       if (e.tag) h.label(e.tag, this.sx(e.x), this.sy(e.y) - 34, 12, '#e2e8f0', 'center');
@@ -590,7 +615,7 @@
     ctx.fillStyle = lg; ctx.fillRect(0, OY, W, ROWS * TS);
     // HUD
     ctx.fillStyle = 'rgba(5,7,14,.92)'; ctx.fillRect(0, 0, W, OY - 4);
-    h.bar(12, 14, 220, 22, p.hp / p.max, '#16a34a', '#4ade80', `HP ${Math.max(0, Math.ceil(p.hp))} / ${p.max}`);
+    h.anim.bar(p, 12, 14, 220, 22, p.hp / p.max, '#16a34a', '#4ade80', `HP ${Math.max(0, Math.ceil(p.hp))} / ${p.max}`);
     let x = 246;
     x += h.pill(`🏰 Floor ${this.floor}/${FLOORS}`, x, 13, '#c4b5fd') + 6;
     x += h.pill(`💰 ${this.gold}`, x, 13, '#fde68a') + 6;
