@@ -500,7 +500,8 @@
       if (tgt) t.ang = Math.atan2(tgt.y - t.y, tgt.x - t.x);
       if (tgt && t.cd <= 0) {
         t.cd = s.rate * (this.ocT > 0 ? 0.5 : 1); t.kick = 1;
-        if (s.kind === 'rail') { this.hit(tgt, s.dmg, false, t); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
+        if (s.kind !== 'cryo') this.h.anim.lunge(t, tgt.x, tgt.y, 7);
+        if (s.kind === 'rail') { this.hit(tgt, s.dmg, false, t); this.h.anim.impact(tgt.x, tgt.y, { style: 'bolt', color: '#a5f3fc' }); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
         else if (s.kind === 'chain') {
           const pts = [[t.x, t.y - 22]], hit = new Set(); let cur = tgt, dmg = s.dmg;
           for (let j = 0; j <= s.chains && cur; j++) {
@@ -511,17 +512,17 @@
           this.fx.push({ k: 'zap', pts, life: 0.2 });
         }
         else if (s.kind === 'cryo') { for (const f of this.foes) if (Math.hypot(f.x - t.x, f.y - t.y) <= s.range) { if (!f.ghost) f.slow = 1.5; this.hit(f, s.dmg, true); } this.fx.push({ k: 'ring', x: t.x, y: t.y, r: s.range, life: 0.35 }); }
-        else this.shots.push({ x: t.x, y: t.y - 22, tgt, dmg: s.dmg, splash: s.splash, kind: s.kind, sx: t.x, sy: t.y - 22, p: 0 });
+        else this.shots.push({ x: t.x, y: t.y - 22, tgt, dmg: s.dmg, splash: s.splash, kind: s.kind, sx: t.x, sy: t.y - 22, p: 0, style: s.kind === 'mortar' ? 'fireball' : window.RunAnim.styleFor(this.d.gens[+TOWERS[t.type].key[1]].name), color: s.kind === 'mortar' ? '#fb923c' : `hsl(${this.d.hue} 95% 70%)`, size: s.kind === 'mortar' ? 0.95 : 0.65 });
       }
     }
     for (const s of this.shots) {
       if (s.kind === 'mortar') {
         s.p += dt / 0.7; const tx = s.tgt.x, ty = s.tgt.y;
         s.x = s.sx + (tx - s.sx) * s.p; s.y = s.sy + (ty - s.sy) * s.p - Math.sin(Math.PI * s.p) * 90;
-        if (s.p >= 1) { s.done = true; for (const f of this.foes) if (Math.hypot(f.x - tx, f.y - ty) < s.splash) this.hit(f, s.dmg, false, { x: s.sx, y: s.sy }); this.h.burst(tx, ty, 22, '#fb923c', 220); this.fx.push({ k: 'ring', x: tx, y: ty, r: s.splash, life: 0.3, c: '#fb923c' }); }
+        if (s.p >= 1) { s.done = true; for (const f of this.foes) if (Math.hypot(f.x - tx, f.y - ty) < s.splash) this.hit(f, s.dmg, false, { x: tx, y: ty }); this.h.anim.impact(tx, ty, s); this.h.burst(tx, ty, 12, '#fb923c', 220); this.fx.push({ k: 'ring', x: tx, y: ty, r: s.splash, life: 0.3, c: '#fb923c' }); }
       } else {
         const dx = s.tgt.x - s.x, dy = s.tgt.y - s.y, dd = Math.hypot(dx, dy), st = 700 * dt;
-        if (dd < st + 6 || s.tgt.hp <= 0) { s.done = true; if (s.tgt.hp > 0) this.hit(s.tgt, s.dmg, false, { x: s.sx, y: s.sy }); }
+        if (dd < st + 6 || s.tgt.hp <= 0) { s.done = true; if (s.tgt.hp > 0) { this.hit(s.tgt, s.dmg, false, { x: s.sx, y: s.sy }); this.h.anim.impact(s.x, s.y, s); } }
         else { s.x += dx / dd * st; s.y += dy / dd * st; }
       }
     }
@@ -537,7 +538,7 @@
       }
       const g = Math.round(f.gold * this.goldMul * Math.sqrt(this.poolMul())); this.gold += g;
       this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
-      this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.kind, f.h, { boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#c4b5fd', flip: f.x > W / 2 });
+      this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.art || f.kind, f.h, { boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#c4b5fd', flip: f.x > W / 2 });
       if (f.kind === 'boss') { this.h.banner('BOSS DESTROYED', '', '#fde68a'); this.h.shake(20); }
       else if (f.kind === 'champion') { this.h.banner('CHAMPION DOWN', '', '#fbbf24'); this.h.shake(12); }
     }
@@ -616,7 +617,7 @@
     const aTD = this.h.aspect(art) || 1.1;
     const hTD = Math.min(KEEP_H_MAX, KEEP_W / aTD);
     // wall health over the gate
-    this.h.bar(cx - 60, base - hTD - 16, 120, 7, k, '#f87171', '#fbbf24', Math.round(k * 100) + '%');
+    this.h.anim.bar(c, cx - 60, base - hTD - 16, 120, 7, k, '#f87171', '#fbbf24', Math.round(k * 100) + '%');
     if (this.sel === 'castle') { ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.setLineDash([5, 6]); ctx.lineWidth = 2; ctx.strokeRect(cx - KEEP_W / 2 - 4, base - hTD - 26, KEEP_W + 8, hTD + 26); ctx.setLineDash([]); }
     if (this.h.hasArt(art)) {
       ctx.save();
@@ -694,7 +695,7 @@
         ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.x, t.y - 4);
         ctx.lineTo(t.x + Math.cos(t.ang) * (22 - t.kick * 6), t.y - 4 + Math.sin(t.ang) * (22 - t.kick * 6)); ctx.stroke();
       }
-      h.sprite(this.towerArt(t), t.x, t.y + 24, 56 + (t.lv >= 4 ? 4 : 0) + (t.lv >= 7 ? 4 : 0), { shadow: false });
+      h.anim.sprite(this.towerArt(t), t, t.x, t.y + 24, 56 + (t.lv >= 4 ? 4 : 0) + (t.lv >= 7 ? 4 : 0), { shadow: false });
       if (t.disabledT > 0) { // a tower a sapper got: dark, with the seconds it stays down
         ctx.save(); ctx.globalAlpha = 0.62; ctx.fillStyle = '#0a0a0f';
         ctx.beginPath(); ctx.arc(t.x, t.y + 8, 26, 0, Math.PI * 2); ctx.fill(); ctx.restore();
@@ -729,7 +730,7 @@
     }
     // projectiles + fx
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const s of this.shots) { ctx.fillStyle = s.kind === 'mortar' ? '#fb923c' : `hsl(${hue} 95% 70%)`; ctx.beginPath(); ctx.arc(s.x, s.y, s.kind === 'mortar' ? 7 : 4, 0, Math.PI * 2); ctx.fill(); }
+    for (const s of this.shots) h.anim.missile(s);
     for (const x of this.fx) {
       ctx.globalAlpha = x.life / 0.35;
       if (x.k === 'beam') { ctx.strokeStyle = '#a5f3fc'; ctx.lineWidth = 4 * x.life / 0.15; ctx.beginPath(); ctx.moveTo(x.x1, x.y1); ctx.lineTo(x.x2, x.y2); ctx.stroke(); }
