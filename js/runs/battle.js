@@ -286,17 +286,22 @@
     return pool[Math.floor(Math.random() * pool.length)];
   };
   Battle.prototype.spawnFoe = function (kind) {
-    const k = DIFF_BASE * Math.pow(this.diff, DIFF_K), T = this.t, ramp = 1 + T * 0.009;
+    const k = DIFF_BASE * Math.pow(this.diff, DIFF_K), T = this.t;
     const base = kind === 'boss' ? { hp: 1300, dmg: 30, rate: 1.6, range: 95, speed: 24, h: 160, splash: 70, gold: 250, art: 'boss' }
       : (FOES[kind] || FOES.f0);
     // reinforcements that cannot get through a full gate are not lost: they harden the next ones out
     if (kind !== 'boss' && this.foeWait.length >= GATE) { this.surge += 0.05; return; }
     const sg = 1 + this.surge; this.surge = 0;
     const rank = kind === 'boss' ? 3 : Math.min(3, 1 + Math.floor(this.waveN / 3));
-    const rk = Math.pow(1.22, rank - 1);
+    /* The champion arrives late, so the clock and its rank used to triple its health before anyone had met it, and
+       a first-level keep that held for two minutes fell to one body. It now grows into those multipliers over the
+       first four levels: at level 1 it is a hard fight, from level 4 it is what it was. */
+    const grown = kind === 'boss' ? championGrown(this.lvl) : 1;
+    const ramp = 1 + T * 0.009 * (0.3 + 0.7 * grown);
+    const rk = Math.pow(1.22, (rank - 1) * grown);
     const f = Object.assign({}, base, { kind, side: -1, key: base.art, rank: rank, kills: 0, style: kind === 'boss' ? 'fireball' : 'orb',
       hp: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * rk * this.fw.hp, max: base.hp * Math.pow(k, DIFF_HP) * ramp * sg * rk * this.fw.hp, shield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0, maxShield: base.shield ? base.shield * Math.pow(k, DIFF_HP) * this.fw.hp : 0,
-      dmg: base.dmg * Math.pow(k, DIFF_DMG - TOP_DMG * Math.max(0, this.lvl - TOP_LV)) * Math.sqrt(ramp) * Math.sqrt(sg) * Math.pow(1.15, rank - 1) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
+      dmg: base.dmg * Math.pow(k, DIFF_DMG - TOP_DMG * Math.max(0, this.lvl - TOP_LV)) * Math.sqrt(ramp) * Math.sqrt(sg) * Math.pow(1.15, (rank - 1) * grown) * this.fw.dmg, cd: 0.5, boss: kind === 'boss' });
     this.seen = this.seen || {};
     if (kind !== 'boss' && FOE_INTRO[kind] && !this.seen[kind]) {
       this.seen[kind] = true;
@@ -310,6 +315,7 @@
 
   /* The champion is not a bigger body. It telegraphs a ground slam you can walk out of (or eat),
      and at half health it enrages and calls two swift guards. */
+  const championGrown = (lvl) => Math.min(1, (lvl - 1) / 3);
   Battle.prototype.bossAct = function (dt) {
     const b = this.bossRef;
     if (!b || b.hp <= 0) return;
@@ -325,7 +331,7 @@
       b.slamT = b.enraged ? 9 : 13; b.windup = 0;
       this.h.shake(18); this.h.flash(0.22);
       this.h.banner('SLAM', 'get out of the ring', '#f87171');
-      for (const u of this.units) if (Math.abs(u.x - b.x) < 155) this.hurt(u, u.max * 0.35, true, b);
+      for (const u of this.units) if (Math.abs(u.x - b.x) < 155) this.hurt(u, u.max * (0.2 + 0.15 * championGrown(this.lvl)), true, b);
       for (let i = 0; i < 5; i++) this.h.burst(b.x + rand(-145, 145), GROUND - 8, 14, '#f87171', 280);
     }
   };
