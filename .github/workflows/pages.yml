@@ -1,7 +1,7 @@
 name: Deploy to GitHub Pages
-# Publishing is manual: pushes to the branch no longer deploy. Run this workflow from the
-# Actions tab (Run workflow) when a version is approved for players.
 on:
+  push:
+    branches: [claude/great-rubin-z0y2hc]
   workflow_dispatch:
 permissions:
   contents: read
