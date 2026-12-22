@@ -16,7 +16,7 @@
     { id: 'crit', icon: '🎯', name: 'Vital Strikes', desc: '+15% critical hit chance', apply: (p) => { p.crit += 0.15; } }
   ];
 
-  /* Party: every other unit recruited in camp follows the hero in single file and fights on its own. */
+  /* Party: every other unit unlocked follows the hero in single file and fights on its own. */
   const PARTY = [
     { t: 1, role: 'Shoots 4 tiles', hp: 16, atk: 2.5, range: 4, kind: 'shot' },
     { t: 2, role: 'Tank: enemies hit it first', hp: 34, atk: 1.5, range: 1, kind: 'melee', def: 2, taunt: true },
@@ -25,6 +25,12 @@
     { t: 5, role: 'Heavy blows', hp: 30, atk: 5, range: 1, kind: 'melee', cleave: true }
   ];
   const ALLY_H = 46;
+  /* Loot the party wears: found on the floor and in vaults, taken by whoever it helps most. */
+  const GEAR = [
+    { n: 'Rune Blade', i: '🗡', atk: 1, hp: 0 }, { n: 'Iron Buckler', i: '🛡', atk: 0, hp: 4 },
+    { n: 'Swift Boots', i: '🥾', atk: 0, hp: 2 }, { n: 'Ember Charm', i: '🔥', atk: 1, hp: 2 },
+    { n: 'Warded Cloak', i: '🧥', atk: 0, hp: 6 }
+  ];
 
   function Dungeon(host, o) {
     this.h = host; this.d = host.d; this.G = host.G; this.lvl = o.level; this.diff = o.diff;
@@ -32,12 +38,9 @@
     this.p = { x: 0, y: 0, dx: 0, dy: 0, hp: 0, max: Math.round((30 + 5 * m('hp')) * pb), atk: (5 + m('atk')) * pb, def: 0, vision: 4, stealth: 0.1 * m('stealth'),
       leech: 0, dodge: 0, crit: 0.1, goldMul: 1, potions: 2 + Math.floor(m('potion') / 2), flash: 0, perks: [] };
     this.p.hp = this.p.max;
-    // the steered hero is one unit; the other five fill the party roles in order
-    this.hero = host.heroTier();
-    this.tiers = [0, 1, 2, 3, 4, 5].filter((t) => t !== this.hero);
-    this.party = PARTY.map((a, i) => Object.assign({}, a, { t: this.tiers[i] })).filter((a) => host.owned(a.t) > 0).map((a) => {
+    this.party = PARTY.filter((a) => host.owned(a.t) > 0).map((a) => {
       const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
-      return Object.assign({}, a, { key: 'u' + a.t, hp, max: hp, mult, x: 0, y: 0, dx: 0, dy: 0, down: false, flash: 0, cd: 0 });
+      return Object.assign({}, a, { key: 'u' + a.t, hp, max: hp, mult, x: 0, y: 0, dx: 0, dy: 0, down: false, flash: 0, cd: 0, lv: 0 });
     });
     this.zaps = [];
     this.floor = 0; this.gold = 0; this.kills = 0; this.turns = 0; this.route = []; this.routeT = 0; this.choosing = false; this.over = false; this.t = 0;
@@ -84,9 +87,17 @@
     for (let i = 0; i < nFoes; i++) {
       const pos = free(); if (!pos) break;
       const elite = Math.random() < 0.15 + f * 0.06;
-      this.foes.push({ kind: elite ? 'f1' : 'f0', name: elite ? this.G[10] : this.G[9], x: pos[0], y: pos[1], dx: pos[0], dy: pos[1],
-        hp: (elite ? 18 + 6 * f : 8 + 3 * f) * k, max: (elite ? 18 + 6 * f : 8 + 3 * f) * k, atk: (elite ? 3 + 1.6 * f : 2 + f) * Math.pow(k, 0.8),
-        asleep: Math.random() < 0.7, flash: 0, xp: elite ? 3 : 1 });
+      const roll = Math.random();
+      // the roster widens with the floor: a shooter, something that closes twice a turn, a wall, a healer
+      let kind = elite ? 'f1' : 'f0', name = elite ? this.G[10] : this.G[9], art = kind, mult = 1, extra = {};
+      if (f >= 2 && roll < 0.16) { kind = 'archer'; name = 'Sharpshooter'; art = 'f1'; mult = 0.8; extra = { ranged: 3, tag: '🏹' }; }
+      else if (f >= 2 && roll < 0.30) { kind = 'brute'; name = 'Brute'; art = 'f1'; mult = 1.5; extra = { tag: '🗿' }; }
+      else if (f >= 3 && roll < 0.42) { kind = 'shade'; name = 'Shade'; art = 'f0'; mult = 0.6; extra = { dash: 2, tag: '💨' }; }
+      else if (f >= 3 && roll < 0.50) { kind = 'priest'; name = 'Cultist'; art = 'f1'; mult = 0.7; extra = { mend: 0.12, tag: '✚' }; }
+      const hp = (elite ? 18 + 6 * f : 8 + 3 * f) * k * mult;
+      this.foes.push(Object.assign({ kind, art, name, x: pos[0], y: pos[1], dx: pos[0], dy: pos[1],
+        hp, max: hp, atk: (elite ? 3 + 1.6 * f : 2 + f) * Math.pow(k, 0.8) * (kind === 'brute' ? 1.3 : kind === 'archer' ? 0.9 : 1),
+        asleep: Math.random() < 0.7, flash: 0, xp: elite ? 3 : 1 }, extra));
     }
     if (f === FLOORS) {
       this.foes.push({ kind: 'boss', name: this.d.boss, x: end.cx, y: end.cy, dx: end.cx, dy: end.cy, hp: 110 * k, max: 110 * k, atk: 8 * Math.pow(k, 0.8), asleep: false, flash: 0, boss: true });
@@ -94,6 +105,21 @@
     for (let i = 0; i < ri(3, 5); i++) { const pos = free(); if (pos) this.items.push({ t: 'gold', x: pos[0], y: pos[1], v: ri(8, 20) * f }); }
     for (let i = 0; i < ri(1, 2); i++) { const pos = free(); if (pos) this.items.push({ t: 'potion', x: pos[0], y: pos[1] }); }
     if (f < FLOORS) { const pos = free(); if (pos) this.items.push({ t: 'chest', x: pos[0], y: pos[1] }); }
+    for (let i = 0; i < (f > 2 ? 2 : 1); i++) { const pos = free(); if (pos) this.items.push({ t: 'gear', x: pos[0], y: pos[1], k: ri(0, GEAR.length - 1) }); }
+    // traps: cheap for the floor, expensive for the careless
+    for (let i = 0; i < ri(2, 4) + (f > 3 ? 1 : 0); i++) { const pos = free(); if (pos) this.items.push({ t: 'trap', x: pos[0], y: pos[1], v: 0.16 + f * 0.02 }); }
+    // one room is a treasure room: richer, and guarded
+    const vault = rooms[ri(1, Math.max(1, rooms.length - 2))];
+    if (vault && vault !== start && vault !== end) {
+      for (let i = 0; i < 3; i++) this.items.push({ t: 'gold', x: ri(vault.x, vault.x + vault.w - 1), y: ri(vault.y, vault.y + vault.h - 1), v: ri(25, 45) * f });
+      if (f < FLOORS) this.items.push({ t: 'chest', x: vault.cx, y: vault.cy });
+      for (let i = 0; i < 2; i++) {
+        const x = ri(vault.x, vault.x + vault.w - 1), y = ri(vault.y, vault.y + vault.h - 1);
+        if (this.occupied(x, y)) continue;
+        this.foes.push({ kind: 'f1', name: 'Vault warden', x, y, dx: x, dy: y, hp: 26 * k + f * 6, max: 26 * k + f * 6, atk: 5 * Math.pow(k, 0.7), asleep: false, flash: 0, xp: 2 });
+      }
+      this.vault = vault;
+    }
     this.computeFov();
     if (f > 1) this.h.banner('FLOOR ' + f, f === FLOORS ? `${this.d.boss} waits below…` : 'Deeper into the dark', f === FLOORS ? '#ff6b6b' : '#c4b5fd');
   };
@@ -161,8 +187,10 @@
     const p = this.p;
     dmg = Math.max(1, Math.round(dmg));
     foe.hp -= dmg; foe.flash = 0.15;
-    this.h.text(this.sx(foe.x), this.sy(foe.y) - 34, (label || '') + dmg, label ? '#fde68a' : color || '#fff', label ? 18 : 16);
-    this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, 8, '#fca5a5', 160);
+    const tgt = this.pix(foe), me = this.pix(p);
+    this.h.anim.lunge(me, tgt.x, tgt.y, 14);
+    this.h.anim.hit(tgt, me.x, me.y, (label || '') + dmg, { crit: !!label, color: label ? '#fde68a' : color || '#fff', size: label ? 18 : 16 });
+    this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, 6, '#fca5a5', 140);
     this.alert(foe.x, foe.y, 3);
     if (foe.hp <= 0 && this.foes.includes(foe)) {
       this.kills++;
@@ -170,7 +198,7 @@
       const g = Math.round((foe.boss ? 300 : foe.kind === 'f1' ? 25 : 8) * this.floor * p.goldMul);
       this.gold += g;
       this.h.text(this.sx(foe.x), this.sy(foe.y) - 54, '+' + g + ' gold', '#fde68a', 14);
-      this.h.burst(this.sx(foe.x), this.sy(foe.y) - 20, foe.boss ? 90 : 20, '#c4b5fd', foe.boss ? 420 : 200);
+      this.h.anim.die(tgt, foe.kind, foe.boss ? 78 : foe.kind === 'f1' ? 56 : 48, { fromX: me.x, boss: foe.boss, color: '#c4b5fd', flip: foe.x < p.x });
       if (foe.boss) this.end(true);
     }
   };
@@ -218,11 +246,27 @@
       const adj = this.party.filter((a) => !a.down && Math.abs(a.x - e.x) + Math.abs(a.y - e.y) === 1);
       const tank = adj.find((a) => a.taunt);
       if (tank && !e.boss) { this.foeHitAlly(e, tank); continue; }
+      if (e.priest || e.mend) { // a cultist mends its own rather than closing
+        const hurt = this.foes.filter((o) => o !== e && o.hp > 0 && o.hp < o.max && Math.abs(o.x - e.x) + Math.abs(o.y - e.y) <= 5);
+        if (hurt.length) {
+          const o = hurt[0]; const heal = Math.max(1, Math.round(o.max * e.mend));
+          o.hp = Math.min(o.max, o.hp + heal);
+          this.h.text(this.sx(o.x), this.sy(o.y) - 50, '+' + heal, '#86efac', 14);
+          this.h.burst(this.sx(o.x), this.sy(o.y) - 16, 8, '#86efac', 120);
+          continue;
+        }
+      }
+      if (e.ranged && dist >= 2 && dist <= e.ranged && this.los(e.x, e.y, p.x, p.y)) { this.foeAttack(e); continue; }
       if (dist === 1) { this.foeAttack(e); continue; }
       if (adj.length) { this.foeHitAlly(e, adj[0]); continue; }
       if (dist > 9) continue;
-      const step = this.stepToward(e.x, e.y, p.x, p.y);
-      if (step) { e.x = step[0]; e.y = step[1]; }
+      for (let stepN = 0; stepN < (e.dash || 1); stepN++) {
+        const d2 = Math.abs(e.x - p.x) + Math.abs(e.y - p.y);
+        if (d2 <= 1) break;
+        const step = this.stepToward(e.x, e.y, p.x, p.y);
+        if (!step) break;
+        e.x = step[0]; e.y = step[1];
+      }
     }
   };
   Dungeon.prototype.foeAttack = function (e) {
@@ -230,15 +274,23 @@
     if (Math.random() < p.dodge) { this.h.text(this.sx(p.x), this.sy(p.y) - 40, 'DODGE', '#86efac', 14); return; }
     const dmg = Math.max(1, Math.round(e.atk * rand(0.8, 1.2) - p.def));
     p.hp -= dmg; p.flash = 0.2; this.route = [];
-    this.h.text(this.sx(p.x), this.sy(p.y) - 40, '-' + dmg, '#f87171', 17);
+    if (!e.boss && (e.rank || 1) < 3) { // a mob that draws blood gets promoted
+      e.rank = (e.rank || 1) + 1; e.max *= 1.3; e.hp = Math.min(e.max, e.hp * 1.3 + 2); e.atk *= 1.2;
+      this.h.text(this.sx(e.x), this.sy(e.y) - 52, 'RANK ' + ['', 'I', 'II', 'III'][e.rank], '#f0abfc', 13);
+    }
+    const me = this.pix(p), fo = this.pix(e);
+    this.h.anim.lunge(fo, me.x, me.y, 14);
+    this.h.anim.hit(me, fo.x, fo.y, '-' + dmg, { color: '#f87171', size: 17 });
     this.h.shake(e.boss ? 10 : 5);
     if (p.hp <= 0) this.end(false, e);
   };
   Dungeon.prototype.foeHitAlly = function (e, a) {
     const dmg = Math.max(1, Math.round(e.atk * rand(0.8, 1.2) - (a.def || 0)));
     a.hp -= dmg; a.flash = 0.2;
-    this.h.text(this.sx(a.x), this.sy(a.y) - 40, '-' + dmg, '#f87171', 15);
-    if (a.hp <= 0) { a.down = true; a.hp = 0; this.h.text(this.sx(a.x), this.sy(a.y) - 58, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); this.h.burst(this.sx(a.x), this.sy(a.y) - 20, 16, '#9ca3af', 160); }
+    const al = this.pix(a), fo = this.pix(e);
+    this.h.anim.lunge(fo, al.x, al.y, 14);
+    this.h.anim.hit(al, fo.x, fo.y, '-' + dmg, { color: '#f87171', size: 15 });
+    if (a.hp <= 0) { a.down = true; a.hp = 0; this.h.text(this.sx(a.x), this.sy(a.y) - 58, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); this.h.anim.die(al, a.key, ALLY_H, { fromX: fo.x, color: '#9ca3af', flip: a.x < e.x }); }
   };
   Dungeon.prototype.stepToward = function (sx, sy, tx, ty) {
     // BFS from target so each enemy finds the next tile on a shortest route
@@ -263,7 +315,28 @@
     this.items.splice(this.items.indexOf(it), 1);
     if (it.t === 'gold') { const g = Math.round(it.v * p.goldMul); this.gold += g; this.h.text(this.sx(p.x), this.sy(p.y) - 44, '+' + g + ' gold', '#fde68a', 15); }
     if (it.t === 'potion') { p.potions++; this.h.text(this.sx(p.x), this.sy(p.y) - 44, '+1 potion', '#86efac', 15); }
+    if (it.t === 'gear') {
+      const g = GEAR[it.k] || GEAR[0];
+      const alive = this.party.filter((a) => !a.down);
+      const who = alive.slice().sort((a, b) => (b.atk * b.mult) - (a.atk * a.mult))[0] || this.party[0];
+      if (who) {
+        who.gear = who.gear || []; who.gear.push(g.i);
+        who.atk += g.atk; who.max += g.hp; who.hp = Math.min(who.max, who.hp + g.hp);
+        this.h.text(this.sx(who.x), this.sy(who.y) - 56, `${this.d.gens[who.t].name}: ${g.n}`, '#93c5fd', 14);
+        this.h.banner('LOOT', `${this.d.gens[who.t].name} takes the ${g.n}`, '#93c5fd');
+        this.log.unshift({ t: `${this.d.gens[who.t].name} took a ${g.n} (${g.atk ? '+' + g.atk + ' atk' : ''}${g.atk && g.hp ? ', ' : ''}${g.hp ? '+' + g.hp + ' hp' : ''})` });
+        this.log = this.log.slice(0, 6);
+      }
+    }
     if (it.t === 'chest') { this.route = []; this.choosePerk('A locked chest! Choose your treasure.', null); }
+    if (it.t === 'trap') { // spikes: they hurt, they are spent, and they are visible before you step
+      const dmg = Math.max(2, Math.round(p.max * it.v));
+      p.hp -= dmg; p.flash = 0.3;
+      this.h.text(this.sx(p.x), this.sy(p.y) - 44, '-' + dmg + ' spikes!', '#f87171', 16);
+      this.h.burst(this.sx(p.x), this.sy(p.y) - 16, 14, '#f87171', 200);
+      this.h.shake(8);
+      if (p.hp <= 0) { p.hp = 0; this.end(false); }
+    }
   };
   Dungeon.prototype.drink = function () {
     const p = this.p;
@@ -310,17 +383,46 @@
       <button class="tb-card wide" data-tool="wait"><span class="tb-key">␣</span><b>⏳ Wait a turn</b><small>Let enemies come to you</small></button>
       <button class="tb-card wide" data-tool="potion"><span class="tb-key">Q</span><b>🧪 Drink potion</b><small data-pot></small></button>
       </div>
-      <div class="tb-group">${PARTY.map((a, i) => { const t = this.tiers[i], on = this.party.some((x) => x.t === t); return `
-        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${t}" title="${esc(this.d.gens[t].name)}: ${a.role}">
-          <img src="assets/sprites/${this.d.id}/u${t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[t].icon}')">
-          <b>${esc(this.d.gens[t].name)}</b><small data-st>${a.role}</small>${on ? '' : '<span class="tb-lock">🔒 Recruit 1 in Camp</span>'}
+      <div class="tb-group">${PARTY.map((a) => { const on = this.party.some((x) => x.t === a.t); return `
+        <div class="tb-card ally${on ? '' : ' off'}" data-ally="${a.t}" data-tool="up${a.t}" title="${esc(this.d.gens[a.t].name)}: ${a.role}${on ? ' - click to level it up with gold you found' : ''}">
+          <img src="assets/sprites/${this.d.id}/u${a.t}.webp" alt="" onerror="this.replaceWith('${this.d.gens[a.t].icon}')">
+          <b>${esc(this.d.gens[a.t].name)}</b><small data-st>${a.role}</small>${on ? `<span class="tb-lvl" data-ulv="${a.t}"></span>` : ''}
         </div>`; }).join('')}</div>
       <div class="tb-group"><div class="tb-sel" data-perks></div></div>`;
   };
-  Dungeon.prototype.tool = function (t) { if (t === 'wait') this.act(0, 0); if (t === 'potion') this.drink(); };
+  /* Each hero carries its own level, bought with the gold the party loots: +25% attack, +20% health a level. */
+  Dungeon.prototype.upCost = function (a) { return Math.round(45 * Math.pow(1.55, a.lv)); };
+  Dungeon.prototype.levelUp = function (t) {
+    const a = this.party.find((x) => x.t === t);
+    if (!a || this.over) return;
+    const c = this.upCost(a);
+    if (this.gold < c) { this.h.text(this.sx(a.x), this.sy(a.y) - 50, 'Not enough gold', '#fca5a5', 13); return; }
+    this.gold -= c; a.lv++;
+    a.mult *= 1.25; a.max = Math.round(a.max * 1.2); a.hp = Math.min(a.max, a.hp + Math.round(a.max * 0.2));
+    this.h.text(this.sx(a.x), this.sy(a.y) - 54, `${this.d.gens[a.t].name} Lv ${a.lv}`, '#6ee7b7', 15);
+    this.h.burst(this.sx(a.x), this.sy(a.y) - 20, 12, '#34d399', 180);
+  };
+  Dungeon.prototype.tool = function (t) {
+    if (t === 'wait') this.act(0, 0);
+    if (t === 'potion') this.drink();
+    if (t.slice(0, 2) === 'up') this.levelUp(+t.slice(2));
+  };
   Dungeon.prototype.toolbarUpdate = function (tb) {
     const p = this.p;
-    for (const a of this.party) { const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`), txt = a.down ? 'Fallen: rejoins next floor' : `${Math.ceil(a.hp)} / ${a.max} HP`; if (el && el.textContent !== txt) el.textContent = txt; }
+    for (const a of this.party) {
+      const el = tb.querySelector(`[data-ally="${a.t}"] [data-st]`);
+      const worn = (a.gear && a.gear.length) ? ' ' + a.gear.join('') : '';
+      const txt = a.down ? 'Fallen: rejoins next floor' : `${Math.ceil(a.hp)} / ${a.max} HP · ${(a.atk * a.mult).toFixed(1)} atk${worn}`;
+      if (el && el.textContent !== txt) el.textContent = txt;
+      const chip = tb.querySelector(`[data-ulv="${a.t}"]`);
+      if (chip) {
+        const c = this.upCost(a), chipTxt = `Lv ${a.lv + 1} ⬆ ${c}`;
+        if (chip.textContent !== chipTxt) chip.textContent = chipTxt;
+        chip.classList.toggle('poor', this.gold < c);
+      }
+      const card = tb.querySelector(`[data-ally="${a.t}"]`);
+      if (card) card.classList.toggle('poor', !a.down && this.gold < this.upCost(a));
+    }
     tb.querySelector('[data-pot]').textContent = `${p.potions} left · heals 50%`;
     tb.querySelector('[data-tool="potion"]').disabled = !p.potions || p.hp >= p.max;
     const pk = tb.querySelector('[data-perks]'), sig = p.perks.join('');
@@ -376,10 +478,18 @@
   Dungeon.prototype.giveUp = function () { this.end(false); };
 
   /* ---------- drawing ---------- */
+  /* the shared animation layer works in pixels; give each grid actor a stable pixel anchor to pose */
+  Dungeon.prototype.pix = function (o) {
+    const q = o.pa || (o.pa = { x: 0, y: 0 });
+    q.x = this.sx(o.dx == null ? o.x : o.dx); q.y = this.sy(o.dy == null ? o.y : o.dy) - 2;
+    return q;
+  };
   Dungeon.prototype.sx = function (x) { return x * TS + TS / 2; };
   Dungeon.prototype.sy = function (y) { return OY + y * TS + TS / 2; };
   Dungeon.prototype.draw = function (ctx) {
     const h = this.h, hue = this.d.hue;
+    const th = window.runTheme(this.d.id, 'dungeon') || {}, st = th.stone || {};
+    const wH = st.h != null ? st.h : hue, wS = st.s != null ? st.s : 14, lt = st.lt || 0;
     h.drawBg(0.72, false, 5);
     // on a painted backdrop, tiles are see-through so the art carries the scene
     const painted = /\/stage\//.test(h.bgSrc());
@@ -388,38 +498,57 @@
       if (!this.seen[y][x]) { if (painted) { ctx.fillStyle = 'rgba(3,4,10,.42)'; ctx.fillRect(px, py, TS, TS); } continue; }
       if (painted && this.map[y][x] === 0) {
         // open ground: the painting itself, with a faint flagstone grid
-        ctx.fillStyle = 'rgba(200,210,255,.05)'; ctx.fillRect(px, py, TS, TS);
-        ctx.strokeStyle = 'rgba(220,225,255,.12)'; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, TS - 1, TS - 1);
+        ctx.fillStyle = `hsla(${wH},${wS + 12}%,68%,.07)`; ctx.fillRect(px, py, TS, TS);
+        ctx.strokeStyle = `hsla(${wH},${wS + 14}%,76%,.16)`; ctx.lineWidth = 1; ctx.strokeRect(px + 0.5, py + 0.5, TS - 1, TS - 1);
       } else if (painted) {
         ctx.globalAlpha = 0.9;
-        ctx.fillStyle = `hsl(${hue} 14% 8%)`; ctx.fillRect(px, py, TS, TS);
-        ctx.fillStyle = `hsl(${hue} 14% 13%)`;
+        ctx.fillStyle = `hsl(${wH} ${wS}% ${8 + lt}%)`; ctx.fillRect(px, py, TS, TS);
+        ctx.fillStyle = `hsl(${wH} ${wS}% ${13 + lt}%)`;
         for (let r = 0; r < 4; r++) { const off = r % 2 ? TS / 4 : 0; for (let c = -1; c < 2; c++) ctx.fillRect(px + off + c * TS / 2 + 1, py + r * 12 + 1, TS / 2 - 2, 10); }
         ctx.globalAlpha = 1;
-        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${hue} 30% 40%)`; ctx.fillRect(px, py + TS - 6, TS, 6); ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(px, py + TS, TS, 6); }
+        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${wH} ${wS + 12}% ${40 + lt}%)`; ctx.fillRect(px, py + TS - 6, TS, 6); ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(px, py + TS, TS, 6); }
       } else if (this.map[y][x] === 0) {
         // flagstones: two slabs per tile with a little per-tile variation
-        ctx.fillStyle = `hsl(${hue} 16% ${24 + (n % 3) * 2}%)`; ctx.fillRect(px, py, TS, TS);
-        ctx.fillStyle = `hsl(${hue} 14% ${20 + (n % 2) * 2}%)`; ctx.fillRect(px + 2, py + 2, TS / 2 - 3, TS - 4);
-        ctx.fillStyle = `hsl(${hue} 18% ${27 - (n % 2) * 2}%)`; ctx.fillRect(px + TS / 2 + 1, py + 2, TS / 2 - 3, TS / 2 - 3);
+        ctx.fillStyle = `hsl(${wH} ${wS + 2}% ${24 + (n % 3) * 2 + lt}%)`; ctx.fillRect(px, py, TS, TS);
+        ctx.fillStyle = `hsl(${wH} ${wS}% ${20 + (n % 2) * 2 + lt}%)`; ctx.fillRect(px + 2, py + 2, TS / 2 - 3, TS - 4);
+        ctx.fillStyle = `hsl(${wH} ${wS + 4}% ${27 - (n % 2) * 2 + lt}%)`; ctx.fillRect(px + TS / 2 + 1, py + 2, TS / 2 - 3, TS / 2 - 3);
         if (n === 3) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(px + 10, py + 30, 14, 2); }
       } else {
         // brick wall with a lit top edge where it faces a floor
-        ctx.fillStyle = `hsl(${hue} 14% 12%)`; ctx.fillRect(px, py, TS, TS);
-        ctx.fillStyle = `hsl(${hue} 16% 17%)`;
+        ctx.fillStyle = `hsl(${wH} ${wS}% ${12 + lt}%)`; ctx.fillRect(px, py, TS, TS);
+        ctx.fillStyle = `hsl(${wH} ${wS + 2}% ${17 + lt}%)`;
         for (let r = 0; r < 4; r++) { const off = r % 2 ? TS / 4 : 0; for (let c = -1; c < 2; c++) ctx.fillRect(px + off + c * TS / 2 + 1, py + r * 12 + 1, TS / 2 - 2, 10); }
-        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${hue} 24% 34%)`; ctx.fillRect(px, py + TS - 8, TS, 8); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(px, py + TS, TS, 6); }
+        if (y + 1 < ROWS && this.map[y + 1][x] === 0) { ctx.fillStyle = `hsl(${wH} ${wS + 8}% ${34 + lt}%)`; ctx.fillRect(px, py + TS - 8, TS, 8); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(px, py + TS, TS, 6); }
       }
       if (!this.vis[y][x]) { ctx.fillStyle = painted ? 'rgba(2,3,8,.4)' : 'rgba(2,3,8,.55)'; ctx.fillRect(px, py, TS, TS); }
     }
-    // torches on lit walls that face a floor
+    // torches on lit walls that face a floor, in this world's own flame colour
+    const thx = String(th.torch || '#ffaa46').replace('#', '');
+    const tc = [parseInt(thx.slice(0, 2), 16) || 255, parseInt(thx.slice(2, 4), 16) || 170, parseInt(thx.slice(4, 6), 16) || 70];
     for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS; x++) {
       if (this.map[y][x] !== 0 && this.map[y + 1][x] === 0 && this.vis[y][x] && ((x * 7 + y * 3) % 5 === 0)) {
         const tx = x * TS + TS / 2, ty = OY + y * TS + TS - 18, f = 0.8 + 0.2 * Math.sin(this.t * 9 + x);
-        const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, 70 * f); g.addColorStop(0, 'rgba(255,170,70,.35)'); g.addColorStop(1, 'rgba(255,120,40,0)');
+        const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, 70 * f);
+        g.addColorStop(0, `rgba(${tc[0]},${tc[1]},${tc[2]},.35)`); g.addColorStop(1, `rgba(${tc[0]},${tc[1]},${tc[2]},0)`);
         ctx.fillStyle = g; ctx.fillRect(tx - 70, ty - 70, 140, 140);
         ctx.fillStyle = '#5b3a1e'; ctx.fillRect(tx - 2, ty, 4, 10);
-        ctx.fillStyle = `rgba(255,${180 + 40 * f | 0},80,1)`; ctx.beginPath(); ctx.ellipse(tx, ty - 3, 4, 7 * f, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(${tc[0]},${Math.min(255, tc[1] + 30 + (40 * f | 0))},${tc[2]},1)`;
+        ctx.beginPath(); ctx.ellipse(tx, ty - 3, 4, 7 * f, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // the air of this place: dust, coins glinting, motes, ash or rising bubbles
+    const deco = th.deco, span = ROWS * TS;
+    if (deco) {
+      for (let i = 0; i < 46; i++) {
+        const sp = deco === 'bubbles' ? -9 : deco === 'coins' ? 4 : 11;
+        const x = (((i * 97 + this.t * sp * (0.4 + (i % 5) * 0.15)) % (W + 40)) + W + 40) % (W + 40) - 20;
+        const y = OY + (((i * 61 + Math.sin(this.t * 0.6 + i) * 26) % span) + span) % span;
+        const tw = 0.5 + 0.5 * Math.sin(this.t * 2.2 + i * 1.7);
+        if (deco === 'coins') { ctx.fillStyle = `rgba(255,214,130,${0.06 + 0.12 * tw})`; ctx.fillRect(x, y, 2, 2); }
+        else if (deco === 'dust') { ctx.fillStyle = `rgba(214,196,168,${0.05 + 0.07 * tw})`; ctx.beginPath(); ctx.arc(x, y, 1.3, 0, Math.PI * 2); ctx.fill(); }
+        else if (deco === 'motes') { ctx.fillStyle = `rgba(202,172,255,${0.06 + 0.09 * tw})`; ctx.beginPath(); ctx.arc(x, y, 1.6, 0, Math.PI * 2); ctx.fill(); }
+        else if (deco === 'ash') { ctx.fillStyle = `rgba(150,222,180,${0.05 + 0.08 * tw})`; ctx.fillRect(x, y, 3, 2); }
+        else if (deco === 'bubbles') { ctx.strokeStyle = `rgba(140,232,240,${0.10 + 0.12 * tw})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2); ctx.stroke(); }
       }
     }
     if (this.stairs && this.seen[this.stairs.y][this.stairs.x]) {
@@ -431,27 +560,30 @@
     for (const it of this.items) {
       if (!this.vis[it.y][it.x]) continue;
       const bob = Math.sin(this.t * 3 + it.x) * 2;
-      ctx.fillText(it.t === 'gold' ? '💰' : it.t === 'potion' ? '🧪' : '📦', this.sx(it.x), this.sy(it.y) + bob);
+      ctx.fillText(it.t === 'gold' ? '💰' : it.t === 'potion' ? '🧪' : it.t === 'trap' ? '⚙️' : it.t === 'gear' ? '🗡' : '📦', this.sx(it.x), this.sy(it.y) + bob);
     }
     for (const e of this.foes) {
       if (!this.vis[e.y][e.x]) continue;
       const bx = e.dx * TS + TS / 2, by = OY + e.dy * TS + TS - 2;
-      h.sprite(e.kind, bx, by, e.boss ? 78 : e.kind === 'f1' ? 56 : 48, { flash: e.flash, alpha: e.asleep ? 0.75 : 1, glow: e.boss ? 'rgba(255,60,60,.8)' : null });
+      if (e.tag) h.label(e.tag, this.sx(e.x), this.sy(e.y) - 34, 12, '#e2e8f0', 'center');
+      if (e.rank > 1) h.label(['', 'I', 'II', 'III'][e.rank], this.sx(e.x), this.sy(e.y) - 48, 13, '#f0abfc', 'center');
+      h.anim.sprite(e.art || e.kind, this.pix(e), bx, by, e.boss ? 78 : e.kind === 'f1' || e.kind === 'brute' ? 56 : 48, { flash: e.flash, alpha: e.asleep ? 0.75 : 1, glow: e.boss ? 'rgba(255,60,60,.8)' : null });
       if (e.asleep) h.label('z', bx + 16, by - 50 - Math.sin(this.t * 2 + e.x) * 4, 14, '#c7d2fe');
-      if (e.hp < e.max) h.bar(bx - 18, by - (e.boss ? 84 : 56), 36, 4, e.hp / e.max, '#ef4444');
+      if (e.hp < e.max) h.anim.bar(e, bx - 18, by - (e.boss ? 84 : 56), 36, 4, e.hp / e.max, '#ef4444');
     }
     for (const a of this.party) {
       if (a.down) continue;
       const bx = a.dx * TS + TS / 2, by = OY + a.dy * TS + TS - 2;
-      h.sprite(a.key, bx, by, ALLY_H, { flash: a.flash > 0.1 ? 0.1 : 0, glow: 'rgba(0,0,0,.85)', glowSize: 8 });
-      if (a.hp < a.max) h.bar(bx - 16, by - ALLY_H - 6, 32, 4, a.hp / a.max, '#16a34a', '#4ade80');
+      h.anim.sprite(a.key, this.pix(a), bx, by, ALLY_H, { flash: a.flash > 0.1 ? 0.1 : 0, glow: 'rgba(0,0,0,.85)', glowSize: 8 });
+      if (a.hp < a.max) h.anim.bar(a, bx - 16, by - ALLY_H - 6, 32, 4, a.hp / a.max, '#16a34a', '#4ade80');
+      if (a.lv > 0) h.label('Lv ' + a.lv, bx, by - ALLY_H - (a.hp < a.max ? 20 : 10), 12, '#6ee7b7', 'center');
     }
     for (const z of this.zaps) {
       ctx.globalAlpha = Math.min(1, z.life * 4); ctx.strokeStyle = z.c; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(this.sx(z.x0), this.sy(z.y0) - 18); ctx.lineTo(this.sx(z.x1), this.sy(z.y1) - 18); ctx.stroke(); ctx.globalAlpha = 1;
     }
     const p = this.p;
-    h.sprite('u' + this.hero, p.dx * TS + TS / 2, OY + p.dy * TS + TS - 2, 56, { flash: p.flash > 0.1 ? 0.1 : 0, glow: `hsla(${hue},90%,60%,.7)`, glowSize: 14 });
+    h.anim.sprite('u0', this.pix(p), p.dx * TS + TS / 2, OY + p.dy * TS + TS - 2, 56, { flash: p.flash > 0.1 ? 0.1 : 0, glow: `hsla(${hue},90%,60%,.7)`, glowSize: 14 });
     // light around the player
     const lg = ctx.createRadialGradient(this.sx(p.dx), this.sy(p.dy), 20, this.sx(p.dx), this.sy(p.dy), p.vision * TS * 1.1);
     lg.addColorStop(0, 'rgba(255,200,120,.16)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
@@ -470,13 +602,13 @@
 
   window.RunEngines.dungeon = {
     label: 'Dungeon Crawl', icon: '🗝️',
-    goal: (d) => `Lead your party as the ${d.gens[window.RunHost.heroTier(d.id)].name}: every unit recruited in camp follows and fights beside you. Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
+    goal: (d) => `Lead your party as the ${d.gens[0].name}: every unit you have unlocked follows and fights beside you. Descend ${FLOORS} floors of ${window.runTheme(d.id, 'dungeon').place || 'the depths'}. Sneak past or ambush ${window.runTheme(d.id, 'dungeon').foes || 'enemies'}, grab loot and boons, and defeat ${d.boss} on the last floor.`,
     controls: ['<kbd>WASD</kbd>/arrows or click to move', 'Bump an enemy to attack', '<kbd>Space</kbd> wait · <kbd>Q</kbd> potion', '<kbd>P</kbd> pause'],
     meta: (G) => [
-      { k: 'hp', name: 'Thick Skin', icon: '❤️', desc: '+5 starting HP', base: 120, max: 10 },
-      { k: 'atk', name: 'Hone ' + G[1], icon: G[2], desc: '+1 attack', base: 180, max: 12 },
-      { k: 'stealth', name: G[5] + ' of Silence', icon: G[6], desc: 'Enemies wake less often', base: 200, max: 5 },
-      { k: 'potion', name: 'Potion Satchel', icon: '🧪', desc: '+1 potion every 2 levels', base: 160, max: 8 }
+      { k: 'hp', name: 'Thick Skin', icon: '❤️', desc: '+5 starting HP', base: 120, max: Infinity },
+      { k: 'atk', name: 'Hone ' + G[1], icon: G[2], desc: '+1 attack', base: 180, max: Infinity },
+      { k: 'stealth', name: G[5] + ' of Silence', icon: G[6], desc: 'Enemies wake less often', base: 200, max: Infinity },
+      { k: 'potion', name: 'Potion Satchel', icon: '🧪', desc: '+1 potion every 2 levels', base: 160, max: Infinity }
     ],
     create: (host, o) => new Dungeon(host, o)
   };

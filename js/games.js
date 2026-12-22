@@ -3,12 +3,12 @@
  * twist: crit | golden | combo | boss | season
  */
 window.GAMES = [
-  { id: 'eldoria', name: 'Eldoria Online', icon: '🏰', genre: 'High Fantasy', cat: 'Fantasy', hue: 45,
+  { id: 'eldoria', iconImg: 'assets/worlds/eldoria.png', name: 'Eldoria Online', icon: '🏰', genre: 'High Fantasy', cat: 'Fantasy', hue: 45,
     cur: 'Gold', curIcon: '🪙', click: 'Slay Goblin', clickIcon: '⚔️',
     gens: ['🛡️ Squire', '🏹 Ranger', '🐴 Knight', '🔮 Battlemage', '✨ Paladin', '🐉 Dragon Rider'],
     adj: 'Enchanted', perks: ['Guild Charter', 'Royal Decree', 'Crown of Eldoria'],
     prestige: 'Renown', boss: 'Goblin King', twist: 'crit',
-    lore: 'The kingdom needs heroes. Recruit an army and push back the goblin hordes.',
+    lore: 'The kingdom needs heroes. Deploy your army and push back the goblin hordes.',
     chat: ['LFG goblin caves, need healer', 'just dropped a legendary sword!!', 'anyone selling mana potions?'] },
 
   { id: 'voidwalkers', name: 'Voidwalkers', icon: '🚀', genre: 'Space Sci-Fi', cat: 'Sci-Fi', hue: 220,
@@ -17,7 +17,7 @@ window.GAMES = [
     adj: 'Quantum', perks: ['Corp Charter', 'Warp Lanes', 'Galactic Monopoly'],
     prestige: 'Dark Matter', boss: 'Void Leviathan', twist: 'golden',
     lore: 'Claim the asteroid belts before rival corporations jump in.',
-    chat: ['pirates camping the jump gate again', 'WTS 40k tritanium', 'fleet op at 20:00, x up'] },
+    chat: ['pirates at the jump gate again', 'WTS 40k tritanium', 'fleet op at 20:00, x up'] },
 
   { id: 'shadowguild', name: 'Shadow Guild', icon: '🗡️', genre: 'Thieves', cat: 'Dark', hue: 270,
     cur: 'Coins', curIcon: '🪙', click: 'Pickpocket', clickIcon: '🤏',
@@ -51,7 +51,7 @@ window.GAMES = [
     lore: 'Dig deeper than any dwarf before. Beware what slumbers below.',
     chat: ['found a mithril vein!!', 'beard check', 'need 3 for deep mines run'] },
 
-  { id: 'necropolis', name: 'Necropolis', icon: '💀', genre: 'Undead', cat: 'Dark', hue: 120,
+  { id: 'necropolis', iconImg: 'assets/worlds/necropolis.png', name: 'Necropolis', icon: '💀', genre: 'Undead', cat: 'Dark', hue: 120,
     cur: 'Souls', curIcon: '👻', click: 'Harvest Soul', clickIcon: '🪦',
     gens: ['🦴 Skeleton', '🧟 Ghoul', '🦇 Vampire', '☠️ Lich', '🐎 Death Knight', '🌘 Dread Lord'],
     adj: 'Cursed', perks: ['Crypt Network', 'Black Grimoire', 'Throne of Bones'],
@@ -83,12 +83,12 @@ window.GAMES = [
     lore: 'Invent your way to the top of the brass-plated skyline.',
     chat: ['airship race at noon', 'my automaton exploded again', 'WTB rare springs'] },
 
-  { id: 'celestial', name: 'Celestial Ascension', icon: '😇', genre: 'Angels', cat: 'Mythic', hue: 55,
+  { id: 'celestial', name: 'Celestial Choir', icon: '😇', genre: 'Angels', cat: 'Mythic', hue: 55,
     cur: 'Divinity', curIcon: '✨', click: 'Pray', clickIcon: '🙏',
     gens: ['🕯️ Acolyte', '👼 Cherub', '🪽 Seraph', '⛪ Cathedral', '😇 Archangel', '🌅 Celestial Throne'],
     adj: 'Holy', perks: ['Choir Eternal', 'Sacred Covenant', 'Halo of Light'],
     prestige: 'Grace', boss: 'Fallen Angel', twist: 'crit',
-    lore: 'Ascend through the heavens, one prayer at a time.',
+    lore: 'Climb the heavens, one prayer at a time.',
     chat: ['blessing buff up for anyone', 'heaven raid is LIT', 'need a priest for res'] },
 
   { id: 'abyssal', name: 'Abyssal Depths', icon: '🐚', genre: 'Underwater', cat: 'Nature', hue: 185,
@@ -139,7 +139,7 @@ window.GAMES = [
     lore: 'Rebuild civilization from the ashes, one scrap at a time.',
     chat: ['raiders at the north gate', 'clean water for trade', 'rad storm incoming'] },
 
-  { id: 'olympus', name: 'Mythic Olympus', icon: '⚡', genre: 'Greek Myth', cat: 'Mythic', hue: 50,
+  { id: 'olympus', iconImg: 'assets/worlds/olympus.png', name: 'Mythic Olympus', icon: '⚡', genre: 'Greek Myth', cat: 'Mythic', hue: 50,
     cur: 'Ambrosia', curIcon: '🍯', click: 'Offer Tribute', clickIcon: '🏺',
     gens: ['🏛️ Temple', '🦉 Oracle', '🐎 Pegasus', '🦸 Demigod', '🌊 Titan', '⚡ Olympian'],
     adj: 'Divine', perks: ['Pantheon', 'Golden Fleece', 'Thunderbolt'],
@@ -147,13 +147,13 @@ window.GAMES = [
     lore: 'Win the favor of the gods and claim a seat on Olympus.',
     chat: ['zeus is mad again', 'hydra grew 3 more heads', 'trading golden apples'] },
 
-  { id: 'samurai', name: 'Samurai Dynasty', icon: '🏯', genre: 'Feudal Japan', cat: 'Historical', hue: 355,
+  { id: 'samurai', iconImg: 'assets/worlds/samurai.png', name: 'Samurai Dynasty', icon: '🏯', genre: 'Feudal Japan', cat: 'Historical', hue: 355,
     cur: 'Ryo', curIcon: '💴', click: 'Train Katana', clickIcon: '🗡️',
     gens: ['🥋 Ashigaru', '🏹 Archer', '🥷 Ninja', '👺 Ronin', '⚔️ Daimyo', '🏯 Shogunate'],
     adj: 'Honed', perks: ['Bushido Code', 'Imperial Seal', 'Dragon Banner'],
     prestige: 'Honor', boss: 'Oni Warlord', twist: 'boss',
     lore: 'Unite the warring provinces under your banner.',
-    chat: ['duel at dawn?', 'ninja clan recruiting', 'cherry blossom event live'] },
+    chat: ['duel at dawn?', 'ninja clan duelling at dawn', 'cherry blossom event live'] },
 
   { id: 'wildwest', name: 'Wild West Frontier', icon: '🤠', genre: 'Western', cat: 'Historical', hue: 30,
     cur: 'Dollars', curIcon: '💵', click: 'Pan for Gold', clickIcon: '🥘',
@@ -187,7 +187,7 @@ window.GAMES = [
     lore: 'Balance the four elements and master the Nexus.',
     chat: ['fire vs water debate again', 'nexus surge!!', 'need earth runes'] },
 
-  { id: 'gladiator', name: 'Gladiator Arena', icon: '🏟️', genre: 'Arena', cat: 'Action', hue: 10,
+  { id: 'gladiator', iconImg: 'assets/worlds/gladiator.png', name: 'Gladiator Arena', icon: '🏟️', genre: 'Arena', cat: 'Action', hue: 10,
     cur: 'Glory', curIcon: '🏆', click: 'Fight', clickIcon: '🥊',
     gens: ['🧑 Recruit', '🛡️ Hoplite', '🔱 Retiarius', '🦁 Beast Tamer', '🐘 War Elephant', '👑 Champion'],
     adj: 'Veteran', perks: ['Ludus School', 'Emperor Favor', 'Laurel Crown'],
@@ -241,7 +241,39 @@ window.GAMES = [
     adj: 'Timeless', perks: ['Warden Order', 'Temporal Loop', 'Eternity Crown'],
     prestige: 'Epochs', boss: 'Paradox Beast', twist: 'season',
     lore: 'Guard the timeline from paradoxes. Every second counts.',
-    chat: ['wait didnt this already happen', 'rift opened in 1888', 'who broke the timeline'] }
+    chat: ['wait didnt this already happen', 'rift opened in 1888', 'who broke the timeline'] },
+
+  { id: 'coincask', name: 'Coin & Cask', icon: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="6.4" fill="#fbbf24" stroke="#78350f" stroke-width="1.6"/><circle cx="8" cy="8" r="2.8" fill="#78350f" opacity=".5"/></svg>', genre: 'Merchant Guild', cat: 'Historical', hue: 40,
+    cur: 'Coins', curIcon: '', click: 'Serve a customer', clickIcon: '🧾',
+    gens: ['🍋 Lemon stall', '🥖 Bakery', '⚒️ Smithy', '🍺 Tavern', '⚖️ Trading post', '🏛️ Guild hall'],
+    adj: 'Bustling', perks: ['Market stall', 'Trade charter', 'Guild charter'],
+    prestige: 'Reputation', boss: 'The tax collector', twist: 'golden',
+    lore: 'One stall, one pair of hands, and a street that is always thirsty.',
+    chat: ['sold out before noon again', 'the smith wants paying up front', 'anyone got a spare barrel'] },
+
+  { id: 'sparkforge', name: 'Sparkforge', icon: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2 4.6h11.2c-.6 1.6-1.8 2.4-3.6 2.4H8.2v1.6h2.6v1.4H5.2v-1.4h1.6V7H6.2C3.9 7 2.6 6 2 4.6z" fill="#cbd5e1"/><rect x="4.4" y="11.4" width="7.2" height="1.4" rx=".6" fill="#94a3b8"/></svg>', genre: 'Forge', cat: 'Fantasy', hue: 20,
+    cur: 'Sparks', curIcon: '', click: 'Strike the anvil', clickIcon: '🔨',
+    gens: ['🔨 Heavier hammer', '💨 Bellows', '⚒️ Steel head', '🧑‍🏭 Apprentice', '💧 Quench', '🏭 Forge crew'],
+    adj: 'Blistering', perks: ['Anvil rights', 'Forge lease', 'Masterwork seal'],
+    prestige: 'Renown', boss: 'The cold iron', twist: 'combo',
+    lore: 'One anvil, one hammer, and a rhythm worth keeping.',
+    chat: ['hit it while its hot', 'my arm is done', 'that combo tho'] },
+
+  { id: 'kiln', name: 'Kiln', icon: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.6 7.2c0-2.7 1.9-4.6 4.4-4.6s4.4 1.9 4.4 4.6v3.4c0 1.4-1.9 2.4-4.4 2.4s-4.4-1-4.4-2.4V7.2z" fill="#b45309"/><path d="M6 7.6c0-.9.9-1.5.9-2.4.9.7 1.9 1.5 1.9 2.6 0 .9-.7 1.5-1.4 1.5S6 8.5 6 7.6z" fill="#fb923c"/></svg>', genre: 'Pottery', cat: 'Historical', hue: 24,
+    cur: 'Pots', curIcon: '', click: 'Stoke the kiln', clickIcon: '',
+    gens: ['Taller kiln', 'Sifted clay', 'Draught door', 'Salt glaze', 'Second chamber', 'Master potter'],
+    adj: 'Smouldering', perks: ['Kiln rights', 'Clay seam', 'Royal warrant'],
+    prestige: 'Renown', boss: 'The cold snap', twist: 'combo',
+    lore: 'Every batch is a bet: the hotter it gets, the more it is worth, and the likelier it cracks.',
+    chat: ['banked at twelve, felt like a hero', 'cracked a nineteen, i need a minute', 'the odds are on the gauge, read them'] },
+
+  { id: 'mycel', name: 'Mycelium', icon: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 2c2.9 0 5.4 1.7 5.4 3.7 0 .7-.6 1.1-1.4 1.1H4c-.8 0-1.4-.4-1.4-1.1C2.6 3.7 5.1 2 8 2z" fill="#4ade80"/><path d="M6.4 6.9h3.2v3.4c0 1.1-.6 1.8-1.6 1.8s-1.6-.7-1.6-1.8z" fill="#e2e8f0"/><path d="M2 12.8c2-1.1 4-1.1 6 0s4 1.1 6 0" fill="none" stroke="#a7f3d0" stroke-width="1.1" stroke-linecap="round"/></svg>', genre: 'Fungal Grove', cat: 'Fantasy', hue: 145,
+    cur: 'Nutrients', curIcon: '', click: 'Seed a cell', clickIcon: '',
+    gens: ['Rich compost', 'Deep roots', 'Wide hyphae', 'Spore burst', 'Damp cellar', 'Mother spore'],
+    adj: 'Sprawling', perks: ['Spore jar', 'Old log', 'Elder grove'],
+    prestige: 'Seasons', boss: 'The dry rot', twist: 'golden',
+    lore: 'A bed of cells: every spore pays for the neighbours it touches, so the middle is worth more than the edge.',
+    chat: ['middle cell first, always', 'corners are a trap', 'chained the whole bed, look at it go'] }
 ];
 
 /* Combat + forge flavour per game:
@@ -293,7 +325,9 @@ window.GAME_GEAR = {
     // trade runs (sea and overland)
     tidebound: 'trade', merchant: 'trade', wildwest: 'trade', wasteland: 'trade', beastmaster: 'trade',
     // endless siege with ascension
-    ironforge: 'siege', feralwilds: 'siege', chronowardens: 'siege'
+    ironforge: 'siege', feralwilds: 'siege', chronowardens: 'siege',
+    // clickers
+    coincask: 'biz', sparkforge: 'tap', kiln: 'kiln', mycel: 'mycel'
   };
   window.GAMES.forEach((g) => { if (ENGINES[g.id]) g.engine = ENGINES[g.id]; });
 })();

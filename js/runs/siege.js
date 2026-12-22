@@ -1,8 +1,7 @@
 /* Engine: Endless Siege — tower defense with no last wave.
  * Two lanes merge into one road that ends at your core. Waves never stop and get
  * harder forever; towers and research have no level cap. From wave 10 you may
- * Ascend: the run ends and pays Ascension Shards, spent on a permanent tree that
- * also has no cap. Losing pays half the shards.
+ * Every tower and research line has no level cap; the run ends when the core falls.
  */
 (function () {
   'use strict';
@@ -34,24 +33,7 @@
     { k: 'regen', name: 'Regenerating', desc: 'Heal 3% per second' },
     { k: 'horde', name: 'Horde', desc: '60% more, weaker foes' }
   ];
-  /* Permanent ascension tree: every node has unlimited levels. */
-  const TREE = [
-    { k: 'might', icon: '⚔️', name: 'Runic Might', desc: '+15% tower damage', base: 2, g: 1.32 },
-    { k: 'chest', icon: '💰', name: 'War Chest', desc: '+75 starting gold', base: 1, g: 1.28 },
-    { k: 'walls', icon: '🧱', name: 'Deep Walls', desc: '+5 core HP', base: 2, g: 1.35 },
-    { k: 'haste', icon: '⚡', name: 'Quick Hands', desc: '+5% fire rate', base: 3, g: 1.4 },
-    { k: 'bounty', icon: '🪙', name: 'Bounty', desc: '+10% gold per kill', base: 3, g: 1.38 },
-    { k: 'warp', icon: '🌀', name: 'Warp Start', desc: 'Start 5 waves later, with gold to match', base: 6, g: 1.6 }
-  ];
-  const treeCost = (n, lv) => Math.ceil(n.base * Math.pow(n.g, lv));
   const resCost = (n, lv) => Math.ceil(n.base * Math.pow(n.g, lv));
-  function asc(host) {
-    const r = rs(host.id);
-    if (!r.asc) r.asc = { shards: 0, total: 0, count: 0, bestWave: 0, lv: {} };
-    return r.asc;
-  }
-  const shardsFor = (wave) => (wave < ASCEND_AT ? 0 : Math.floor(2 * Math.pow((wave - 5) / 5, 1.6)));
-  const warpGold = (waves) => Math.round(waves * 55 * Math.pow(1.07, waves));
 
   /* ---------- paths ---------- */
   function buildPath(lane) {
@@ -84,18 +66,21 @@
 
   function Siege(host) {
     this.h = host; this.d = host.d; this.G = host.G;
-    const m = (k) => host.metaLv(k), A = asc(host), a = (k) => A.lv[k] || 0;
-    this.A = A;
-    const th = window.runTheme(this.d.id, 'siege');
+    const m = (k) => host.metaLv(k);
+    // best wave lives on the run record now that the ascension tree is gone
+    const rec = host.run();
+    if (rec.bestWave == null) rec.bestWave = 0;
+    this.A = rec;
+    const th = window.runTheme(this.d.id, 'siege'); this.th = th;
     setLayout(th.layout || 0);
     this.core = th.core || 'the ' + this.d.gens[5].name;
     this.rnames = RESEARCH.map((n, i) => (th.research || [])[i] || n.name);
-    this.dmgMul = (1 + 0.08 * m('dmg')) * (1 + 0.15 * a('might')) * (1 + 0.05 * A.count) * host.prestigeBonus();
-    this.rateMul = 1 + 0.05 * a('haste');
-    this.goldMul = (1 + 0.08 * m('salvage')) * (1 + 0.1 * a('bounty'));
-    this.wave = 5 * a('warp');
-    this.gold = 180 + 40 * m('gold') + 75 * a('chest') + warpGold(this.wave);
-    this.lives = 20 + 2 * m('shield') + 5 * a('walls'); this.maxLives = this.lives;
+    this.dmgMul = (1 + 0.08 * m('dmg')) * host.prestigeBonus();
+    this.rateMul = 1;
+    this.goldMul = 1 + 0.08 * m('salvage');
+    this.wave = 0; this.barCd = 0; this.aiming = false;
+    this.gold = 180 + 40 * m('gold');
+    this.lives = 20 + 2 * m('shield'); this.maxLives = this.lives;
     this.res = { dmg: 0, rate: 0, vault: 0 };
     this.towers = []; this.foes = []; this.shots = []; this.fx = [];
     this.queue = []; this.spawnT = 0; this.breakT = 0; this.kills = 0; this.t = 0; this.cleared = true;
@@ -104,7 +89,6 @@
   }
 
   Siege.prototype.unlocked = function (i) { return !TOWERS[i].wave || this.wave >= TOWERS[i].wave; };
-  Siege.prototype.canAscend = function () { return this.wave >= ASCEND_AT && !this.over; };
   Siege.prototype.startWave = function () {
     if (this.queue.length || this.over) return;
     if (this.wave > this.startWaveNo && this.breakT > 0) {
@@ -116,23 +100,42 @@
     this.affix = w >= 12 && w % 10 !== 0 ? AFFIXES[(w * 7) % AFFIXES.length] : null;
     let n = Math.min(40, 6 + Math.floor(w * 1.5));
     if (this.affix && this.affix.k === 'horde') n = Math.round(n * 1.6);
-    for (let i = 0; i < n; i++) this.queue.push(w >= 3 && i % 3 === 2 ? 'f1' : w % 4 === 0 && i % 2 ? 'fast' : 'f0');
+    for (let i = 0; i < n; i++) {
+      const r = Math.random();
+      let kind = w >= 3 && i % 3 === 2 ? 'f1' : w % 4 === 0 && i % 2 ? 'fast' : 'f0';
+      if (w >= 12 && r < 0.10) kind = 'healer';
+      else if (w >= 9 && r < 0.22) kind = 'shielded';
+      else if (w >= 6 && r < 0.32) kind = 'splitter';
+      this.queue.push(kind);
+    }
     if (w % 10 === 0) for (let b = 0; b < 1 + Math.floor(w / 30); b++) this.queue.push('boss');
     for (const t of TOWERS) if (t.wave === w) this.h.text(W / 2, 120, `New tower unlocked: ${this.d.gens[+t.key[1]].name}`, '#86efac', 18, 2.2);
     const boss = w % 10 === 0;
     this.h.banner((boss ? 'BOSS WAVE ' : 'WAVE ') + w, boss ? this.d.boss + ' leads the assault!' : this.affix ? `${this.affix.name}: ${this.affix.desc}` : n + ' enemies incoming', boss ? '#ff6b6b' : this.affix ? '#fdba74' : '#93c5fd');
   };
+  /* Same family of bug as the tower defence, in its own shape: the enemy pool grows 15% a wave while the bounty
+     on a kill grew 6% - so the pool/bounty ratio rose 8.5% every wave, and by wave 12 the pool was 4.65x wave 1
+     against 2.0x the gold. A measured run died at wave 12 with 16 towers and 20 to 95 gold left, and never once
+     had the 220 spare the first research step costs: the tree that is supposed to make the siege endless was
+     unreachable for the whole run. The bounty now follows the pool at 0.65 of its growth - steeper than the 6%
+     it had, shallower than the pool, so each wave still asks more than the last. */
+  const BOUNTY = 0.65;
+  Siege.prototype.poolMul = function () { return Math.pow(1.15, this.wave - 1); };
   Siege.prototype.spawn = function (kind) {
-    const w = this.wave, s = Math.pow(1.15, w - 1), af = this.affix ? this.affix.k : '';
+    const w = this.wave, s = this.poolMul(), af = this.affix ? this.affix.k : '';
     const base = kind === 'boss' ? { sk: 'boss', hp: 900, speed: 28, h: 96, gold: 120, leak: 10 }
       : kind === 'f1' ? { sk: 'f1', hp: 80, speed: 40, h: 58, gold: 9, leak: 2, armor: 3 }
       : kind === 'fast' ? { sk: 'f0', hp: 14, speed: 105, h: 36, gold: 3, leak: 1 }
-      : { sk: 'f0', hp: 24, speed: 60, h: 44, gold: 4, leak: 1 };
+        : kind === 'shielded' ? { sk: 'f1', hp: 60, speed: 44, h: 56, gold: 11, leak: 2, shield: 85, tag: '🔷' }
+          : kind === 'healer' ? { sk: 'f1', hp: 70, speed: 38, h: 56, gold: 12, leak: 2, mend: 9, tag: '✚' }
+            : kind === 'splitter' ? { sk: 'f0', hp: 70, speed: 52, h: 50, gold: 8, leak: 1, split: true, tag: '🪓' }
+              : { sk: 'f0', hp: 24, speed: 60, h: 44, gold: 4, leak: 1 };
     let hp = base.hp * s * (af === 'horde' ? 0.7 : 1), speed = base.speed * (af === 'swift' ? 1.3 : 1);
     const armor = ((base.armor || 0) + (af === 'shield' ? 4 : 0)) * Math.sqrt(s);
-    const gold = Math.round(base.gold * Math.pow(1.06, w));
+    const gold = Math.round(base.gold * Math.pow(this.poolMul(), BOUNTY) * 1.06);
     const lane = kind === 'boss' ? (this.queue.length % 2) : (this.spawnN = (this.spawnN || 0) + 1) % 2;
-    this.foes.push({ kind, sk: base.sk, P: PATHS[lane], dist: -20, hp, max: hp, speed, h: base.h, gold, leak: base.leak, armor, regen: af === 'regen' ? 0.03 : 0, slow: 0, flash: 0, x: -50, y: 0 });
+    this.foes.push({ kind, sk: base.sk, P: PATHS[lane], dist: -20, hp, max: hp, speed, h: base.h, gold, leak: base.leak, armor, shield: (base.shield || 0) * s, mend: base.mend || 0, split: !!base.split, tag: base.tag,
+      regen: af === 'regen' ? 0.03 : 0, slow: 0, flash: 0, x: -50, y: 0 });
   };
 
   /* ---------- input ---------- */
@@ -142,6 +145,7 @@
   };
   Siege.prototype.pointer = function (type, x, y, e) {
     if (type !== 'down') return;
+    if (this.aiming) { this.aiming = false; this.barrage(x, y); return; }
     if (e && e.button === 2) { this.place = null; this.sel = null; return; }
     const [c, r] = this.cell(x, y);
     const t = this.towers.find((q) => q.c === c && q.r === r);
@@ -163,9 +167,9 @@
     const n = +e.key;
     if (n >= 1 && n <= TOWERS.length) { if (this.unlocked(n - 1)) { this.place = n - 1; this.sel = null; } }
     else if (e.code === 'KeyN' || e.code === 'Space') this.startWave();
+    else if (e.code === 'KeyB' && this.barCd <= 0) this.aiming = true;
     else if (e.code === 'KeyU' && this.sel) this.upgrade();
     else if (e.code === 'KeyS' && this.sel) this.sell();
-    else if (e.code === 'KeyA') this.ascend();
     else if (e.code === 'KeyZ') this.research('dmg');
     else if (e.code === 'KeyX') this.research('rate');
     else if (e.code === 'KeyC') this.research('vault');
@@ -189,8 +193,18 @@
     this.gold -= c; this.res[k]++;
     this.h.text(W / 2, 140, `${n.icon} ${this.rnames[RESEARCH.indexOf(n)]} → ${this.res[k]}`, '#fde68a', 17);
   };
-  Siege.prototype.ascend = function () { if (this.canAscend()) this.end(true); };
 
+  /* Your own hand on the field: a barrage you place yourself, so a wave that slips past the towers is
+     not just watched. 45s cooldown, and it hits everything in a wide circle. */
+  Siege.prototype.barrage = function (x, y) {
+    if (this.barCd > 0) return;
+    this.barCd = 45;
+    const r = 105, dmg = 40 + 12 * this.wave;
+    for (const f of this.foes) if (f.hp > 0 && Math.hypot(f.x - x, f.y - y) < r) this.hit(f, dmg, false, false, { x, y });
+    this.h.shake(10); this.h.flash(0.12);
+    for (let i = 0; i < 4; i++) setTimeout(() => this.h.burst(x + rand(-60, 60), y + rand(-40, 40), 18, '#fb923c', 240), i * 90);
+    this.h.text(x, y - 30, 'BARRAGE', '#fdba74', 18);
+  };
   Siege.prototype.toolbarHTML = function () {
     const d = this.d;
     return `<div class="tb-group">${TOWERS.map((tw, i) => `
@@ -203,16 +217,16 @@
         <div class="tb-sel" data-sel></div>
         <div class="tb-research">${RESEARCH.map((n, i) => `<button class="btn tiny" data-tool="r-${n.k}" title="${esc(n.desc)}"><span class="tb-key">${n.key}</span>${n.icon} ${esc(this.rnames[i])} <b data-rl></b><small data-rc></small></button>`).join('')}</div>
         <button class="tb-card wide" data-tool="wave"><span class="tb-key">N</span><b>⏩ Next wave</b><small data-wv></small></button>
-        <button class="tb-card wide ult" data-tool="ascend"><span class="tb-key">A</span><b>✨ Ascend</b><small data-as></small></button>
+        <button class="tb-card wide ab" data-tool="bar"><span class="tb-key">B</span><b>💥 Barrage</b><small data-bar></small><i class="tb-cd" data-barcd></i></button>
       </div>`;
   };
   Siege.prototype.tool = function (t) {
     if (/^t\d$/.test(t)) { const i = +t[1]; if (this.unlocked(i)) { this.place = this.place === i ? null : i; this.sel = null; } }
     if (t === 'wave') this.startWave();
-    if (t === 'ascend') this.ascend();
     if (t === 'up') this.upgrade();
     if (t === 'sell') this.sell();
     if (t.startsWith('r-')) this.research(t.slice(2));
+    if (t === 'bar' && this.barCd <= 0) this.aiming = true;
   };
   Siege.prototype.toolbarUpdate = function (tb) {
     tb.querySelectorAll('[data-tool^="t"]').forEach((b) => {
@@ -224,12 +238,17 @@
       const n = RESEARCH.find((x) => 'r-' + x.k === b.dataset.tool), c = resCost(n, this.res[n.k]);
       b.disabled = this.gold < c; b.querySelector('[data-rl]').textContent = 'Lv ' + this.res[n.k]; b.querySelector('[data-rc]').textContent = '🪙 ' + E.fmt(c);
     });
+    const bar = tb.querySelector('[data-tool="bar"]');
+    if (bar) {
+      bar.disabled = this.barCd > 0;
+      bar.classList.toggle('aiming', this.aiming);
+      const b1 = bar.querySelector('[data-bar]'), txt = this.aiming ? 'click the path' : this.barCd > 0 ? 'ready in ' + Math.ceil(this.barCd) + 's' : 'blast a circle, 45s';
+      if (b1.textContent !== txt) b1.textContent = txt;
+      const cd = bar.querySelector('[data-barcd]'); if (cd) cd.style.height = (this.barCd / 45 * 100) + '%';
+    }
     const wv = tb.querySelector('[data-tool="wave"]');
     wv.disabled = this.queue.length > 0;
     wv.querySelector('[data-wv]').textContent = this.queue.length ? 'Wave in progress' : this.wave === this.startWaveNo ? 'Start the first wave' : this.foes.length ? 'Stack it now for bonus gold' : `Auto in ${Math.ceil(this.breakT)}s · early bonus`;
-    const as = tb.querySelector('[data-tool="ascend"]');
-    as.disabled = !this.canAscend();
-    as.querySelector('[data-as]').textContent = this.canAscend() ? `Cash in now: +${shardsFor(this.wave)} shards` : `Available from wave ${ASCEND_AT}`;
     const sel = tb.querySelector('[data-sel]');
     const sig = this.sel ? this.sel.type + ':' + this.sel.lv + ':' + (this.gold >= this.upCost(this.sel)) : 'none';
     if (sel.dataset.sig !== sig) {
@@ -254,6 +273,7 @@
   Siege.prototype.update = function (dt) {
     if (this.over) return;
     this.t += dt;
+    this.barCd = Math.max(0, this.barCd - dt);
     if (!this.queue.length && !this.foes.length && this.wave > this.startWaveNo) {
       if (!this.cleared) {
         this.cleared = true;
@@ -309,53 +329,77 @@
       }
     }
     this.shots = this.shots.filter((s) => !s.done);
+    for (const f of this.foes) if (f.mend) for (const o of this.foes) if (o !== f && o.hp > 0 && o.hp < o.max && Math.abs(o.dist - f.dist) < 90) o.hp = Math.min(o.max, o.hp + f.mend * dt);
     for (const f of this.foes) if (f.hp <= 0 && !f.leaked && !f.paid) {
       f.paid = true; this.kills++;
       const g = Math.round(f.gold * this.goldMul); this.gold += g;
       this.h.text(f.x, f.y - 30, '+' + g, '#fde68a', 13);
-      this.h.burst(f.x, f.y, f.kind === 'boss' ? 90 : 14, f.kind === 'boss' ? '#fde68a' : '#fdba74', f.kind === 'boss' ? 420 : 180);
+      this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.sk, f.h, { fromX: CORE.c * T + T, boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#fdba74', flip: f.x < CORE.c * T + T });
       if (f.kind === 'boss') { this.h.banner('BOSS SLAIN', 'The siege goes on…', '#fde68a'); this.h.shake(20); }
+      if (f.split) { // a splitter breaks into two fast ones on the same spot
+        for (let k = 0; k < 2; k++) {
+          this.foes.push({ kind: 'fast', sk: 'f0', P: f.P, dist: f.dist, hp: f.max * 0.3, max: f.max * 0.3, speed: 108, h: 34, gold: 2, leak: 1, armor: 0, shield: 0, slow: 0, flash: 0, x: f.x, y: f.y });
+        }
+        this.h.text(f.x, f.y - 44, 'SPLITS', '#fdba74', 13);
+      }
     }
     this.foes = this.foes.filter((f) => f.hp > 0);
     for (const x of this.fx) x.life -= dt;
     this.fx = this.fx.filter((x) => x.life > 0);
     if (this.lives <= 0) this.end(false);
   };
-  Siege.prototype.hit = function (f, dmg, quiet, pierce) {
-    const d = pierce ? dmg : Math.max(dmg * 0.25, dmg - (f.armor || 0));
+  Siege.prototype.hit = function (f, dmg, quiet, pierce, src) {
+    let d = pierce ? dmg : Math.max(dmg * 0.25, dmg - (f.armor || 0));
+    if (f.shield > 0) { // a shield takes the damage first and breaks visibly
+      const soak = Math.min(f.shield, d); f.shield -= soak; d -= soak;
+      if (f.shield <= 0) this.h.burst(f.x, f.y - f.h * 0.5, 12, '#93c5fd', 200);
+    }
     f.hp -= d; f.flash = 0.08;
-    if (!quiet && Math.random() < 0.4) this.h.text(f.x + rand(-10, 10), f.y - f.h * 0.6, E.fmt(Math.round(d)), '#fff', 12, 0.6);
+    if (!quiet) this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.random() < 0.55 ? E.fmt(Math.round(d)) : null, { color: '#fff', size: 12 });
   };
   Siege.prototype.end = function (ascended) {
     if (this.over) return;
     this.over = true;
-    const A = this.A, full = shardsFor(this.wave), shards = ascended ? full : Math.floor(full / 2);
-    A.shards += shards; A.total += shards; if (ascended) A.count++;
-    const newBest = this.wave > A.bestWave; if (newBest) A.bestWave = this.wave;
+
+    const newBest = this.wave > this.A.bestWave; if (newBest) { this.A.bestWave = this.wave; if (window.Engine && window.Engine.save) window.Engine.save(); }
     E.save();
     const score = Math.round(Math.pow(this.wave, 1.5) * 40 + this.kills * 4);
-    this.h.banner(ascended ? 'ASCENDED' : (this.core + ' has fallen').toUpperCase(), ascended ? `+${shards} Ascension shards` : '', ascended ? '#fde68a' : '#f87171');
-    setTimeout(() => this.h.finish({ win: ascended, title: ascended ? 'ASCENDED' : 'DEFEAT', score,
-      sub: ascended ? `You ascended at wave ${this.wave}. The siege will be waiting.` : `Overrun on wave ${this.wave}.${newBest ? ' New highest wave!' : ''}`,
-      extra: `+${shards} ✨ Ascension shards${ascended ? '' : ' (half, because the forge fell)'} · spend them in the tree on the menu`,
-      lines: [['Wave reached', this.wave + (newBest ? ' (best)' : '')], ['Highest wave ever', A.bestWave], ['Enemies slain', this.kills], ['Towers built', this.towers.length],
-        ['Strongest tower', 'Lv ' + Math.max(0, ...this.towers.map((t) => t.lv))], ['Ascensions', A.count]] }), 1400);
+    this.h.banner(ascended ? 'THE SIEGE HOLDS' : (this.core + ' has fallen').toUpperCase(), ascended ? 'you walked away with it standing' : '', ascended ? '#fde68a' : '#f87171');
+    setTimeout(() => this.h.finish({ win: ascended, title: ascended ? 'SIEGE HELD' : 'DEFEAT', score,
+      sub: ascended ? `You held to wave ${this.wave}. The siege will be waiting.` : `Overrun on wave ${this.wave}.${newBest ? ' New highest wave!' : ''}`,
+      lines: [['Wave reached', this.wave + (newBest ? ' (best)' : '')], ['Highest wave ever', this.A.bestWave], ['Enemies slain', this.kills], ['Towers built', this.towers.length],
+        ['Strongest tower', 'Lv ' + Math.max(0, ...this.towers.map((t) => t.lv))]] }), 1400);
   };
   Siege.prototype.giveUp = function () { this.end(false); };
 
   /* ---------- drawing ---------- */
   Siege.prototype.draw = function (ctx) {
-    const h = this.h, hue = this.d.hue;
+    const h = this.h, hue = this.d.hue, th = this.th || {};
+    const roadHue = th.roadHue != null ? th.roadHue : hue;
     h.drawBg(0.55, false, 3);
-    ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
+    // the world's own ground under the siege
+    if (th.tint) {
+      const n = parseInt(String(th.tint).slice(1), 16);
+      ctx.fillStyle = `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${th.tintA != null ? th.tintA : 0.45})`;
+      ctx.fillRect(0, 0, W, ROWS * T);
+      const deco = th.deco;
+      for (let i = 0; i < 40; i++) {
+        const x = ((i * 89 + this.t * 14 * (0.4 + (i % 5) * 0.2)) % (W + 40)) - 20;
+        const y = 20 + ((i * 71) % 500) + Math.sin(this.t * 0.8 + i) * 14;
+        if (deco === 'sparks') { ctx.fillStyle = `rgba(255,${150 + (i % 4) * 20},70,${0.12 + (i % 3) * 0.06})`; ctx.beginPath(); ctx.arc(x, y, 1.4 + (i % 2), 0, Math.PI * 2); ctx.fill(); }
+        else if (deco === 'leaves') { ctx.fillStyle = `rgba(150,220,130,${0.10 + (i % 4) * 0.04})`; ctx.fillRect(x, y, 4, 2); }
+        else if (deco === 'motes') { ctx.fillStyle = `rgba(190,160,255,${0.10 + (i % 4) * 0.05})`; ctx.beginPath(); ctx.arc(x, y, 1 + (i % 2), 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+    ctx.strokeStyle = th.tint ? 'rgba(255,255,255,.035)' : 'rgba(255,255,255,.05)'; ctx.lineWidth = 1;
     for (let c = 0; c <= COLS; c++) { ctx.beginPath(); ctx.moveTo(c * T, T); ctx.lineTo(c * T, 540); ctx.stroke(); }
     for (let r = 1; r <= ROWS; r++) { ctx.beginPath(); ctx.moveTo(0, r * T); ctx.lineTo(W, r * T); ctx.stroke(); }
     // roads: dark bed, warm stone, marching dashes
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const road = (P) => { ctx.beginPath(); P.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); };
     ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = T * 0.86; PATHS.forEach(road);
-    ctx.strokeStyle = `hsla(${hue},45%,32%,.55)`; ctx.lineWidth = T * 0.7; PATHS.forEach(road);
-    ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${hue},90%,75%,.55)`; ctx.lineWidth = 3; PATHS.forEach(road);
+    ctx.strokeStyle = `hsla(${roadHue},45%,32%,.55)`; ctx.lineWidth = T * 0.7; PATHS.forEach(road);
+    ctx.setLineDash([10, 14]); ctx.lineDashOffset = -this.t * 40; ctx.strokeStyle = `hsla(${roadHue},90%,75%,.55)`; ctx.lineWidth = 3; PATHS.forEach(road);
     ctx.restore();
     // core: the forge heart, pulsing, with an HP bar
     const cx = CORE.c * T + T, cy = CORE.r * T + T / 2, pulse = 1 + 0.05 * Math.sin(this.t * 3);
@@ -363,7 +407,7 @@
     g.addColorStop(0, 'rgba(255,170,60,.55)'); g.addColorStop(1, 'rgba(255,90,20,0)');
     ctx.fillStyle = g; ctx.fillRect(cx - 120, cy - 140, 240, 240);
     h.sprite('u5', cx, cy + 40, 110 * pulse, { glow: 'rgba(255,140,40,.9)', glowSize: 30 });
-    h.bar(cx - 50, cy - 86, 100, 10, this.lives / this.maxLives, '#dc2626', '#f97316', `${Math.max(0, this.lives)} / ${this.maxLives}`);
+    h.anim.bar(this, cx - 50, cy - 86, 100, 10, this.lives / this.maxLives, '#dc2626', '#f97316', `${Math.max(0, this.lives)} / ${this.maxLives}`);
     // lane gates
     for (const L of LANES) { const [c, r] = L[0]; ctx.fillStyle = 'rgba(248,113,113,.3)'; if (c < 0) ctx.fillRect(0, r * T, 8, T); else ctx.fillRect(c * T, 0, T, 8); }
     // placement preview
@@ -389,8 +433,10 @@
     // enemies
     for (const f of this.foes.slice().sort((a, b) => a.y - b.y)) {
       if (f.dist < 0) continue;
-      h.sprite(f.sk, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : f.kind === 'fast' ? 'saturate(1.8) brightness(1.2)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.regen ? 'rgba(74,222,128,.7)' : null, glowSize: 22 });
-      h.bar(f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
+      if (f.tag) h.label(f.tag, f.x, f.y - f.h * 0.7, 12, '#e2e8f0', 'center');
+      if (f.shield > 0) { ctx.save(); ctx.strokeStyle = 'rgba(147,197,253,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(f.x, f.y + f.h * 0.2, f.h * 0.5, f.h * 0.55, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+      h.anim.sprite(f.sk, f, f.x, f.y + f.h * 0.4, f.h, { flash: f.flash, tint: f.slow > 0 ? 'hue-rotate(160deg) saturate(1.6)' : f.kind === 'fast' ? 'saturate(1.8) brightness(1.2)' : null, glow: f.kind === 'boss' ? 'rgba(255,60,60,.8)' : f.regen ? 'rgba(74,222,128,.7)' : null, glowSize: 22 });
+      h.anim.bar(f, f.x - 18, f.y - f.h * 0.65, 36, 4, f.hp / f.max, '#ef4444', '#f97316');
     }
     // projectiles + fx
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -409,39 +455,20 @@
     if (this.affix) x += h.pill(`⚠ ${this.affix.name}`, x, 16, '#fdba74') + 8;
     x += h.pill(`☠ ${this.kills}`, x, 16) + 8;
     x += h.pill(`🏆 Best wave ${this.A.bestWave}`, x, 16, '#c4b5fd') + 8;
-    if (this.canAscend()) h.pill(`✨ Ascend now: +${shardsFor(this.wave)}`, x, 16, '#fde68a');
     if (this.wave === this.startWaveNo) h.label('Build towers (keys 1–5), then press N to start the siege', W / 2, 92, 16, '#e5e7eb', 'center');
   };
 
   /* ---------- engine registration + ascension tree on the menu ---------- */
   window.RunEngines.siege = {
     label: 'Endless Siege', icon: '♾️', endless: true,
-    goal: (d) => `The siege never ends. Hold ${window.runTheme(d.id, 'siege').core || 'the ' + d.gens[5].name} against ${d.boss}'s waves for as long as you can. Towers and research have no level cap. From wave ${ASCEND_AT} you can Ascend to cash the run in for shards that make every later run stronger.`,
-    controls: ['<kbd>1</kbd>–<kbd>5</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade (no cap), <kbd>S</kbd> sell', '<kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd> research', '<kbd>N</kbd> next wave · <kbd>A</kbd> ascend · <kbd>P</kbd> pause'],
+    goal: (d) => `The siege never ends. Hold ${window.runTheme(d.id, 'siege').core || 'the ' + d.gens[5].name} against ${d.boss}'s waves for as long as you can. Towers and research have no level cap.`,
+    controls: ['<kbd>1</kbd>–<kbd>5</kbd> pick tower, click to build', 'Click a tower: <kbd>U</kbd> upgrade (no cap), <kbd>S</kbd> sell', '<kbd>Z</kbd><kbd>X</kbd><kbd>C</kbd> research', '<kbd>N</kbd> next wave · <kbd>P</kbd> pause'],
     meta: (G) => [
       { k: 'gold', name: 'Supply Cache', icon: '📦', desc: '+40 starting gold', base: 100, max: Infinity },
       { k: 'dmg', name: 'Temper ' + G[1] + 's', icon: G[2], desc: '+8% tower damage', base: 180, max: Infinity },
       { k: 'shield', name: 'Ramparts', icon: G[4], desc: '+2 core HP', base: 140, max: Infinity },
       { k: 'salvage', name: G[7] + ' Salvage', icon: G[8], desc: '+8% gold per kill', base: 200, max: Infinity }
     ],
-    menuExtra: (host) => {
-      const A = asc(host), lv = (k) => A.lv[k] || 0;
-      return `<div class="asc-tree">
-        <div class="asc-head">✨ Ascension · <b>${E.fmt(A.shards)}</b> shards · ${A.count} ascension${A.count === 1 ? '' : 's'} (+${A.count * 5}% damage) · best wave <b>${A.bestWave}</b></div>
-        <div class="asc-grid">${TREE.map((n) => {
-          const c = treeCost(n, lv(n.k));
-          return `<button class="asc-node" data-asc="${n.k}" ${A.shards < c ? 'disabled' : ''}><b>${n.icon} ${esc(n.name)} <span>Lv ${lv(n.k)}</span></b><small>${esc(n.desc)}</small><span class="cost">✨ ${E.fmt(c)}</span></button>`;
-        }).join('')}</div>
-        ${lv('warp') ? `<div class="muted small">Warp Start: your next run begins at wave ${5 * lv('warp') + 1}.</div>` : ''}
-      </div>`;
-    },
-    menuBind: (host, ov) => {
-      ov.querySelectorAll('[data-asc]').forEach((b) => b.onclick = () => {
-        const A = asc(host), n = TREE.find((x) => x.k === b.dataset.asc), lv = A.lv[n.k] || 0, c = treeCost(n, lv);
-        if (A.shards < c) return;
-        A.shards -= c; A.lv[n.k] = lv + 1; E.save(); host.menu();
-      });
-    },
     create: (host) => new Siege(host)
   };
 })();

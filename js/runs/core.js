@@ -6,7 +6,15 @@
 (function () {
   'use strict';
   const E = window.Engine;
-  const W = 960, H = 540;
+  /* The field keeps its 960 wide logic and grows taller on a narrow screen, so a phone gets a tall
+     playfield instead of a letterbox strip. The lane engines size their actors from H, so the same
+     change makes units and mobs larger there without touching their numbers. */
+  const NARROW = (window.innerWidth || 960) < 620;
+  let W = 960, H = NARROW ? 720 : 540;
+  /* The clickers lay out to the screen instead of to a fixed 960-wide scene: on a phone the field is the
+     viewport's own width, so the press target is a real size in the hand and the type is readable. Every
+     other engine keeps the fixed field it was tuned for. */
+  const FLUID = { tap: 1, biz: 1, kiln: 1, mycel: 1 };
   /** Backing-store scale: the canvas is drawn at screen resolution so sprites and art stay sharp. */
   const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -28,7 +36,9 @@
     if (!s.runs || typeof s.runs !== 'object') s.runs = { best: 0, plays: 0, wins: 0, level: 1, maxLevel: 1, meta: {}, last: null };
     return s.runs;
   }
-  function metaCost(m, lvl) { return Math.ceil(m.base * Math.pow(2.1, lvl)); }
+  /* Upgrades never stop. The curve keeps each level meaningful without making the tenth cost a week:
+   every level costs 1.75x the last, so early levels come fast and later ones are a real decision. */
+  function metaCost(m, lvl) { return Math.ceil(m.base * Math.pow(1.75, lvl)); }
 
   /** Game speed: the simulation runs this many fixed steps per frame. */
   const SPEEDS = [1, 2, 5], SPEED_KEY = 'realmhub.speed';
@@ -36,8 +46,9 @@
     this.d = def; this.id = def.id; this.hooks = hooks || {};
     this.eng = window.RunEngines[def.engine];
     this.G = window.GAME_GEAR[def.id];
+    const fluid = !!FLUID[def.engine];
     root.innerHTML = `
-      <div class="run-stage">
+      <div class="run-stage${fluid ? ' fluid' : ''}">
         <canvas width="${W * DPR}" height="${H * DPR}"></canvas>
         <div class="run-overlay"></div>
         <div class="run-hud-btns"><button class="btn tiny speed" data-act="speed" title="Game speed (F)"></button><button class="btn tiny" data-act="pause" title="Pause (P)">⏸ Pause</button></div>
@@ -46,8 +57,16 @@
     this.root = root;
     this.canvas = root.querySelector('canvas');
     this.ctx = this.canvas.getContext('2d');
+    this.fluid = fluid;
+    window.RunHost.field = () => ({ w: W, h: H });
     this.overlay = root.querySelector('.run-overlay');
     this.toolbar = root.querySelector('.run-toolbar');
+    /* The field's coordinate system. Every engine sizes its actors, keeps and lane from this one
+       object, so a size is either a grid fraction or a number that does not belong. */
+    this.grid = window.RunGrid ? window.RunGrid.make(W, H, NARROW) : null;
+    /* Dev only, behind the same flag as the grid overlay: the balance harness plays real runs through this
+       handle. No flag, no handle, and a player never has one. */
+    if (this.grid && this.grid.debug) window.__H = this;
     this.state = 'menu'; this.inst = null; this.t = 0;
     this.speed = SPEEDS.includes(+localStorage.getItem(SPEED_KEY)) ? +localStorage.getItem(SPEED_KEY) : 1;
     this.showSpeed();
@@ -85,9 +104,8 @@
   };
   Host.prototype.run = function () { return rs(this.id); };
   Host.prototype.metaLv = function (k) { return this.run().meta[k] || 0; };
-  Host.prototype.owned = function (tier) { return E.st(this.id).gens[tier] || 0; };
-  /** Bonus multiplier from recruits of a tier in the Camp: +1% each, up to +200%. */
-  Host.prototype.recruitBonus = function (tier) { return 1 + Math.min(2, this.owned(tier) * 0.01); };
+  Host.prototype.owned = function (tier) { return 1; };
+  Host.prototype.recruitBonus = function (tier) { return 1; };
   Host.prototype.prestigeBonus = function () { return 1 + 0.1 * E.st(this.id).pts; };
 
   /* ---------- input ---------- */
@@ -126,6 +144,8 @@
     this.root.querySelector('[data-act="speed"]').onclick = () => this.cycleSpeed();
     this.root.querySelector('[data-act="pause"]').onclick = () => (this.state === 'play' ? this.pause() : this.state === 'paused' && this.resume());
     this.toolbar.addEventListener('click', (e) => {
+      const up = e.target.closest('[data-uup]');
+      if (up && this.state === 'play' && this.inst.upgradeUnit) { this.inst.upgradeUnit(+up.dataset.uup); return; }
       const b = e.target.closest('[data-tool]');
       if (b && this.state === 'play' && this.inst.tool) this.inst.tool(b.dataset.tool, b);
     });
@@ -203,7 +223,8 @@
         <div class="result-sub">${esc(res.sub || (res.win ? 'Level ' + r.level + ' cleared!' : 'Your run has ended.'))}</div>
         <div class="result-score">${E.fmt(score)}<small>score</small>${newBest ? '<span class="newbest">NEW BEST</span>' : ''}</div>
         <div class="result-lines">${(res.lines || []).map(([a, b]) => `<span>${esc(a)}</span><b>${esc(b)}</b>`).join('')}</div>
-        <div class="result-reward">+${E.fmt(reward)} ${d.curIcon} ${esc(d.cur)} added to your camp${res.win && r.maxLevel > r.level ? ` · Level ${r.maxLevel} unlocked` : ''}</div>
+        <div class="result-reward">+${E.fmt(reward)} ${d.curIcon} ${esc(d.cur)} earned this run${res.win && r.maxLevel > r.level ? ` · Level ${r.maxLevel} unlocked` : ''}</div>
+        ${res.win ? `<div class="result-reward unlock">⚡ This world's troops now open ${Math.min(9, r.wins) * 15}s earlier (${r.wins} ${r.wins === 1 ? 'win' : 'wins'} here)</div>` : ''}
         ${res.extra ? `<div class="result-reward asc">${esc(res.extra)}</div>` : ''}
         <div class="row center">
           ${res.win && r.maxLevel > r.level ? `<button class="btn primary" data-act="next">Next level ▶</button>` : ''}
@@ -220,8 +241,21 @@
   /* ---------- frame ---------- */
   Host.prototype.frame = function (dt) {
     const ctx = this.ctx;
+    /* a fluid engine draws in the viewport's own units, so a phone gets a real-sized target and readable
+       type instead of a 960-wide scene shrunk into a strip */
+    if (this.fluid) {
+      const cw = Math.round(this.canvas.clientWidth), ch = Math.round(this.canvas.clientHeight);
+      if (cw > 0 && ch > 0 && (cw !== W || ch !== H)) {
+        W = cw; H = ch;
+        this.canvas.width = Math.round(W * DPR);
+        this.canvas.height = Math.round(H * DPR);
+      }
+    }
     if (this.state === 'play') {
-      for (let i = 0; i < this.speed && this.state === 'play'; i++) { this.t += dt; this.inst.update(dt); this.updateFx(dt); }
+      // hit-stop: the world nearly stops for a few frames, so the blow reads
+      if (this.stop > 0) this.stop = Math.max(0, this.stop - dt);
+      const sdt = this.stop > 0 ? dt * 0.16 : dt;
+      for (let i = 0; i < this.speed && this.state === 'play'; i++) { this.t += sdt; this.inst.update(sdt); this.updateFx(sdt); }
       if (this.state === 'play' && this.inst.toolbarUpdate) this.inst.toolbarUpdate(this.toolbar);
     }
     else if (this.state === 'end' || this.state === 'paused') this.updateFx(dt * (this.state === 'paused' ? 0 : 1));
@@ -229,6 +263,12 @@
     ctx.save();
     if (this.fx.shake > 0) ctx.translate(rand(-1, 1) * this.fx.shake * 0.5, rand(-1, 1) * this.fx.shake * 0.5);
     if (this.inst) this.inst.draw(ctx); else this.drawBg(0.6);
+    if (this.grid && this.grid.debug) { // dev only: ?grid=1
+      // the field is scaled to fit its box, so the overlay needs the field-to-screen ratio to stay legible
+      const rect = this.canvas ? this.canvas.getBoundingClientRect() : null;
+      this.grid.tscale = rect && rect.width ? Math.max(1, W / rect.width) : 1;
+      window.RunGrid.draw(ctx, this.grid);
+    }
     this.anim.draw(ctx);
     this.drawFx(ctx);
     ctx.restore();
@@ -259,20 +299,35 @@
     }
     if (dark) { ctx.fillStyle = `rgba(5,7,14,${dark})`; ctx.fillRect(0, 0, W, H); }
   };
-  const FALLBACK = { f0: '👺', f1: '👹', boss: '💀' };
+  /* The keeps ship as generated PNGs while every other sprite is WebP, so their lookup tries both. Only keys
+     that start with keep_ pay for the second attempt, so no other sprite asks the server for a 404. */
+  function keepImg(id, key) {
+    return img(`assets/sprites/${id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`)
+      || img(`assets/sprites/${id}/${key}.png`) || img(`assets/sprites/_pack/${key}.png`);
+  }
+  const FALLBACK = { f0: '👺', f1: '👹', f2: '🐜', f3: '🧬', f4: '🦍', boss: '💀', castle: '🏰', castle2: '🏰', castle3: '🏚️' };
   /** Draw a sprite bottom-centred at (x, y) with height h. */
   /** Width-to-height ratio of a sprite once loaded (an estimate until then). */
   Host.prototype.aspect = function (key) {
-    const im = img(`assets/sprites/${this.id}/${key}.webp`);
+    /* The same fallback chain sprite() draws with: a world's own art, then the shared pack. Without the pack
+       lookup a shared missile reported 0.8 for a 4.3:1 arrow and every shot was drawn five times too long. */
+    const im = key.indexOf('keep_') === 0 ? keepImg(this.id, key)
+      : img(`assets/sprites/${this.id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`);
     return im ? im.width / im.height : 0.8;
   };
   // which unit the player steers in arena and dungeon runs (default: the first)
   const HERO_TIER = { emberfall: 3 };
   Host.prototype.heroTier = function () { return HERO_TIER[this.id] || 0; };
+  /** Is this sprite's art on disk and loaded? (used to fall back to drawn geometry while art loads) */
+  Host.prototype.hasArt = function (key) { return !!(key.indexOf('keep_') === 0 ? keepImg(this.id, key)
+    : img(`assets/sprites/${this.id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`)); };
   Host.prototype.sprite = function (key, x, y, h, o) {
     o = o || {};
     const ctx = this.ctx;
-    let src = `assets/sprites/${this.id}/${key}.webp`, im = img(src);
+    let src = `assets/sprites/${this.id}/${key}.webp`, im = key.indexOf('keep_') === 0 ? keepImg(this.id, key) : img(src);
+    // a world that has no art for this key borrows the shared pack, then the base key (a tower's tier art falls back to its base)
+    if (!im && failed(src)) { const shared = img(`assets/sprites/_pack/${key}.webp`); if (shared) im = shared; }
+    if (!im && failed(src) && key.indexOf('_') > 0) { const base = key.replace(/_[^_]+$/, ''); const b = img(`assets/sprites/${this.id}/${base}.webp`) || img(`assets/sprites/_pack/${base}.webp`); if (b) im = b; }
     if (!im && key === 'hero' && failed(src)) im = img(`assets/sprites/${this.id}/u2.webp`);
     ctx.save();
     ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
@@ -310,6 +365,39 @@
     ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(s, x, y);
     ctx.fillStyle = color || '#fff'; ctx.fillText(s, x, y);
   };
+  /* A hint drawn inside the field. On a full-width stage it draws at the size it is given, one line.
+     On a phone-sized stage the whole 960-wide field is squeezed into a third of the screen, so a hint
+     sized in logic pixels lands at six screen pixels; there it sizes itself from the screen instead
+     and wraps, so it stays readable and never runs to the field edge. */
+  Host.prototype.hint = function (s, x, y, size, color, align) {
+    const ctx = this.ctx;
+    const rect = this.canvas.getBoundingClientRect ? this.canvas.getBoundingClientRect() : null;
+    const sc = Math.max(0.2, ((rect && rect.width) || W) / W); // logic px -> screen px
+    let sz = sc < 0.62 ? Math.min(Math.round((size || 14) * 1.9), Math.round(13 / sc)) : (size || 14);
+    /* The speed and pause buttons own the top-right corner of the stage in screen pixels, so a hint
+       that sat at the same logic height ran underneath them. On a small stage it drops below them. */
+    if (sz !== (size || 14)) y = Math.max(y, 126);
+    const maxW = align === 'center' ? W - 48 : W - x - 24;
+    ctx.font = `800 ${sz}px system-ui`;
+    const lines = []; let cur = '';
+    for (const word of String(s).split(' ')) {
+      const next = cur ? cur + ' ' + word : word;
+      if (cur && ctx.measureText(next).width > maxW) { lines.push(cur); cur = word; } else cur = next;
+    }
+    if (cur) lines.push(cur);
+    /* A wrap that strands one short token - an arrow, a word - reads as a mistake. It joins the line
+       above and that line steps down a point or two to hold it. */
+    while (lines.length > 1 && lines[lines.length - 1].length <= 6) {
+      const tail = lines.pop(), joined = lines[lines.length - 1] + ' ' + tail;
+      let k = sz;
+      ctx.font = `800 ${k}px system-ui`;
+      while (k > 9 && ctx.measureText(joined).width > maxW) { k -= 1; ctx.font = `800 ${k}px system-ui`; }
+      if (k < Math.round(sz * 0.85)) { lines.push(tail); break; } // it would shrink the whole hint: leave the wrap
+      lines[lines.length - 1] = joined; sz = k;
+    }
+    const lh = Math.round(sz * 1.26), top = y - ((lines.length - 1) * lh) / 2;
+    for (let i = 0; i < lines.length; i++) this.label(lines[i], x, top + i * lh, sz, color, align);
+  };
   Host.prototype.pill = function (s, x, y, color) {
     const ctx = this.ctx;
     ctx.font = '800 13px system-ui'; const w = ctx.measureText(s).width + 20;
@@ -333,8 +421,16 @@
     if (this.fx.texts.length > 70) this.fx.texts.shift();
   };
   Host.prototype.shake = function (n) { this.fx.shake = Math.max(this.fx.shake, n); };
+  /** Freeze the simulation for a beat so a heavy hit lands. Seconds of game time. */
+  Host.prototype.hitStop = function (s) { this.stop = Math.max(this.stop || 0, s); };
   Host.prototype.flash = function (n) { this.fx.flash = Math.max(this.fx.flash, n); };
-  Host.prototype.banner = function (title, sub, color) { this.fx.banner = { title, sub, color, life: 2.2 }; };
+  /* Banners have a priority: a big moment keeps the band for its two seconds instead of being replaced
+     by the next thing that happens in the same frame. Everything defaults to 1. */
+  Host.prototype.banner = function (title, sub, color, pri) {
+    const cur = this.fx.banner;
+    if (cur && (cur.pri || 1) > (pri || 1)) return;
+    this.fx.banner = { title, sub, color, life: 2.2, pri: pri || 1 };
+  };
   Host.prototype.updateFx = function (dt) {
     const f = this.fx;
     this.anim.update(dt);
@@ -361,17 +457,83 @@
   Host.prototype.drawBanner = function (ctx) {
     const b = this.fx.banner; if (!b) return;
     const a = Math.min(1, b.life * 2, (2.2 - b.life) * 6), y = H * 0.34;
+    const rect = this.canvas.getBoundingClientRect ? this.canvas.getBoundingClientRect() : null;
+    const sc = Math.max(0.2, ((rect && rect.width) || W) / W);
+    const small = sc < 0.62;                 // the field squeezed into a phone-sized stage
+    /* A phone squeezes the 960-wide field into about 380 screen pixels, so a 36px title lands at 14
+       and its 14px line at six. On that stage both are sized from the screen instead, and the second
+       line wraps and steps up in size rather than shrinking to a smudge to fit one line. */
+    const tSz = small ? Math.min(46, Math.round(19 / sc)) : 36;
+    const sSz = small ? Math.min(28, Math.round(12 / sc)) : 14;
+    const lh = Math.round(sSz * 1.24);
+    const subLines = [b.sub || ''];
+    if (small) {
+      subLines.length = 0;
+      ctx.font = `700 ${sSz}px system-ui`;
+      let cur = '';
+      for (const word of String(b.sub || '').split(' ')) {
+        const next = cur ? cur + ' ' + word : word;
+        if (cur && ctx.measureText(next).width > W - 60) { subLines.push(cur); cur = word; } else cur = next;
+      }
+      if (cur) subLines.push(cur);
+      if (subLines.length > 3) subLines.length = 3;
+    }
+    const tY = small ? y - Math.round((sSz * 0.55) + ((subLines.length - 1) * lh) / 2) : y - 6;
+    const sY = small ? tY + Math.round(tSz * 0.5) + Math.round(sSz * 0.6) : y + 23;
+    const bTop = small ? tY - Math.round(tSz * 0.72) - 10 : y - 40;
+    const bBot = small ? sY + (subLines.length - 1) * lh + Math.round(sSz * 0.7) + 10 : y + 44;
+    const bH = bBot - bTop;
+    // the band sweeps across the field instead of appearing all at once
+    const sweep = Math.min(1, (2.2 - b.life) / 0.34);
+    /* The sweep clips the band only. The words are drawn afterwards, unclipped, or a banner that is still
+       sweeping has its own title cut at the sweep edge. */
+    ctx.save();
     ctx.globalAlpha = a;
+    ctx.beginPath(); ctx.rect(0, bTop, W * sweep, bH); ctx.clip();
     const g = ctx.createLinearGradient(0, 0, W, 0);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, y - 36, W, 76);
+    ctx.fillStyle = g; ctx.fillRect(0, bTop + 4, W, bH - 8);
+    if (sweep < 1) { // a bright edge rides the front of the sweep
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(W * sweep - 3, bTop, 3, bH);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = a;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '900 36px system-ui'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
-    ctx.strokeText(b.title, W / 2, y - 6); ctx.fillStyle = b.color || '#fff'; ctx.fillText(b.title, W / 2, y - 6);
-    ctx.font = '700 14px system-ui'; ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, y + 23);
+    /* A banner never runs off the field: the title steps down in size until it fits. Before this,
+       a long title was simply cut at the right edge. */
+    const fit = (text, size, weight, max) => {
+      let sz = size;
+      ctx.font = `${weight} ${sz}px system-ui`;
+      while (sz > 9 && ctx.measureText(text).width > max) { sz -= 1; ctx.font = `${weight} ${sz}px system-ui`; }
+      return sz;
+    };
+    fit(b.title, tSz, '900', W - 80);
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(0,0,0,.8)';
+    ctx.strokeText(b.title, W / 2, tY); ctx.fillStyle = b.color || '#fff'; ctx.fillText(b.title, W / 2, tY);
+    if (small) {
+      subLines.forEach((ln, i) => {
+        const sz = fit(ln, sSz, '700', W - 48);
+        ctx.fillStyle = '#e5e7eb'; ctx.fillText(ln, W / 2, sY + i * lh);
+      });
+    } else {
+      fit(b.sub || '', sSz, '700', W - 48); ctx.fillStyle = '#e5e7eb'; ctx.fillText(b.sub || '', W / 2, sY);
+    }
+    ctx.restore();
     ctx.globalAlpha = 1;
   };
 
   window.RunEngines = window.RunEngines || {};
+  /* Per-unit upgrade levels live in the run save, not in the run: a level you bought is yours to keep
+     across the next level and the next attempt, the way a generator's level already was. */
+  Host.prototype.unitsLv = function () { const r = rs(this.id); return Array.isArray(r.units) && r.units.length === 6 ? r.units : null; };
+  Host.prototype.saveUnitsLv = function (lv) { const r = rs(this.id); r.units = lv.slice(0, 6); E.save(); };
+  /* A clicker's progress belongs to the world, not to the session: closing the tab and coming back should
+     not lose the business you bought. Engines store whatever they need as one object. */
+  Host.prototype.engLoad = function () { const r = rs(this.id); return r.eng || null; };
+  Host.prototype.engSave = function (v) { const r = rs(this.id); r.eng = v; E.save(); };
+
   window.RunHost = { Host, W, H, img, rs, metaCost, rand, TAU, esc, heroTier: (id) => HERO_TIER[id] || 0 };
 })();

@@ -10,6 +10,10 @@
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
   /* ---------- seeded helpers for the fake MMO world ---------- */
+  /* A world's hub icon: the generated emblem when it has one, its emoji otherwise. */
+  function wIcon(d, cls) {
+    return d.iconImg ? `<img class="w-ic ${cls || ''}" src="${d.iconImg}" alt="" onerror="this.replaceWith('${d.icon}')">` : d.icon;
+  }
   function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
   function seeded(seed) { let s = seed || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
   const NA = ['Shadow', 'Frost', 'Iron', 'Dark', 'Storm', 'Moon', 'Blood', 'Night', 'Star', 'Fire', 'Grim', 'Silver', 'Wolf', 'Raven', 'Thunder', 'Mystic', 'Void', 'Ember', 'Crystal', 'Doom'];
@@ -20,7 +24,7 @@
     const c = NC[Math.floor(r() * NC.length)];
     return c === 'xX' ? 'xX' + n + 'Xx' : n + c;
   }
-  const GENERIC_CHAT = ['gz!', 'lol', 'anyone online?', 'brb', 'this server is the best', 'how do I ascend?', 'just hit a new milestone',
+  const GENERIC_CHAT = ['gz!', 'lol', 'anyone online?', 'brb', 'this server is the best', 'how do I beat wave 12?', 'just hit a new milestone',
     'idle gang rise up', 'gg', 'guild recruiting, PM me', 'what tier are you on?', 'afk farming', 'ty for the tip', 'nice', 'servers lagging?'];
   const REPLIES = ['gz', 'nice one', 'welcome!', 'lol same', 'gl hf', 'o7', 'true', 'haha', '+1'];
 
@@ -79,15 +83,13 @@
 
   /* ---------- top bar ---------- */
   function renderTop() {
-    let lv = 0, started = 0, asc = 0, clicks = 0;
+    let lv = 0, started = 0;
     E.DEFS.forEach((d) => {
       const s = E.st(d.id);
       if (s.total > 0) { started++; lv += E.level(d.id); }
-      asc += s.resets; clicks += s.clicks;
     });
     $('#topstats').innerHTML =
-      `<span>Realm Power <b>${fmt(lv)}</b></span><span>Worlds joined <b>${started}/30</b></span>` +
-      `<span>Ascensions <b>${asc}</b></span><span>Clicks <b>${fmt(clicks)}</b></span>`;
+      `<span>Worlds joined <b>${started}/${E.DEFS.length}</b></span>`;
   }
 
   /* ---------- dashboard ---------- */
@@ -100,14 +102,14 @@
     current = null;
     setBgArt(null);
     document.body.style.setProperty('--h', 220);
-    document.title = 'Realm Hub — 30 Idle MMORPGs';
+    document.title = 'Realm Hub — ' + E.DEFS.length + ' Idle MMORPGs';
     app.innerHTML = `
       <section class="hero" id="hero">
         <div class="hero-art" id="hero-art"></div>
         <div class="hero-body">
-          <div class="hero-kicker">30 worlds · one realm</div>
+          <div class="hero-kicker">${E.DEFS.length} worlds · one realm</div>
           <h1>Realm Hub</h1>
-          <p>Thirty idle MMORPGs running at once. Raise armies, slay world bosses and ascend. Every world keeps growing, even while you're away.</p>
+          <p>${E.DEFS.length} worlds, each one a real run: build a line, hold a lane, clear a dungeon. Nothing ticks while you are away.</p>
           <div class="row"><a class="btn primary big" id="hero-play" href="#/">▶ Play</a><span class="hero-name" id="hero-name"></span></div>
         </div>
       </section>
@@ -133,7 +135,7 @@
   function heroRotate(first) {
     const el = $('#hero-art'); if (!el) return;
     const recent = E.DEFS.slice().sort((a, b) => (E.st(b.id).played || 0) - (E.st(a.id).played || 0));
-    const d = first ? (E.st(recent[0].id).played ? recent[0] : E.DEFS[Math.floor(Math.random() * 30)]) : E.DEFS[(heroIdx + 1) % 30];
+    const d = first ? (E.st(recent[0].id).played ? recent[0] : E.DEFS[Math.floor(Math.random() * E.DEFS.length)]) : E.DEFS[(heroIdx + 1) % E.DEFS.length];
     heroIdx = d.idx;
     const layer = document.createElement('div');
     layer.className = 'hero-layer'; layer.style.backgroundImage = `url(assets/art/${d.id}.webp)`;
@@ -165,7 +167,7 @@
         <button class="fav ${favs[d.id] ? 'on' : ''}" data-fav="${d.id}" title="Favorite">★</button>
         <div class="card-art" style="background-image:url(assets/art/${d.id}-sm.webp)"></div>
         <div class="card-top">
-          <div class="card-icon">${d.icon}</div>
+          <div class="card-icon">${wIcon(d)}</div>
           <div><h3>${esc(d.name)}</h3><div class="genre">${esc(d.genre)}</div><div class="online" data-pop></div></div>
         </div>
         <p class="lore">${esc(d.lore)}</p>
@@ -211,27 +213,18 @@
     app.innerHTML = `
       <div class="game-head">
         <a class="btn back" href="#/">← Worlds</a>
-        <span class="icon">${d.icon}</span>
+        <span class="icon">${wIcon(d, 'big')}</span>
         <div><h1>${esc(d.name)}</h1><div class="sub">${esc(d.genre)} · ${TWIST[d.twist].icon} ${TWIST[d.twist].label} · <span id="g-level"></span></div></div>
         <div class="server">Server: <b>● Online</b><br><span id="g-pop"></span> players</div>
       </div>
       <div class="scene" id="stage">
         <canvas id="scene-canvas"></canvas>
-        <div class="hud-wallet"><div class="hud-cur">${d.curIcon} ${esc(d.cur)}</div><div class="amt" id="g-cur">0</div><div class="rate" id="g-rate"></div></div>
+
         <div class="hud-hint">${d.clickIcon} Click the battlefield to <b>${esc(d.click)}</b> · <span id="g-cv"></span> per strike · <kbd>Space</kbd></div>
       </div>
       <div class="layout">
         <div class="col">
-          <div class="panel">
-            <h2>Recruit army <span class="buyamt" id="buyamt">${[1, 10, 100, 'max'].map((n) => `<button data-n="${n}">${n === 'max' ? 'Max' : '×' + n}</button>`).join('')}</span></h2>
-            <div id="gens">${d.gens.map((g, i) => `
-              <button class="gen" data-i="${i}">
-                <span class="gi"><img src="assets/sprites/${d.id}/u${i}.webp" alt="" data-fb="${g.icon}"></span>
-                <span><span class="gn">${esc(g.name)}</span><div class="gd" data-gd></div><div class="mile"><i data-mile></i></div></span>
-                <span class="gc"><span class="own" data-own>0</span><span data-cost></span></span>
-              </button>`).join('')}</div>
-          </div>
-          <div class="panel"><h2>Upgrades <span class="muted" id="g-upcount"></span></h2><div class="ups" id="ups"></div></div>
+
         </div>
         <div class="col">
           <div class="panel">
@@ -257,14 +250,7 @@
             <div class="muted small">Forged gear uses your highest stage as its item level. Rarity: ${C.RARITY.map((r) => `<span style="color:${r.color}">${r.name}</span>`).join(' · ')}</div>
           </div>
           <div class="panel twist" id="g-twist"></div>
-          <div class="panel">
-            <h2>Ascension</h2>
-            <div class="twist">
-              <div>${esc(d.prestige)}: <b id="g-pts"></b> <span class="muted">(+10% production each)</span></div>
-              <div class="muted" id="g-pnext"></div>
-              <div class="row"><button class="btn primary" id="g-asc">Ascend</button></div>
-            </div>
-          </div>
+
         </div>
         <div class="col col-side">
           <div class="panel"><h2>World chat</h2><div class="chat" id="chat"></div>
@@ -287,13 +273,12 @@
     $('#auto-adv').onchange = (e) => C.setAuto(id, e.target.checked);
     $('#auto-skill').onchange = (e) => { C.cs(id).autoSkill = e.target.checked; };
     $('#forge-btn').onclick = () => { const it = C.forge(id); if (it) { showForged(it); current.forgeSig = ''; updateGame(); } };
-    $('#buyamt').querySelectorAll('button').forEach((b) => b.onclick = () => {
+    const ba2 = $('#buyamt'); if (ba2) ba2.querySelectorAll('button').forEach((b) => b.onclick = () => {
       current.buyN = b.dataset.n === 'max' ? 'max' : +b.dataset.n; updateGame();
     });
-    $('#gens').querySelectorAll('.gen').forEach((b) => b.onclick = () => {
+    const ge2 = $('#gens'); if (ge2) ge2.querySelectorAll('.gen').forEach((b) => b.onclick = () => {
       if (E.buyGen(id, +b.dataset.i, current.buyN)) { checkMilestone(+b.dataset.i); updateGame(); }
     });
-    $('#g-asc').onclick = askAscend;
     $('#chat-form').onsubmit = (e) => {
       e.preventDefault();
       const v = $('#chat-input').value.trim();
@@ -358,22 +343,6 @@
     if (n > 0 && n % 25 === 0) toast(`${d.gens[i].icon} <b>${esc(d.gens[i].name)}</b> milestone ${n}! Output ×2`);
   }
 
-  function askAscend() {
-    const { d } = current, g = E.prestigeGain(d.id);
-    if (g < 1) return;
-    modal(`<h2>Ascend in ${esc(d.name)}?</h2>
-      <p>You will gain <b>${g} ${esc(d.prestige)}</b> (+${g * 10}% production forever) and climb the leaderboard.</p>
-      <p class="muted">Your ${esc(d.cur)}, recruits and upgrades in this world reset. Other worlds are not affected.</p>
-      <div class="row"><button class="btn primary" id="asc-yes">Ascend</button><button class="btn" id="asc-no">Not yet</button></div>`);
-    $('#asc-yes').onclick = () => {
-      E.prestige(d.id); closeModal(); E.save();
-      pushChat(d.id, { sys: true, text: `You ascended and gained ${g} ${d.prestige}!` });
-      toast(`✦ Ascended! +${g} ${esc(d.prestige)}`); current.upSig = ''; updateGame();
-    };
-    $('#asc-no').onclick = closeModal;
-  }
-
-  /* ----- twists ----- */
   function spawnGolden() {
     const { tw, d } = current;
     const st = $('#stage'); if (!st) return;
@@ -448,12 +417,10 @@
   function updateGame() {
     if (!current) return;
     const { d } = current, id = d.id, s = E.st(id);
-    $('#g-cur').textContent = fmt(s.cur);
-    $('#g-rate').textContent = fmt(E.rate(id)) + ' / sec';
+    const setTxt = (sel, v) => { const el = $(sel); if (el) el.textContent = v; };
     if (current.run) {
       const r = window.RunHost.rs(id);
-      $('#g-level').textContent = r.asc ? `Best wave ${r.asc.bestWave} · ${r.asc.count} ascensions · ✨ ${fmt(r.asc.shards)} shards`
-        : `Best ${fmt(r.best)} · ${r.wins} wins · difficulty ${r.maxLevel} unlocked`;
+      $('#g-level').textContent = (r.asc ? `Best wave ${r.asc.bestWave} · ` : '') + `Best ${fmt(r.best)} · ${r.wins} wins · difficulty ${r.maxLevel} unlocked`;
       updateArmory();
     } else {
       $('#g-cv').textContent = fmt(E.clickValue(id));
@@ -461,9 +428,11 @@
       updateHero();
     }
     $('#g-pop').textContent = population(d).toLocaleString();
-    $('#buyamt').querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(current.buyN) === b.dataset.n));
+    const buyamt = $('#buyamt');
+    if (buyamt) buyamt.querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(current.buyN) === b.dataset.n));
     // generators
-    $('#gens').querySelectorAll('.gen').forEach((b) => {
+    const gensEl = $('#gens');
+    if (gensEl) gensEl.querySelectorAll('.gen').forEach((b) => {
       const i = +b.dataset.i;
       const visible = i === 0 || s.gens[i] > 0 || s.gens[i - 1] > 0;
       let n = current.buyN === 'max' ? Math.max(1, E.maxBuy(id, i)) : current.buyN;
@@ -481,23 +450,17 @@
     const sig = avail.map((u) => u.id + (u.cost <= s.cur ? 1 : 0)).join();
     if (sig !== current.upSig) {
       current.upSig = sig;
-      $('#ups').innerHTML = avail.length ? avail.map((u) => `
+      const upsEl = $('#ups');
+      if (upsEl) upsEl.innerHTML = avail.length ? avail.map((u) => `
         <button class="up" data-u="${u.id}" ${u.cost > s.cur ? 'disabled' : ''}>
           <b>${u.icon} ${esc(u.name)}</b>${esc(u.desc)}<div class="cost">${d.curIcon} ${fmt(u.cost)}</div></button>`).join('')
         : '<span class="muted">Recruit more to unlock upgrades.</span>';
-      $('#ups').querySelectorAll('.up').forEach((b) => b.onclick = () => {
+      if (upsEl) upsEl.querySelectorAll('.up').forEach((b) => b.onclick = () => {
         const u = d.ups.find((x) => x.id === b.dataset.u);
         if (E.buyUp(id, u.id)) { toast(`📜 ${esc(u.name)}: ${esc(u.desc)}`); current.upSig = ''; updateGame(); }
       });
     }
-    $('#g-upcount').textContent = Object.keys(s.ups).length + '/' + d.ups.length;
-    // prestige
-    const g = E.prestigeGain(id);
-    $('#g-pts').textContent = s.pts;
-    $('#g-asc').disabled = g < 1;
-    $('#g-asc').textContent = g >= 1 ? `Ascend (+${g})` : 'Ascend';
-    const need = Math.pow(g + 1, 2) * E.PRESTIGE_DIV;
-    $('#g-pnext').textContent = g < 1 ? `Earn ${fmt(E.PRESTIGE_DIV)} ${d.cur} this run to ascend (${fmt(s.run)} so far)` : `Next +1 at ${fmt(need)} earned this run`;
+    setTxt('#g-upcount', Object.keys(s.ups).length + '/' + d.ups.length);
     if (!current.run) $('#g-twist').innerHTML = twistHTML();
   }
 
@@ -505,17 +468,15 @@
     if (!current) return;
     const { d } = current, s = E.st(d.id);
     $('#lb').innerHTML = leaderboard(d).map((r, k) => `<tr class="${r.me ? 'me' : ''}"><td>#${k + 1}</td><td>${esc(r.name)}</td><td>${fmt(r.score)}</td></tr>`).join('');
-    const owned = s.gens.reduce((a, b) => a + b, 0);
     if (current.run) {
       const r = window.RunHost.rs(d.id);
       $('#g-stats').innerHTML = [['Best score', fmt(r.best)], ['Runs', r.plays], ['Wins', r.wins], ['Highest difficulty', r.maxLevel],
-        ['Recruits in camp', owned], ['Lifetime ' + d.cur, fmt(s.total)], ['Ascensions', s.resets]].map(([a, b]) => `<span>${esc(a)}</span><span>${b}</span>`).join('');
+        ['Earned in total', fmt(s.total)]].map(([a, b]) => `<span>${esc(a)}</span><span>${b}</span>`).join('');
       return;
     }
     $('#g-stats').innerHTML = [
-      ['Lifetime ' + d.cur, fmt(s.total)], ['This run', fmt(s.run)], ['Recruits', owned], ['Clicks', fmt(s.clicks)],
-      ['Ascensions', s.resets], ['World bosses', s.bosses], ['Enemies slain', fmt(C.cs(d.id).kTotal)], ['Stage bosses', C.cs(d.id).bossKills],
-      ['Best stage', C.cs(d.id).maxStage], ['Items forged', C.cs(d.id).forged], ['Playing since', new Date(s.played || s.started).toLocaleDateString()]
+      ['Earned in total', fmt(s.total)], ['Enemies slain', fmt(C.cs(d.id).kTotal)],
+      ['Playing since', new Date(s.played || s.started).toLocaleDateString()]
     ].map(([a, b]) => `<span>${esc(a)}</span><span>${b}</span>`).join('');
   }
 
@@ -531,36 +492,20 @@
     app.innerHTML = `
       <div class="game-head">
         <a class="btn back" href="#/">← Worlds</a>
-        <span class="icon">${d.icon}</span>
+        <span class="icon">${wIcon(d, 'big')}</span>
         <div><h1>${esc(d.name)}</h1><div class="sub">${esc(d.genre)} · ${eng.icon} ${eng.label} · <span id="g-level"></span></div></div>
         <div class="server">Server: <b>● Online</b><br><span id="g-pop"></span> players</div>
       </div>
       <div class="run-wrap" id="run-root"></div>
       <div class="layout">
         <div class="col">
-          <div class="panel"><h2>🛡️ Armory <span class="muted">permanent run upgrades</span></h2><div class="armory" id="armory"></div></div>
-          <div class="panel">
-            <h2>Ascension</h2>
-            <div class="twist">
-              <div>${esc(d.prestige)}: <b id="g-pts"></b> <span class="muted">(+10% to runs and production each)</span></div>
-              <div class="muted" id="g-pnext"></div>
-              <div class="row"><button class="btn primary" id="g-asc">Ascend</button></div>
-            </div>
-          </div>
+          <div class="panel"><h2>Armory <span class="muted">permanent run upgrades</span></h2><div class="armory" id="armory"></div></div>
         </div>
         <div class="col">
-          <div class="panel camp-wallet"><div><div class="muted">${d.curIcon} ${esc(d.cur)}</div><div class="amt" id="g-cur">0</div></div><div class="rate" id="g-rate"></div></div>
-          <div class="panel">
-            <h2>🏕️ Camp recruits <span class="buyamt" id="buyamt">${[1, 10, 100, 'max'].map((n) => `<button data-n="${n}">${n === 'max' ? 'Max' : '×' + n}</button>`).join('')}</span></h2>
-            <p class="muted small" style="margin:0 0 8px">Recruits earn ${esc(d.cur)} while you're away, unlock locked units in runs, and give that unit +1% power each.</p>
-            <div id="gens">${d.gens.map((g, i) => `
-              <button class="gen" data-i="${i}">
-                <span class="gi"><img src="assets/sprites/${d.id}/u${i}.webp" alt="" data-fb="${g.icon}"></span>
-                <span><span class="gn">${esc(g.name)}</span><div class="gd" data-gd></div><div class="mile"><i data-mile></i></div></span>
-                <span class="gc"><span class="own" data-own>0</span><span data-cost></span></span>
-              </button>`).join('')}</div>
+          <div class="panel"><h2>How a run works</h2>
+            <p class="muted small" style="margin:0 0 8px">Your first three troops are there from the first second; the caster, the healer and the siege crew open during the run as the fight goes on. Every win in a world brings its troops in 15 seconds earlier. Gold is earned inside the run and spent inside the run, and the Armory on the left is the only thing that carries over.</p>
+            <p class="muted small" style="margin:0">Nothing here ticks while you are away.</p>
           </div>
-          <div class="panel"><h2>Camp upgrades <span class="muted" id="g-upcount"></span></h2><div class="ups" id="ups"></div></div>
         </div>
         <div class="col col-side">
           <div class="panel"><h2>World chat</h2><div class="chat" id="chat"></div>
@@ -577,9 +522,8 @@
         current.armSig = ''; updateSidebar();
       }
     });
-    $('#buyamt').querySelectorAll('button').forEach((b) => b.onclick = () => { current.buyN = b.dataset.n === 'max' ? 'max' : +b.dataset.n; updateGame(); });
-    $('#gens').querySelectorAll('.gen').forEach((b) => b.onclick = () => { if (E.buyGen(id, +b.dataset.i, current.buyN)) updateGame(); });
-    $('#g-asc').onclick = askAscend;
+    const ba = $('#buyamt'); if (ba) ba.querySelectorAll('button').forEach((b) => b.onclick = () => { current.buyN = b.dataset.n === 'max' ? 'max' : +b.dataset.n; updateGame(); });
+    const ge = $('#gens'); if (ge) ge.querySelectorAll('.gen').forEach((b) => b.onclick = () => { if (E.buyGen(id, +b.dataset.i, current.buyN)) updateGame(); });
     $('#chat-form').onsubmit = (e) => {
       e.preventDefault();
       const v = $('#chat-input').value.trim(); if (!v) return;
@@ -602,15 +546,15 @@
     $('#armory').innerHTML = metas.map((m) => {
       const lv = r.meta[m.k] || 0, cost = window.RunHost.metaCost(m, lv), max = lv >= m.max, inf = !isFinite(m.max);
       return `<button class="up arm" data-m="${m.k}" ${max || s.cur < cost ? 'disabled' : ''}>
-        <b>${m.icon} ${esc(m.name)} <span class="lvl">${inf ? 'Lv ' + lv + ' · no cap' : lv + '/' + m.max}</span></b>${esc(m.desc)}
+        <b>${esc(m.name)} <span class="lvl">${inf ? 'Lv ' + lv + ' · no cap' : lv + '/' + m.max}</span></b>${esc(m.desc)}
         ${inf ? '' : `<div class="pips">${Array.from({ length: m.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div>`}
-        <div class="cost">${max ? 'MAX' : d.curIcon + ' ' + fmt(cost)}</div></button>`;
+        <div class="cost">${max ? 'MAX' : fmt(cost) + ' ' + esc(d.cur)}</div></button>`;
     }).join('');
     $('#armory').querySelectorAll('[data-m]').forEach((b) => b.onclick = () => {
       const m = metas.find((x) => x.k === b.dataset.m), lv = r.meta[m.k] || 0, cost = window.RunHost.metaCost(m, lv);
       if (lv >= m.max || s.cur < cost) return;
       s.cur -= cost; r.meta[m.k] = lv + 1; E.save();
-      toast(`${m.icon} ${esc(m.name)} → level ${lv + 1}`); current.armSig = ''; updateGame();
+      toast(`${esc(m.name)} → level ${lv + 1}`); current.armSig = ''; updateGame();
     });
   }
 
@@ -677,7 +621,7 @@
   /* ---------- settings ---------- */
   $('#btn-settings').onclick = () => {
     modal(`<h2>Settings</h2>
-      <p class="muted">All 30 worlds save together in this browser. Export to back up or move to another device.</p>
+      <p class="muted">All ${E.DEFS.length} worlds save together in this browser. Export to back up or move to another device.</p>
       <div class="row"><button class="btn" id="s-export">Export save</button><button class="btn" id="s-import">Import save</button></div>
       <textarea id="s-text" placeholder="Save code appears here, or paste one to import."></textarea>
       <div class="row"><button class="btn danger" id="s-wipe">Wipe all progress</button></div>
@@ -687,7 +631,7 @@
       try { E.importSave($('#s-text').value); location.reload(); } catch (e) { toast('❌ Invalid save code'); }
     };
     $('#s-wipe').onclick = () => {
-      if (confirm('Wipe ALL progress in all 30 worlds? This cannot be undone.')) { E.wipe(); location.hash = '#/'; location.reload(); }
+      if (confirm('' + 'Wipe ALL progress in all ' + E.DEFS.length + ' worlds? This cannot be undone.')) { E.wipe(); location.hash = '#/'; location.reload(); }
     };
   };
 

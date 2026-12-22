@@ -23,13 +23,25 @@
     this.target = Math.round(2400 * this.diff);
     this.hold = 20 + 5 * m('hold'); this.hull = 100; this.maxHull = 100 + 10 * m('hull'); this.hull = this.maxHull;
     this.cannons = 2 + Math.floor(m('cannons') / 2); this.crew = 10;
-    this.day = 1; this.port = 0; this.cargo = this.goods.map(() => 0); this.paid = this.goods.map(() => 0);
+    this.day = 1; this.port = 0; this.offer = null; this.contract = null; this.contractsDone = 0; this.cargo = this.goods.map(() => 0); this.paid = this.goods.map(() => 0);
     this.ports = PORTS.map((p, i) => Object.assign({}, p, { n: (th.ports || [])[i] || p.n, mult: this.goods.map(() => rand(0.55, 1.6)), drift: this.goods.map(() => 1), i }));
     // make sure each port has a clear specialty: one cheap good and one in demand
-    this.ports.forEach((p, i) => { p.mult[i % 5] = rand(0.45, 0.6); p.mult[(i + 2) % 5] = rand(1.5, 1.8); });
+    /* A port's specialty used to be 0.45-0.6x and its demand 1.5-1.8x: a 3x spread on a single hold of 20
+       units, and measured on real runs that was the whole game - 300 gold became 3046 by day 13 of 30, with
+       17 days unspent. The spread is 1.9x now, so one hold is a good trade rather than the win, and the
+       difficulty squeezes it toward 1 as it raises the target: the ladder is length and thinner margins
+       together, not the same single run made longer. */
+    const squeeze = 1 - Math.min(0.30, 0.10 * (this.diff - 1));
+    this.ports.forEach((p, i) => {
+      const sp = rand(0.62, 0.74), dm = rand(1.30, 1.44);
+      p.mult[i % 5] = 1 - (1 - sp) * squeeze;
+      p.mult[(i + 2) % 5] = 1 + (dm - 1) * squeeze;
+    });
     this.event = null; this.sail = null; this.hover = -1; this.log = []; this.t = 0; this.over = false; this.choosing = false;
+    this.rollOffer();
+    this.trail = []; this.heel = 0; this.prevAng = null; this.crewPose = { x: 0, y: 0 };
     this.ship = { x: PORTS[0].x, y: PORTS[0].y, ang: 0 };
-    this.pirates = 0; this.trades = 0; this.profit = 0;
+    this.pirates = 0; this.trades = 0; this.profit = 0; this.notoriety = 0; this.bounty = 0; this.boarders = [];
     this.news('Your voyage begins. Reach ' + this.target + ' gold net worth within ' + DAYS + ' days.');
   }
 
@@ -46,6 +58,7 @@
   Trade.prototype.news = function (s) { this.log.unshift({ d: this.day, s }); this.log = this.log.slice(0, 6); };
 
   Trade.prototype.buy = function (g, n) {
+    if (n < 0) return this.sell(g, -n);
     if (this.sail || this.over) return;
     const pr = this.buyPrice(g);
     n = Math.min(n, this.hold - this.used(), Math.floor(this.gold / pr));
@@ -105,7 +118,8 @@
   Trade.prototype.seaEvent = function () {
     const r = Math.random(), chance = 0.3 + this.sail.days * 0.06;
     if (Math.random() > chance) return;
-    if (r < 0.5) this.pirateEncounter();
+    if (r < 0.42) this.pirateEncounter();
+    else if (r < 0.64) this.merchantEncounter();
     else if (r < 0.8) {
       const dmg = Math.round(rand(10, 28));
       this.hull -= dmg; this.h.shake(12); this.h.flash(0.25);
@@ -116,15 +130,55 @@
       this.news(`${this.w.find[1]} (+${g} gold).`); this.h.banner(this.w.find[0], `+${g} gold`, '#fde68a');
     }
   };
+  /* Your own choice to turn pirate: a fat merchant crosses your course. Take it and you gain cargo
+     and gold and a bounty that makes every raider afterwards stronger; let it pass and nothing changes. */
+  Trade.prototype.merchantEncounter = function () {
+    this.choosing = true;
+    const g = Math.floor(Math.random() * this.goods.length), qty = 2 + Math.floor(Math.random() * 3);
+    const fee = Math.round((30 + this.day * 6) * this.diff);
+    const ov = this.h.overlay;
+    ov.className = 'run-overlay show dim';
+    ov.innerHTML = `<div class="run-card"><div class="run-kicker">${this.land ? '🐎' : '⛵'} MERCHANT SAIL</div>
+      <h2>A ${this.land ? 'caravan' : 'merchantman'} crosses your course, heavy and slow</h2>
+      <p class="run-goal">Its hold carries ${qty} ${esc(this.goods[g].n)}. Your bounty is ${this.bounty}.${this.bounty ? ' The patrols know your colours.' : ''}</p>
+      <div class="perk-row">
+        <button class="perk" data-c="raid"><span>☠️</span><b>Raid it</b><small>+${qty} ${esc(this.goods[g].n)}, some gold, but bounty +1</small></button>
+        <button class="perk" data-c="escort"><span>🛡️</span><b>Escort it</b><small>+${fee} gold, no bounty</small></button>
+        <button class="perk" data-c="pass"><span>💨</span><b>Let it pass</b><small>nothing gained, nothing risked</small></button>
+      </div></div>`;
+    ov.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
+      ov.className = 'run-overlay'; ov.innerHTML = ''; this.choosing = false;
+      const c = b.dataset.c;
+      if (c === 'pass') { this.news(`You let the ${this.land ? 'caravan' : 'merchantman'} pass.`); return; }
+      if (c === 'escort') { this.gold += fee; this.news(`Escorted the ${this.land ? 'caravan' : 'merchantman'} for ${fee} gold.`); this.h.banner('ESCORT PAID', `+${fee} gold`, '#86efac'); return; }
+      // raid: crew go over the side, cargo comes back, and the sea remembers
+      const free = this.hold - this.used();
+      const take = Math.min(qty, Math.max(0, free));
+      this.cargo[g] += take; this.paid[g] = this.paid[g] || 0;
+      const loot = Math.round((20 + this.day * 4) * this.diff);
+      this.gold += loot; this.bounty++; this.notoriety++;
+      const hurt = Math.round(rand(6, 14));
+      this.hull -= hurt;
+      this.boarders = Array.from({ length: Math.min(5, Math.max(2, Math.round(this.crew / 4))) }, (_, i) => ({ p: -i * 0.12, side: 1 }));
+      this.news(`Raided the ${this.land ? 'caravan' : 'merchantman'}: +${take} ${this.goods[g].n}, +${loot} gold, -${hurt} ${this.w.hull.toLowerCase()}, bounty ${this.bounty}.`);
+      this.h.banner('PRIZE TAKEN', `+${take} ${this.goods[g].n} · +${loot} gold`, '#f87171');
+      if (this.hull <= 0) this.end(true);
+    });
+  };
+  /* Raiders level up on you. Every encounter you survive raises your notoriety, and with it the
+     strength and the kind of the next crew: boarders, then privateers, then corsairs, then reavers. */
+  const RAIDER_RANKS = ['boarders', 'privateers', 'corsairs', 'reavers', 'the black fleet'];
   Trade.prototype.pirateEncounter = function () {
     this.choosing = true;
-    const power = Math.round((25 + this.day * 2.5) * this.diff), mine = this.cannons * 10 + this.crew * 2;
+    const rank = Math.min(RAIDER_RANKS.length, this.notoriety + 1);
+    const kind = RAIDER_RANKS[rank - 1];
+    const power = Math.round((25 + this.day * 2.5) * this.diff * (1 + 0.16 * this.notoriety) * (1 + 0.10 * this.bounty)), mine = this.cannons * 10 + this.crew * 2;
     const toll = Math.round(this.gold * 0.25), flee = Math.max(0.15, Math.min(0.85, 0.75 - this.used() / this.hold * 0.35));
     const odds = Math.round(Math.max(5, Math.min(95, mine / (mine + power) * 100)));
     const ov = this.h.overlay;
     ov.className = 'run-overlay show dim';
-    ov.innerHTML = `<div class="run-card"><div class="run-kicker">${this.w.raiderIcon} ${esc(this.w.raider)}!</div><h2>${esc(this.w.raider)} in ${esc(this.d.boss)}'s pay block your way</h2>
-      <p class="run-goal">Their strength ${power} vs your ${mine} (${this.cannons} ${esc(this.w.gun)}s, ${this.crew} ${esc(this.w.crew)}).</p>
+    ov.innerHTML = `<div class="run-card"><div class="run-kicker">${this.w.raiderIcon} ${esc(kind)} · rank ${['I', 'II', 'III', 'IV', 'V'][rank - 1]}</div><h2>${esc(kind)} in ${esc(this.d.boss)}'s pay block your way</h2>
+      <p class="run-goal">Their strength ${power} vs your ${mine} (${this.cannons} ${esc(this.w.gun)}s, ${this.crew} ${esc(this.w.crew)}). You have weathered ${this.notoriety} crew${this.notoriety === 1 ? '' : 's'} so far, and each one comes better than the last.</p>
       <div class="perk-row">
         <button class="perk" data-c="fight"><span>⚔️</span><b>Fight</b><small>~${odds}% to win · loot their hold</small></button>
         <button class="perk" data-c="flee"><span>💨</span><b>Flee</b><small>${Math.round(flee * 100)}% chance · lighter loads run faster</small></button>
@@ -133,9 +187,9 @@
     ov.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => {
       ov.className = 'run-overlay'; ov.innerHTML = ''; this.choosing = false;
       const c = b.dataset.c;
-      if (c === 'pay') { this.gold -= toll; this.news(`Paid ${toll} gold in tribute to ${this.w.raider.toLowerCase()}.`); return; }
+      if (c === 'pay') { this.gold -= toll; this.notoriety++; this.news(`Paid ${toll} gold in tribute to the ${kind}. They grow bolder.`); return; }
       if (c === 'flee') {
-        if (Math.random() < flee) { this.news(`You outran the ${this.w.raider.toLowerCase()}!`); this.h.banner('ESCAPED', `The ${this.w.raider.toLowerCase()} fall behind`, '#86efac'); return; }
+        if (Math.random() < flee) { this.notoriety++; this.news(`You outran the ${kind}.`); this.h.banner('ESCAPED', `The ${kind} fall behind`, '#86efac'); return; }
         const lost = this.cargo.map((n) => Math.ceil(n * 0.4)); this.cargo = this.cargo.map((n, g) => n - lost[g]);
         this.hull -= 12; this.news('Caught while fleeing! They seized 40% of your cargo.'); this.h.banner('CAUGHT', `Lost 40% of cargo, -12 ${this.w.hull.toLowerCase()}`, '#f87171'); this.h.shake(10);
         if (this.hull <= 0) this.end(true);
@@ -151,9 +205,11 @@
       for (let i = 0; i < rounds; i++) setTimeout(() => { this.h.burst(this.ship.x + rand(20, 90), this.ship.y + rand(-30, 30), 20, '#fb923c', 220); this.h.shake(8); }, i * 140);
       if (this.hull <= 0) { this.end(true); return; }
       if (them <= 0) {
-        this.pirates++;
+        this.pirates++; this.notoriety++;
         const loot = Math.round(power * rand(4, 8)); this.gold += loot; this.crew = Math.max(4, this.crew - Math.floor(rand(0, 3)));
-        this.news(`Victory! Drove off the ${this.w.raider.toLowerCase()} in ${rounds} rounds (+${loot} gold, -${taken} ${this.w.hull.toLowerCase()}).`); this.h.banner(`${this.w.raider.toUpperCase()} BEATEN`, `+${loot} gold · -${taken} ${this.w.hull.toLowerCase()}`, '#fde68a');
+        const next = RAIDER_RANKS[Math.min(RAIDER_RANKS.length - 1, this.notoriety)];
+        this.news(`Victory over the ${kind} in ${rounds} rounds (+${loot} gold, -${taken} ${this.w.hull.toLowerCase()}). Word spreads: next time it is ${next}.`);
+        this.h.banner(`${kind.toUpperCase()} BEATEN`, `+${loot} gold · next: ${next}`, '#fde68a');
       } else { this.news(`The ${this.w.raider.toLowerCase()} broke off after ${rounds} rounds (-${taken} ${this.w.hull.toLowerCase()}).`); }
     });
   };
@@ -174,30 +230,65 @@
 
   /* ---------- toolbar: market + shipyard ---------- */
   Trade.prototype.toolbarHTML = function () { return '<div class="trade-ui" data-trade></div>'; };
+  /* A port posts one job: carry a load to another port by a day for a fee. Taking it is a bet on your
+     hold and on the sea, and the fee is worth more than the goods would fetch there. */
+  Trade.prototype.rollOffer = function () {
+    const here = this.ports[this.port];
+    const g = Math.floor(Math.random() * this.goods.length);
+    let to = Math.floor(Math.random() * this.ports.length);
+    if (to === this.port) to = (to + 1) % this.ports.length;
+    const qty = 3 + Math.floor(Math.random() * 4);
+    const pay = Math.round(qty * this.goods[g].p * rand(1.6, 2.4));
+    this.offer = { g, qty, to, pay, due: this.day + 6 };
+  };
+  Trade.prototype.takeContract = function () {
+    if (!this.offer || this.contract) return;
+    this.contract = this.offer; this.offer = null;
+    this.news(`Contract taken: ${this.contract.qty} ${this.goods[this.contract.g].n} to ${this.ports[this.contract.to].n} by day ${this.contract.due} for ${this.contract.pay} gold.`);
+  };
+  Trade.prototype.checkContract = function () {
+    const c = this.contract;
+    if (!c) { this.rollOffer(); return; }
+    if (this.port === c.to && this.cargo[c.g] >= c.qty) {
+      this.cargo[c.g] -= c.qty; this.gold += c.pay; this.contractsDone++;
+      this.news(`Contract delivered at ${this.ports[c.to].n}: +${c.pay} gold.`);
+      this.h.banner('CONTRACT PAID', `+${c.pay} gold`, '#86efac');
+      this.contract = null; this.rollOffer();
+    } else if (this.day > c.due) {
+      this.news(`Contract for ${this.ports[c.to].n} lapsed unpaid.`);
+      this.contract = null; this.rollOffer();
+    }
+  };
   Trade.prototype.tool = function (t) {
     const [a, b] = t.split(':');
     if (a === 'buy') this.buy(+b, +t.split(':')[2]);
     if (a === 'sell') this.sell(+b, +t.split(':')[2]);
     if (a === 'yard') this.shipyard(b);
     if (a === 'retire') this.retire();
+    if (a === 'take') this.takeContract();
   };
   Trade.prototype.toolbarUpdate = function (tb) {
     const el = tb.querySelector('[data-trade]');
-    const sig = [this.port, this.day, this.gold, this.cargo.join(), this.hull, this.hold, this.cannons, this.crew, !!this.sail].join('|');
+    const sig = [this.port, this.day, this.gold, this.cargo.join(), this.hull, this.hold, this.cannons, this.crew, !!this.sail, this.contract ? 'c' + this.contract.pay : '-', this.offer ? 'o' + this.offer.pay : '-'].join('|');
     if (el.dataset.sig === sig) return;
     el.dataset.sig = sig;
     const here = this.ports[this.port], free = this.hold - this.used();
     el.innerHTML = `
       <div class="market">
-        <div class="mk-head"><b>${this.sail ? (this.land ? '🛞 ' : '⛵ ') + this.w.travel + '…' : (this.land ? '🏪' : '⚓') + ' Market of ' + esc(here.n)}</b><span>Hold ${this.used()}/${this.hold}</span></div>
-        <table><tr><th>Good</th><th>Buy</th><th>Sell</th><th>Hold</th><th></th></tr>
+        <div class="mk-head"><b>${this.sail ? (this.land ? '🛞 ' : '⛵ ') + this.w.travel + '…' : (this.land ? '🏪' : '⚓') + ' Market of ' + esc(here.n)}</b>
+          <span>Hold ${this.used()}/${this.hold}${this.used() ? ` · paid ${this.cargo.reduce((a, n, g) => a + n * this.paid[g], 0)}g · worth ${this.cargo.reduce((a, n, g) => a + n * this.sellPrice(g), 0)}g` : ''}</span></div>
+        <table><tr><th>Good</th><th>Buy</th><th>Sell</th><th class="mk-btns">Hold · quantity</th></tr>
         ${this.goods.map((g, i) => {
           const bp = this.buyPrice(i), sp = this.sellPrice(i), cheap = here.mult[i] < 0.75, dear = here.mult[i] > 1.3;
           const pnl = this.cargo[i] ? Math.round(sp - this.paid[i]) : null;
           return `<tr><td>${g.i} ${g.n}${cheap ? ' <span class="tag good">cheap</span>' : ''}${dear ? ' <span class="tag hot">in demand</span>' : ''}</td>
-            <td>${bp}</td><td>${sp}${pnl != null ? ` <small class="${pnl >= 0 ? 'good' : 'bad'}">(${pnl >= 0 ? '+' : ''}${pnl})</small>` : ''}</td><td>${this.cargo[i]}</td>
-            <td class="mk-btns"><button class="btn tiny" data-tool="buy:${i}:1" ${this.sail || free < 1 || this.gold < bp ? 'disabled' : ''}>+1</button>
+            <td>${bp}</td><td>${sp}${pnl != null ? ` <small class="${pnl >= 0 ? 'good' : 'bad'}">(${pnl >= 0 ? '+' : ''}${pnl})</small>` : ''}</td><td class="mk-btns">
+            <span class="mk-qty"><button class="btn tiny" data-tool="buy:${i}:-1" ${this.sail || !this.cargo[i] ? 'disabled' : ''} title="Sell one">−</button>
+            <b>${this.cargo[i]}</b>
+            <button class="btn tiny" data-tool="buy:${i}:1" ${this.sail || free < 1 || this.gold < bp ? 'disabled' : ''} title="Buy one">+</button></span>
+            <button class="btn tiny" data-tool="buy:${i}:10" ${this.sail || free < 1 || this.gold < bp ? 'disabled' : ''}>×10</button>
             <button class="btn tiny" data-tool="buy:${i}:999" ${this.sail || free < 1 || this.gold < bp ? 'disabled' : ''}>Max</button>
+            <button class="btn tiny" data-tool="sell:${i}:1" ${this.sail || !this.cargo[i] ? 'disabled' : ''}>Sell 1</button>
             <button class="btn tiny" data-tool="sell:${i}:999" ${this.sail || !this.cargo[i] ? 'disabled' : ''}>Sell all</button></td></tr>`;
         }).join('')}</table>
       </div>
@@ -205,6 +296,11 @@
         <div class="mk-head"><b>🛠 ${this.w.yard}</b></div>
         ${[['repair', `🔧 Repair ${this.w.hull.toLowerCase()} (${Math.round(this.hull)}/${this.maxHull})`], ['hold', '📦 +10 cargo space'], ['cannon', `${this.land ? '🛡️' : '💣'} +1 ${this.w.gun} (${this.cannons})`], ['crew', `👥 +3 ${this.w.crew} (${this.crew})`]]
           .map(([k, l]) => `<button class="btn tiny" data-tool="yard:${k}" ${this.sail || this.gold < this.yardCost(k) || this.yardCost(k) <= 0 ? 'disabled' : ''}>${l} · ${this.yardCost(k)}g</button>`).join('')}
+        <div class="mk-contract">${this.contract
+          ? `📜 <b>${this.contract.qty} ${esc(this.goods[this.contract.g].n)}</b> to ${esc(this.ports[this.contract.to].n)} by day ${this.contract.due} · <b>+${this.contract.pay}g</b>${this.cargo[this.contract.g] >= this.contract.qty ? ' <span class="tag good">loaded</span>' : ''}`
+          : this.offer
+            ? `📜 Contract on offer: ${this.offer.qty} ${esc(this.goods[this.offer.g].n)} to ${esc(this.ports[this.offer.to].n)} by day ${this.offer.due} for <b>${this.offer.pay}g</b> <button class="btn tiny" data-tool="take" ${this.sail ? 'disabled' : ''}>Take it</button>`
+            : '📜 No contract posted here.'}</div>
         <button class="btn tiny primary" data-tool="retire" ${this.sail || this.worth() < this.target ? 'disabled' : ''}>🏁 Retire rich [R]</button>
         <div class="mk-log">${this.log.map((l) => `<div><small>Day ${l.d}</small> ${esc(l.s)}</div>`).join('')}</div>
       </div>`;
@@ -213,6 +309,10 @@
   /* ---------- simulation ---------- */
   Trade.prototype.update = function (dt) {
     this.t += dt;
+    if (this.boarders.length) {
+      for (const b of this.boarders) b.p += dt * 1.4;
+      this.boarders = this.boarders.filter((b) => b.p < 1.2);
+    }
     if (this.over || this.choosing) return;
     const s = this.sail;
     if (s) {
@@ -222,9 +322,16 @@
       this.ship.ang = Math.atan2(ny - this.ship.y, nx - this.ship.x);
       this.ship.x = nx; this.ship.y = ny;
       if (Math.random() < dt * 20) this.h.burst(nx - Math.cos(this.ship.ang) * 30, ny + 10, 1, 'rgba(186,230,253,.8)', 30, 0);
+      // a wake that lingers behind the hull, and a heel into the turn
+      this.trail.push({ x: nx, y: ny + 16, at: this.t });
+      while (this.trail.length > 26) this.trail.shift();
+      const pa = this.prevAng == null ? this.ship.ang : this.prevAng;
+      const da = Math.atan2(Math.sin(this.ship.ang - pa), Math.cos(this.ship.ang - pa));
+      this.heel += (Math.max(-0.2, Math.min(0.2, -da * 5)) - this.heel) * Math.min(1, dt * 6);
+      this.prevAng = this.ship.ang;
       if (!s.evDone && k >= s.evAt) { s.evDone = true; this.seaEvent(); }
       if (k >= 1 && !this.over) {
-        this.port = s.to; this.sail = null; this.passDays(s.days);
+        this.port = s.to; this.sail = null; this.trail = []; this.heel = 0; this.prevAng = null; this.passDays(s.days); this.checkContract();
         this.h.text(b.x, b.y - 50, `Arrived at ${b.n} · Day ${Math.min(this.day, DAYS)}`, '#bae6fd', 16);
         if (this.day >= DAYS) this.end();
       }
@@ -247,16 +354,38 @@
   Trade.prototype.draw = function (ctx) {
     const h = this.h;
     h.drawBg(0.35, false);
+    const th = window.runTheme(this.d.id, 'trade') || {};
+    const tint = th.tint || (this.land ? '#422a12' : '#082f49'), tintA = th.tintA != null ? th.tintA : 0.45;
+    const tintRgba = (a) => { const n = parseInt(String(tint).slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
     if (this.land) {
-      // overland map: dusty tint and dotted roads between every pair of towns
-      ctx.fillStyle = 'rgba(66,42,18,.45)'; ctx.fillRect(0, 0, W, H);
+      // overland map: the world's own dust over its art, with dotted roads between every pair of towns
+      ctx.fillStyle = tintRgba(tintA); ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(253,230,138,.12)'; ctx.lineWidth = 3; ctx.setLineDash([4, 10]);
       for (let i = 0; i < this.ports.length; i++) for (let j = i + 1; j < this.ports.length; j++) { const a = this.ports[i], b = this.ports[j]; if (Math.hypot(a.x - b.x, a.y - b.y) < 420) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); } }
       ctx.setLineDash([]);
     } else {
-      ctx.fillStyle = /\/stage\//.test(h.bgSrc()) ? 'rgba(8,47,73,.12)' : 'rgba(8,47,73,.45)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = tintRgba(/\/stage\//.test(h.bgSrc()) ? tintA * 0.3 : tintA); ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(186,230,253,.12)'; ctx.lineWidth = 2;
       for (let y = 40; y < H; y += 46) { ctx.beginPath(); for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y + Math.sin(x * 0.03 + this.t * 1.5 + y) * 5); ctx.stroke(); }
+    }
+    // air: what the world throws into the wind, drifting across the map
+    if (th.air) {
+      const col = th.air === 'dust' ? '210,170,110' : th.air === 'ash' ? '170,180,170' : th.air === 'pollen' ? '180,220,140' : '225,240,255';
+      for (let i = 0; i < 46; i++) {
+        const sp = 0.12 + (i % 7) * 0.05, x = ((i * 97 + this.t * 26 * sp) % (W + 60)) - 30;
+        const y = 30 + ((i * 53) % (H - 60)) + Math.sin(this.t * 0.7 + i) * 12;
+        ctx.fillStyle = `rgba(${col},${0.10 + (i % 4) * 0.045})`;
+        ctx.beginPath(); ctx.arc(x, y, 1 + (i % 3) * 0.8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    // boarders going over the side and coming back with the prize
+    if (this.boarders.length) {
+      for (const b of this.boarders) {
+        const k = Math.min(1, b.p), dir = this.ship.face || 1;
+        const bx = this.ship.x + dir * (30 + 70 * k), by = this.ship.y + 22 + Math.sin(k * Math.PI) * -18;
+        this.h.anim.sprite('u1', { flash: 0 }, bx, by, 40, { flip: dir < 0, shadow: false });
+        if (k > 0.5 && k < 0.6) this.h.burst(bx, by - 8, 4, '#fca5a5', 90);
+      }
     }
     // route preview
     const tgt = this.sail ? this.sail.to : this.hover;
@@ -285,6 +414,16 @@
       h.label(`${this.goods[cheap].i}↓ ${this.goods[dear].i}↑`, p.x, p.y + 60, 12, '#cbd5e1', 'center');
       if (this.event && this.event.port === i && this.day <= this.event.until) h.label((this.event.mult > 1 ? '📈 ' : '📉 ') + this.goods[this.event.good].i, p.x + 46, p.y - 22, 14, this.event.mult > 1 ? '#fde68a' : '#93c5fd', 'center');
     });
+    // wake: a tapering ribbon of foam behind a moving hull
+    if (this.trail.length > 1) {
+      ctx.save(); ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
+      for (let i = 1; i < this.trail.length; i++) {
+        const a = i / this.trail.length;
+        ctx.strokeStyle = `rgba(205,242,255,${0.55 * a * a})`; ctx.lineWidth = 4 + 16 * a;
+        ctx.beginPath(); ctx.moveTo(this.trail[i - 1].x, this.trail[i - 1].y); ctx.lineTo(this.trail[i].x, this.trail[i].y); ctx.stroke();
+      }
+      ctx.restore();
+    }
     // ship
     const dir = this.sail && Math.cos(this.ship.ang) < 0 ? -1 : 1;
     if (this.land) this.drawCaravan(ctx, this.ship.x, this.ship.y + 14, dir);
@@ -307,10 +446,11 @@
     ctx.fillStyle = '#f5f0e1'; ctx.beginPath(); ctx.moveTo(-46, -26 - bob); ctx.quadraticCurveTo(-20, -66 - bob, 6, -26 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
     for (const wx of [-36, -4]) { ctx.fillStyle = '#3b2412'; ctx.beginPath(); ctx.arc(wx, -6, 9, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#a16207'; ctx.beginPath(); ctx.moveTo(wx - 8 * Math.cos(this.t * 6), -6 - 8 * Math.sin(this.t * 6)); ctx.lineTo(wx + 8 * Math.cos(this.t * 6), -6 + 8 * Math.sin(this.t * 6)); ctx.stroke(); }
     ctx.restore();
-    this.h.sprite('u1', x + dir * 32, y + 2 - bob, 58, { flip: dir < 0, shadow: false });
+    this.crewPose.x = x + dir * 32; this.crewPose.y = y + 2 - bob;
+    this.h.anim.sprite('u1', this.crewPose, this.crewPose.x, this.crewPose.y, 58, { flip: dir < 0, shadow: false });
   };
   Trade.prototype.drawShip = function (ctx, x, y, dir) {
-    ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate(Math.sin(this.t * 1.6) * 0.04);
+    ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate(Math.sin(this.t * 1.6) * 0.04 + this.heel);
     ctx.fillStyle = 'rgba(186,230,253,.35)'; ctx.beginPath(); ctx.ellipse(0, 4, 46, 7, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#5b3a1e'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-42, -14); ctx.lineTo(44, -14); ctx.lineTo(30, 2); ctx.lineTo(-32, 2); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -332,10 +472,10 @@
     goal: (d) => { const t = window.runTheme(d.id, 'trade'); return `You have ${DAYS} days to turn your gold into a fortune. Buy low, sell high, upgrade your ${t.land ? 'caravan' : 'ship'} and survive ${(t.raider || 'pirates').toLowerCase()} and ${t.hazard ? t.hazard[0].replace(/^\S+\s/, '').toLowerCase() + 's' : 'storms'}.`; },
     controls: ['Click a destination (or <kbd>1</kbd>–<kbd>6</kbd>) to travel', 'Buy and sell in the market below', 'Choose: fight, flee or pay raiders', '<kbd>R</kbd> retire once the target is met'],
     meta: (G) => [
-      { k: 'gold', name: 'Investors', icon: '💰', desc: '+60 starting gold', base: 120, max: 10 },
-      { k: 'hold', name: 'Bigger Hold', icon: '📦', desc: '+5 cargo space', base: 180, max: 10 },
-      { k: 'hull', name: 'Oak Planking', icon: '🪵', desc: '+10 max hull', base: 150, max: 10 },
-      { k: 'cannons', name: 'Gun Deck', icon: '💣', desc: '+1 cannon every 2 levels', base: 200, max: 8 }
+      { k: 'gold', name: 'Investors', icon: '💰', desc: '+60 starting gold', base: 120, max: Infinity },
+      { k: 'hold', name: 'Bigger Hold', icon: '📦', desc: '+5 cargo space', base: 180, max: Infinity },
+      { k: 'hull', name: 'Oak Planking', icon: '🪵', desc: '+10 max hull', base: 150, max: Infinity },
+      { k: 'cannons', name: 'Gun Deck', icon: '💣', desc: '+1 cannon every 2 levels', base: 200, max: Infinity }
     ],
     metaNames: (id) => (window.runTheme(id, 'trade').land ? { hull: 'Iron-shod Wheels', cannons: 'Hired Guards' } : {}),
     create: (host, o) => new Trade(host, o)

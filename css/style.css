@@ -361,7 +361,41 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .perk kbd { position: absolute; top: 6px; right: 8px; }
 .perk-icons { font-size: 18px; letter-spacing: 2px; }
 
+/* the toolbar carries the market and the unit cards, so it stays docked at the bottom of the
+   screen while a run is on: a player must never have to scroll to spend gold */
 .run-toolbar { max-width: 1200px; margin: 10px auto 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; }
+/* the trade market is the game, so that toolbar docks to the bottom and is never off screen */
+.run-toolbar:has(.trade-ui) {
+  position: sticky; bottom: 6px; z-index: 40; padding: 8px 10px 10px; border-radius: 14px;
+  background: rgba(8,10,18,.92); border: 1px solid var(--line); backdrop-filter: blur(8px);
+  box-shadow: 0 -8px 28px rgba(0,0,0,.45); max-height: 46vh; overflow-y: auto;
+}
+.tb-card[hidden] { display: none; }
+/* a fork is a choice, not a purchase: gold rim, and it stays until it is answered */
+.tb-card.fork { width: 132px; border-color: #fbbf24; box-shadow: 0 0 0 1px rgba(251,191,36,.55) inset, 0 0 14px rgba(251,191,36,.22); }
+.tb-card.fork .tb-cost { color: #fde68a; }
+
+/* ---------- clicker rows: the ladder as a list, not a wall of cards ---------- */
+.tb-group.rows { flex-direction: column; gap: 6px; width: 100%; align-items: stretch; }
+.tb-card.row {
+  width: 100%; display: flex; flex-direction: row; align-items: center; gap: 10px; text-align: left;
+  padding: 9px 12px 11px; border-radius: 10px; background: rgba(255,255,255,.04);
+  border: 1px solid rgba(255,255,255,.09); position: relative; min-height: 44px;
+}
+.tb-card.row .r-name { font-weight: 800; font-size: 13px; color: #e6edf5; }
+.tb-card.row .r-sub { color: var(--muted); font-size: 11px; flex: 1; }
+.tb-card.row .r-price { font: 800 12px ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; color: var(--muted); }
+.tb-card.row.can { border-color: var(--acc, #f5b53d); background: rgba(245,181,61,.10); }
+.tb-card.row.can .r-price { background: var(--acc, #f5b53d); color: #1a1205; padding: 3px 9px; border-radius: 999px; }
+.tb-card.row.owned { background: rgba(74,222,128,.09); }
+.tb-card.row.owned .r-name { color: #86efac; }
+.tb-card.row .r-owned { color: #86efac; font: 800 11px system-ui; background: rgba(74,222,128,.16); padding: 3px 9px; border-radius: 999px; }
+.tb-card.row.locked { background: rgba(255,255,255,.02); }
+.tb-card.row.locked .r-name { color: var(--muted); }
+.tb-card.row .r-lock { color: var(--muted); font: 700 11px system-ui; }
+.tb-card.row .r-prog { position: absolute; left: 12px; right: 12px; bottom: 5px; height: 3px; background: rgba(255,255,255,.10); border-radius: 2px; overflow: hidden; }
+.tb-card.row .r-prog i { display: block; height: 100%; background: var(--acc, #f5b53d); border-radius: 2px; }
+.tb-card.row:disabled { opacity: .85; cursor: default; }
 .tb-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .tb-card {
   position: relative; overflow: hidden; width: 112px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 6px 8px;
@@ -379,9 +413,19 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .tb-card.aiming { outline: 2px solid #f0abfc; box-shadow: 0 0 20px rgba(240,171,252,.6); }
 .tb-key { position: absolute; top: 4px; left: 6px; font: 700 10px monospace; color: var(--muted); }
 .tb-cost { color: #fde68a; font-weight: 800; }
+.tb-lvl { display: block; margin-top: 3px; padding: 2px 6px; border-radius: 999px; background: rgba(52,211,153,.16);
+  border: 1px solid rgba(52,211,153,.45); color: #6ee7b7; font-size: 10px; font-weight: 800; letter-spacing: .02em; cursor: pointer; }
+.tb-lvl:hover { background: rgba(52,211,153,.3); color: #ecfdf5; }
+.tb-lvl.poor { opacity: .45; }
 .tb-lock { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(5,7,14,.75); font-size: 11px; padding: 6px; color: #fde68a; }
 .tb-lock[hidden] { display: none; }
 .tb-cd { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.6); pointer-events: none; }
+.ab-row { align-items: stretch; }
+.tb-card.ab { width: 108px; }
+.tb-card.ab b { font-size: 12px; }
+.tb-card.ab.cooling b { opacity: .55; }
+.tb-card.ab .tb-cd { background: linear-gradient(180deg, rgba(3,5,12,.35), rgba(3,5,12,.82)); border-top: 1px solid rgba(255,255,255,.14); }
+.tb-card.ab:not(:disabled) { box-shadow: 0 0 0 1px hsl(var(--h) 60% 45% / .35) inset; }
 .tb-sel { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 8px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); font-size: 13px; min-width: 200px; }
 .armory { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .up.arm .lvl { float: right; color: var(--muted); font-weight: 600; }
@@ -429,3 +473,84 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .tb-research .tb-key { left: 6px; top: 50%; transform: translateY(-50%); }
 .tb-research small { margin-left: auto; color: #fde68a; }
 .up.arm .lvl { margin-left: 8px; white-space: nowrap; }
+
+/* trade market: a small stepper per row, so quantity is a choice and not just "max" */
+.mk-qty { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; vertical-align: middle; }
+.mk-qty b { min-width: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+.market .mk-btns .btn.tiny { padding: 2px 5px; font-size: 11px; }
+.market td { vertical-align: middle; }
+
+/* the UI moves too: cards lift on hover and press in, result cards slide in */
+.btn:active, .tb-card:not(:disabled):active { transform: translateY(1px) scale(.975); filter: brightness(1.08); }
+.perk, .run-result .result-card, .result-card { animation: cardIn .26s cubic-bezier(.2,.9,.3,1.25) both; }
+@keyframes cardIn { from { opacity: 0; transform: translateY(12px) scale(.965); } to { opacity: 1; transform: none; } }
+.mk-btns .btn.tiny { transition: transform .06s, background .12s; }
+.mk-btns .btn.tiny:not(:disabled):hover { background: hsl(var(--h) 60% 30%); }
+
+/* painted interface icons (generated set) */
+.ui-ic { width: 18px; height: 18px; vertical-align: -4px; margin-right: 2px; image-rendering: auto; }
+.tb-card .ui-ic { position: absolute; right: 6px; top: 6px; width: 16px; height: 16px; opacity: .9; }
+.tb-card { position: relative; }
+
+/* generated world emblems on the hub and in the game header */
+.w-ic { width: 40px; height: 40px; object-fit: contain; display: block; }
+.card-icon .w-ic { width: 44px; height: 44px; margin: 0 auto; }
+.icon .w-ic.big { width: 46px; height: 46px; }
+
+/* A wide screen gets the field's width too. The field is 16:9, so its height follows the width;
+   the cap is the height that still leaves the header and one row of cards on screen, because a
+   field that fills the monitor pushes the cards the player spends gold from below the fold. */
+@media (min-width: 1100px) {
+  /* The header block and the field share one width and one centre, so their left and right edges
+     line up instead of the title sitting 34px inside the field. */
+  .run-wrap, .game-head {
+    /* the width the height budget allows, but never narrower than the 1200 it was before */
+    --w: min(calc(100vw - 24px), max(1200px, calc((100vh - 350px) * 16 / 9)));
+    width: var(--w);
+    /* centred on the screen, not pinned to the page gutter: the field is wider than the column
+       it lives in on a large monitor, and a field pinned left leaves the page lopsided */
+    margin-left: calc(50% - 50vw + (100vw - var(--w)) / 2);
+  }
+  .run-stage, .run-toolbar { max-width: none; }
+}
+
+/* A phone gets a tall field, not a letterbox - and it gets the whole width. The header and the cards
+   take most of a phone's height, so the page gutter left the field a stamp in the middle of the page.
+   The field keeps its own aspect, so the height follows the width. */
+@media (max-width: 620px) {
+  .run-stage { aspect-ratio: 4 / 3; border-radius: 12px; }
+  .run-wrap, .game-head { width: calc(100vw - 8px); margin-left: calc(50% - 50vw + 4px); }
+  .run-toolbar { gap: 8px; }
+  /* The result card is the one screen every run ends on, and on a phone it was taller than the field: it
+     overflowed both ends and its heading landed on top of the field's own gold/lives/wave row. The card now
+     starts below that row and stays inside the frame, with the type sized for a phone instead of a desktop. */
+  .run-overlay { padding: 4px; place-items: start center; padding-top: 30px; }
+  .run-overlay .run-card { padding: 7px 10px 8px; border-radius: 10px; max-height: calc(100% - 34px); }
+  .run-overlay .result-title { font-size: 19px; letter-spacing: .03em; line-height: 1.05; }
+  .run-overlay .result-sub { font-size: 9px; margin-bottom: 1px; }
+  .run-overlay .result-score { font-size: 20px; }
+  .run-overlay .result-score small { font-size: 8px; }
+  .run-overlay .newbest { font-size: 8px; padding: 0 5px; }
+  .run-overlay .result-lines { font-size: 9.5px; gap: 0 8px; margin: 2px auto; max-width: 100%; }
+  .run-overlay .result-reward { font-size: 8.5px; margin: 1px 0 3px; }
+  .run-overlay .result .row.center { gap: 5px; }
+  .run-overlay .result .row.center .btn { font-size: 9.5px; padding: 4px 8px; }
+}
+
+/* the row is display:flex, which would otherwise beat the hidden attribute */
+.tb-card.row[hidden] { display: none !important; }
+
+.tb-card.row.owned .r-price { background: rgba(74,222,128,.16); color: #86efac; padding: 3px 9px; border-radius: 999px; }
+.tb-card.row.locked .r-price { background: transparent; color: var(--muted); padding: 0; }
+.tb-card.row.can .r-price { background: var(--acc, #f5b53d); color: #1a1205; }
+
+/* One buying surface per viewport: on a wide screen the rail carries every rung, so the list under the field keeps only the fork choices; on a phone the list is the surface and the rail is not drawn. */
+@media (min-width: 620px) {
+  .run-toolbar .tb-group.rows > .tb-card.row[data-tool^="u"] { display: none !important; }
+}
+
+/* The clickers lay out to the viewport: on a phone the field is taller than 4/3 so the press target can be
+   forty-odd per cent of the screen with the card and the list still in reach. */
+@media (max-width: 620px) {
+  .run-stage.fluid { aspect-ratio: 3 / 4; }
+}

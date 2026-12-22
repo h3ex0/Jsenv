@@ -46,13 +46,30 @@
     const s = this.st(a), dx = a.x - (fx == null ? a.x - 1 : fx), dy = a.y - (fy == null ? a.y : fy), d = Math.hypot(dx, dy) || 1, k = (a.h || 60) * (o.crit ? 0.12 : 0.07);
     s.hitAt = this.h.t; s.hx = dx / d * k; s.hy = dy / d * k * 0.4; s.crit = !!o.crit;
     if (dmg != null) this.number(a.x + (Math.random() - 0.5) * 16, a.y - (a.h || 60) - 6, dmg, o);
-    if (o.crit || o.big) this.h.shake(o.big ? 9 : 5);
+    // the shake follows the size of the blow, and a crit or a heavy hit freezes the world for a beat
+    const mag = typeof dmg === 'number' ? Math.abs(dmg) : 12;
+    this.h.shake(Math.max(2, Math.min(14, (o.crit ? 5 : 3) + mag * 0.11)));
+    if (o.crit) this.h.hitStop(0.07); else if (typeof dmg === 'number' && dmg >= 60) this.h.hitStop(0.04);
+    if (o.crit) this.h.burst(a.x, a.y - (a.h || 60) * 0.55, 12, o.spark || '#fde68a', 260, 380);
   };
   /** Position offset, scale and flash for drawing actor a of height h right now. */
   Anim.prototype.pose = function (a, h, still) {
     const s = this.st(a), t = this.h.t;
+    // feet dust: any actor that has moved since last frame kicks a little grit up now and then
+    const lx = s.px, ly = s.py;
+    if (lx != null && Math.abs(a.x - lx) + Math.abs(a.y - ly) > 1.2 && t - (s.dustAt || -9) > 0.26) {
+      s.dustAt = t; this.h.burst(a.x, a.y - 2, 2, 'rgba(190,180,160,.55)', 40, 90);
+    }
+    s.moving = lx != null && Math.abs(a.x - lx) > 0.35;
+    s.px = a.x; s.py = a.y;
     const ph = (t / T.idle) * TAU + s.seed, br = still ? 0 : Math.sin(ph);
     let x = 0, y = br * -h * 0.02, sx = 1 - br * 0.008, sy = 1 + br * 0.02;
+    // a walking actor steps: two footfalls a beat, a small rise on each and a lean into the stride
+    if (!still && s.moving) {
+      const st = t * 9 + s.seed, step = Math.abs(Math.sin(st));
+      y -= step * h * 0.035; x += Math.sin(st) * h * 0.012 * (a.side || 1);
+      sy *= 1 + 0.02 * (1 - step); sx *= 1 - 0.012 * (1 - step);
+    }
     const lt = t - s.lungeAt, out = T.out, back = T.back;
     if (lt >= 0 && lt < out + back) { const k = lt < out ? easeOut(lt / out) : 1 - easeInOut((lt - out) / back); x += s.lx * k; y += s.ly * k; sx *= 1 + 0.06 * k; sy *= 1 - 0.04 * k; }
     const ht = t - s.hitAt;
@@ -93,7 +110,7 @@
    *  style: arrow | bolt | fireball | shard | orb. onHit(x, y) runs when it lands. */
   Anim.prototype.shoot = function (o) {
     const s = Object.assign({ speed: 560, style: 'orb', color: '#fde68a', size: 1, trail: [], life: 3 }, o);
-    s.tx = o.tx; s.ty = o.ty;
+    s.tx = o.tx; s.ty = o.ty; s.born = this.h.t; s.ox = o.x; s.oy = o.y;
     this.shots.push(s);
     return s;
   };
@@ -104,7 +121,11 @@
   Anim.prototype.update = function (dt) {
     for (const s of this.shots) {
       const [tx, ty] = this.aimOf(s), dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy), step = s.speed * dt;
-      s.trail.push([s.x, s.y]); if (s.trail.length > (s.style === 'fireball' ? 9 : 6)) s.trail.shift();
+      /* The streak is measured in pixels behind the missile, not in samples: on a dropped frame six samples
+         covered half the lane and an arrow read as a spear. */
+      const streak = (s.style === 'fireball' ? 64 : 40) * s.size, cap = s.style === 'fireball' ? 9 : 6;
+      s.trail.push([s.x, s.y]);
+      while (s.trail.length > cap || (s.trail.length > 1 && Math.hypot(s.x - s.trail[0][0], s.y - s.trail[0][1]) > streak)) s.trail.shift();
       s.life -= dt;
       if (d <= step + 4 || s.life <= 0) {
         s.done = true; s.x = tx; s.y = ty;
@@ -121,6 +142,9 @@
   Anim.prototype.impact = function (x, y, s) {
     const big = s.style === 'fireball' || s.splash;
     this.h.burst(x, y, big ? 16 : 7, s.color, big ? 220 : 140, 300);
+    // sparks fly fast and short, debris falls slow and heavy
+    this.h.burst(x, y, big ? 10 : 5, '#fff7d6', big ? 420 : 260, 520);
+    this.h.burst(x, y, big ? 7 : 4, 'rgba(90,70,50,.9)', big ? 130 : 90, 700);
     if (s.big) this.h.shake(6);
   };
 
@@ -153,20 +177,43 @@
       ctx.restore();
     }
     ctx.save();
-    for (const s of this.shots) drawShot(ctx, s);
+    for (const s of this.shots) drawShot(ctx, s, t, this.h);
     ctx.restore();
   };
-  function drawShot(ctx, s) {
+  const PROJ_ART = { arrow: 'proj_arrow', bolt: 'proj_bolt', fireball: 'proj_fire', shard: 'proj_shard' };
+  function drawShot(ctx, s, t, host) {
     const ang = s.ang || 0, z = s.size;
+    // muzzle flash right where the shot left the hand, for a blink
+    if (s.born != null && s.ox != null && t - s.born < 0.09) {
+      const k = 1 - (t - s.born) / 0.09;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const fr = 16 * z * (0.6 + k);
+      const fg = ctx.createRadialGradient(s.ox, s.oy, 0, s.ox, s.oy, fr);
+      fg.addColorStop(0, `rgba(255,255,240,${0.85 * k})`); fg.addColorStop(0.45, s.color); fg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(s.ox, s.oy, fr, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
     // trail
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < s.trail.length; i++) {
       const [x, y] = s.trail[i], k = (i + 1) / (s.trail.length + 1);
       ctx.globalAlpha = k * (s.style === 'fireball' ? 0.55 : 0.4);
       ctx.fillStyle = s.style === 'fireball' ? (i % 2 ? '#f97316' : '#fde047') : s.color;
-      ctx.beginPath(); ctx.arc(x, y, (s.style === 'fireball' ? 6 : s.style === 'orb' ? 4 : 2) * z * k, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(x, y, (s.style === 'fireball' ? 6 : s.style === 'orb' ? 4 : 1.4) * z * k, 0, TAU); ctx.fill();
     }
     ctx.globalAlpha = 1;
+    const pk = PROJ_ART[s.style];
+    if (pk && host && host.hasArt(pk)) { // the painted missile, spun along its own flight path
+      /* The art is a long arrow (4.3:1) and a bolt is 2:1, so a missile is sized by the length it reads on
+         screen, not by a height that made the arrow 78px long next to a 100px body. */
+      const a = (host.aspect && host.aspect(pk)) || 3, len = (s.style === 'arrow' ? 46 : 34) * z;
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      host.sprite(pk, s.x, s.y + 4 * z, len / a, { rot: ang, shadow: false });
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over';
+      return;
+    }
     ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(ang);
     if (s.style === 'arrow') {
       ctx.globalCompositeOperation = 'source-over';
