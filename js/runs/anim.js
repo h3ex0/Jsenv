@@ -180,6 +180,21 @@
     for (const s of this.shots) drawShot(ctx, s, t, this.h);
     ctx.restore();
   };
+  /** Draw a missile the engine flies itself (straight skill shots, homing tower shots, lobbed shells) with the shared
+   *  look: painted art, a short trail, turned along its real path. s needs x, y; style, color and size are optional.
+   *  The engine keeps the hit test, so its balance does not move. Call impact(x, y, s) when it lands. */
+  Anim.prototype.missile = function (s) {
+    if (!s.style) s.style = 'orb';
+    if (!s.color) s.color = '#fde68a';
+    if (!s.size) s.size = 1;
+    if (!s.trail) { s.trail = []; s.born = this.h.t; s.ox = s.x; s.oy = s.y; s.px = s.x; s.py = s.y; if (s.vx != null) s.ang = Math.atan2(s.vy, s.vx); }
+    const dx = s.x - s.px, dy = s.y - s.py;
+    if (dx * dx + dy * dy > 0.25) { s.ang = Math.atan2(dy, dx); s.trail.push([s.px, s.py]); s.px = s.x; s.py = s.y; }
+    const streak = (s.style === 'fireball' ? 64 : 40) * s.size;
+    while (s.trail.length > 9 || (s.trail.length > 1 && Math.hypot(s.x - s.trail[0][0], s.y - s.trail[0][1]) > streak)) s.trail.shift();
+    const ctx = this.h.ctx;
+    ctx.save(); drawShot(ctx, s, this.h.t, this.h); ctx.restore();
+  };
   const PROJ_ART = { arrow: 'proj_arrow', bolt: 'proj_bolt', fireball: 'proj_fire', shard: 'proj_shard' };
   function drawShot(ctx, s, t, host) {
     const ang = s.ang || 0, z = s.size;

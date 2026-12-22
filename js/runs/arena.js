@@ -37,7 +37,7 @@
     this.p.hp = this.p.max;
     this.foes = []; this.shots = []; this.bullets = []; this.gems = []; this.rings = []; this.drops = [];
     // the steered hero is one unit; the other five fill the ally roles in order
-    this.hero = host.heroTier();
+    this.hero = host.heroTier(); this.shotColor = `hsl(${host.d.hue} 95% 70%)`;
     this.tiers = [0, 1, 2, 3, 4, 5].filter((t) => t !== this.hero);
     this.allies = ALLIES.map((a, i) => Object.assign({}, a, { t: this.tiers[i] })).filter((a) => host.owned(a.t) > 0).map((a, i, all) => {
       const mult = host.recruitBonus(a.t) * pb, hp = Math.round(a.hp * mult);
@@ -178,7 +178,7 @@
         const a0 = Math.atan2(tgt.y - p.y, tgt.x - p.x);
         for (let i = 0; i < p.multi; i++) {
           const a = a0 + (i - (p.multi - 1) / 2) * 0.18;
-          this.shots.push({ x: p.x, y: p.y - 46, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 1.2, pierce: p.pierce, hit: new Set() });
+          this.shots.push({ x: p.x, y: p.y - 46, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, life: 1.2, pierce: p.pierce, hit: new Set(), style: this.missileOf(this.hero), color: this.shotColor, size: 0.8 });
         }
       }
     }
@@ -194,7 +194,7 @@
       s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
       for (const f of this.foes) {
         if (s.life <= 0 || s.hit.has(f) || f.hp <= 0) continue;
-        if ((f.x - s.x) ** 2 + (f.y - f.h * 0.45 - s.y) ** 2 < (f.r + 8) ** 2) { s.hit.add(f); this.hurt(f, s.ally ? s.dmg : p.dmg, s.ally ? s.src : p); if (s.pierce-- <= 0) s.life = 0; }
+        if ((f.x - s.x) ** 2 + (f.y - f.h * 0.45 - s.y) ** 2 < (f.r + 8) ** 2) { s.hit.add(f); this.hurt(f, s.ally ? s.dmg : p.dmg, s, true); this.h.anim.impact(s.x, s.y, s); if (s.pierce-- <= 0) s.life = 0; }
       }
     }
     this.shots = this.shots.filter((s) => s.life > 0 && s.x > -20 && s.x < W + 20 && s.y > 0 && s.y < H + 20);
@@ -226,13 +226,13 @@
       const fs = f.speed * (p.slowT > 0 && Math.hypot(f.x - p.x, f.y - p.y) < 320 ? 0.35 : 1);
       f.x += ddx / dl * fs * dt; f.y += ddy / dl * fs * dt;
       const dx = p.x - f.x, dy = p.y - f.y, dd = Math.hypot(dx, dy) || 1;
-      if (dd < f.r + 18 && p.inv <= 0) this.ouch(f.dmg * Math.sqrt(this.diff), f.x, f.y);
-      for (const a of this.allies) if (a.down <= 0 && a.inv <= 0 && Math.hypot(a.x - f.x, a.y - f.y) < f.r + 16) this.allyHurt(a, f.dmg * Math.sqrt(this.diff));
+      if (dd < f.r + 18 && p.inv <= 0) { this.h.anim.lunge(f, p.x, p.y, 12); this.ouch(f.dmg * Math.sqrt(this.diff), f.x, f.y); }
+      for (const a of this.allies) if (a.down <= 0 && a.inv <= 0 && Math.hypot(a.x - f.x, a.y - f.y) < f.r + 16) { this.h.anim.lunge(f, a.x, a.y, 12); this.allyHurt(a, f.dmg * Math.sqrt(this.diff), f); }
       if (f.shooter || f.kind === 'boss') {
         f.shootT -= dt;
         if (f.shootT <= 0) {
-          if (f.kind === 'boss') { f.shootT = 2.6; const n = 14, off = rand(0, 1); for (let i = 0; i < n; i++) { const a = (i + off) * Math.PI * 2 / n; this.bullets.push({ x: f.x, y: f.y - 60, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, life: 5, dmg: 14 }); } }
-          else { f.shootT = 3; const a = Math.atan2(dy, dx); this.bullets.push({ x: f.x, y: f.y - 30, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, life: 4, dmg: 9 }); }
+          if (f.kind === 'boss') { f.shootT = 2.6; const n = 14, off = rand(0, 1); for (let i = 0; i < n; i++) { const a = (i + off) * Math.PI * 2 / n; this.bullets.push({ x: f.x, y: f.y - 60, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, life: 5, dmg: 14, style: 'orb', color: '#f43f5e', size: 1.4 }); } }
+          else { f.shootT = 3; const a = Math.atan2(dy, dx); this.bullets.push({ x: f.x, y: f.y - 30, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, life: 4, dmg: 9, style: 'orb', color: '#f43f5e', size: 1.1 }); }
         }
       }
     }
@@ -242,7 +242,7 @@
     }
     for (const b of this.bullets) {
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-      if ((b.x - p.x) ** 2 + (b.y - (p.y - 44)) ** 2 < 22 * 22 && p.inv <= 0) { this.ouch(b.dmg * Math.sqrt(this.diff), b.x, b.y); b.life = 0; }
+      if ((b.x - p.x) ** 2 + (b.y - (p.y - 44)) ** 2 < 22 * 22 && p.inv <= 0) { this.ouch(b.dmg * Math.sqrt(this.diff), b.x, b.y); this.h.anim.impact(b.x, b.y, b); b.life = 0; }
     }
     this.bullets = this.bullets.filter((b) => b.life > 0);
     // deaths + xp
@@ -251,7 +251,7 @@
       const k = f.lastHit;
       if (k && k.slot != null && k.t != null) this.allyKill(k);
       this.gems.push({ x: f.x, y: f.y - 10, v: f.xp });
-      this.h.anim.die(f, f.kind, f.h, { fromX: p.x, boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#fb923c', flip: f.x < p.x });
+      this.h.anim.die(f, f.art || f.kind, f.h, { fromX: p.x, boss: f.kind === 'boss', color: f.kind === 'boss' ? '#fde68a' : '#fb923c', flip: f.x < p.x });
       if (f.elite) { // an elite leaves something worth crossing the field for
         this.drops.push({ x: f.x, y: f.y - 16, kind: Math.random() < 0.5 ? 'surge' : 'ward', life: 16, bob: rand(0, 6) });
         this.h.text(f.x, f.y - f.h - 30, 'PICKUP DROPPED', '#f0abfc', 13);
@@ -313,16 +313,16 @@
       if (!tgt || best > a.range || a.cd > 0) continue;
       a.cd = a.rate;
       const dmg = p.dmg * a.dmg * a.mult;
-      if (a.kind === 'shot') { const an = Math.atan2(tgt.y - tgt.h * 0.45 - (a.y - 44), tgt.x - a.x); this.h.anim.lunge(a, tgt.x, tgt.y); this.shots.push({ x: a.x, y: a.y - 44, vx: Math.cos(an) * 480, vy: Math.sin(an) * 480, life: 1, pierce: 0, hit: new Set(), ally: true, src: a, dmg }); }
-      else if (a.kind === 'lob') this.lobs.push({ sx: a.x, sy: a.y - 60, tx: tgt.x, ty: tgt.y - 10, p: 0, dmg, r: a.splash });
+      if (a.kind === 'shot') { const an = Math.atan2(tgt.y - tgt.h * 0.45 - (a.y - 44), tgt.x - a.x); this.h.anim.lunge(a, tgt.x, tgt.y); this.shots.push({ x: a.x, y: a.y - 44, vx: Math.cos(an) * 480, vy: Math.sin(an) * 480, life: 1, pierce: 0, hit: new Set(), ally: true, src: a, dmg, style: this.missileOf(a.t), color: '#93c5fd', size: 0.7 }); }
+      else if (a.kind === 'lob') { this.h.anim.lunge(a, tgt.x, tgt.y); this.lobs.push({ x: a.x, y: a.y - 60, sx: a.x, sy: a.y - 60, tx: tgt.x, ty: tgt.y - 10, p: 0, dmg, r: a.splash, src: a, style: 'fireball', color: '#fb923c', size: 0.9 }); }
       else { // melee: strike, with a sweep for the heavy
         this.hurt(tgt, dmg, a);
         if (a.splash) for (const f of this.foes) if (f !== tgt && Math.hypot(f.x - tgt.x, f.y - tgt.y) < a.splash) this.hurt(f, dmg * 0.6);
       }
     }
     for (const l of this.lobs) {
-      l.p += dt / 0.6;
-      if (l.p >= 1) { l.done = true; for (const f of this.foes) if (Math.hypot(f.x - l.tx, f.y - l.ty) < l.r) this.hurt(f, l.dmg); this.rings.push({ x: l.tx, y: l.ty, r: l.r, life: 0.4 }); }
+      l.p += dt / 0.6; l.x = l.sx + (l.tx - l.sx) * l.p; l.y = l.sy + (l.ty - l.sy) * l.p - Math.sin(Math.PI * l.p) * 80;
+      if (l.p >= 1) { l.done = true; for (const f of this.foes) if (Math.hypot(f.x - l.tx, f.y - l.ty) < l.r) this.hurt(f, l.dmg, { x: l.tx, y: l.ty, src: l.src }, true); this.h.anim.impact(l.tx, l.ty, l); this.rings.push({ x: l.tx, y: l.ty, r: l.r, life: 0.4 }); }
     }
     this.lobs = this.lobs.filter((l) => !l.done);
   };
@@ -337,26 +337,29 @@
     this.h.text(a.x, a.y - ALLY_H - 34, `${this.d.gens[a.t].name} Lv ${a.lv}`, '#6ee7b7', 15);
     this.h.burst(a.x, a.y - 30, 14, '#34d399', 200);
   };
-  Arena.prototype.allyHurt = function (a, dmg) {
+  Arena.prototype.missileOf = function (t) { return window.RunAnim.styleFor(this.d.gens[t].name); };
+  Arena.prototype.allyHurt = function (a, dmg, from) {
     a.hp -= dmg; a.inv = 0.5;
-    if (a.hp <= 0) { a.down = RESPAWN; this.h.anim.die(a, a.key, ALLY_H, { fromX: a.x + 30, color: '#94a3b8', flip: a.face < 0 }); this.h.text(a.x, a.y - 70, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); }
+    this.h.anim.hit(a, from ? from.x : null, from ? from.y : null, '-' + Math.round(dmg), { color: '#fca5a5', size: 13 });
+    if (a.hp <= 0) { a.down = RESPAWN; this.h.anim.die(a, a.key, ALLY_H, { fromX: from ? from.x : a.x + 30, color: '#94a3b8', flip: a.face < 0 }); this.h.text(a.x, a.y - 70, this.d.gens[a.t].name + ' falls', '#fca5a5', 14); }
   };
   Arena.prototype.rankUp = function (f) {
     f.rank = (f.rank || 1) + 1; f.max *= 1.3; f.hp = Math.min(f.max, f.hp * 1.3 + f.max * 0.1);
     f.dmg *= 1.2; f.h *= 1.07; f.xp = Math.round((f.xp || 1) * 1.3);
     this.h.burst(f.x, f.y - f.h * 0.5, 10, '#f0abfc', 200);
   };
-  Arena.prototype.hurt = function (f, dmg, src) {
+  /* src is whoever or whatever struck: a body for a melee blow (it lunges), a missile for a ranged one. */
+  Arena.prototype.hurt = function (f, dmg, src, ranged) {
     let d = dmg * rand(0.9, 1.1); f.flash = 0.08;
     if (f.shield > 0) { // a shield eats the hit and breaks with a ring you can see
       const soak = Math.min(f.shield, d); f.shield -= soak; d -= soak;
       if (f.shield <= 0) this.h.burst(f.x, f.y - f.h * 0.5, 12, '#93c5fd', 220);
     }
     f.hp -= d;
-    if (src) f.lastHit = src;
+    if (src) f.lastHit = ranged ? (src.ally || src.src ? src.src : this.p) : src;
     const crit = d > 40 || Math.random() < 0.08;
-    if (src) this.h.anim.lunge(src, f.x, f.y);
-    this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.round(d), { crit: crit && (f.kind === 'boss' || Math.random() < 0.5) });
+    if (src && !ranged) this.h.anim.lunge(src, f.x, f.y);
+    this.h.anim.hit(f, src ? src.x : f.x - 20, src ? src.y : f.y, Math.round(d) || null, { crit: d >= 1 && crit && (f.kind === 'boss' || Math.random() < 0.5) });
   };
   Arena.prototype.ouch = function (dmg, fx, fy) {
     if (this.p.wardT > 0) dmg *= 0.5;
@@ -516,10 +519,10 @@
       }
     }
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const l of this.lobs) { const x = l.sx + (l.tx - l.sx) * l.p, y = l.sy + (l.ty - l.sy) * l.p - Math.sin(Math.PI * l.p) * 80; ctx.fillStyle = `hsl(${this.d.hue} 95% 65%)`; ctx.beginPath(); ctx.arc(x, y, 7, 0, Math.PI * 2); ctx.fill(); }
-    for (const s of this.shots) { const gr = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 10); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, '#fb923c'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(s.x, s.y, 10, 0, Math.PI * 2); ctx.fill(); }
+    for (const l of this.lobs) h.anim.missile(l);
+    for (const s of this.shots) h.anim.missile(s);
     for (let i = 0; i < p.orbs; i++) { const a = this.t * 3 + i * Math.PI * 2 / p.orbs, ox = p.x + Math.cos(a) * 70, oy = p.y - 25 + Math.sin(a) * 70; const gr = ctx.createRadialGradient(ox, oy, 0, ox, oy, 16); gr.addColorStop(0, '#fff'); gr.addColorStop(0.4, '#f97316'); gr.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(ox, oy, 16, 0, Math.PI * 2); ctx.fill(); }
-    for (const b of this.bullets) { ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(b.x, b.y, 6, 0, Math.PI * 2); ctx.fill(); }
+    for (const b of this.bullets) h.anim.missile(b);
     for (const r of this.rings) { ctx.globalAlpha = r.life / 0.4; ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(r.x, r.y, r.r * (1.2 - r.life), 0, Math.PI * 2); ctx.stroke(); }
     ctx.restore(); ctx.globalAlpha = 1;
     // HUD
