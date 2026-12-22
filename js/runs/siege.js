@@ -66,6 +66,7 @@
 
   function Siege(host) {
     this.h = host; this.d = host.d; this.G = host.G;
+    this.corePose = { x: 0, y: 0, h: 110 };
     const m = (k) => host.metaLv(k);
     // best wave lives on the run record now that the ascension tree is gone
     const rec = host.run();
@@ -294,7 +295,9 @@
       [f.x, f.y] = posAt(f.P, f.dist);
       if (f.dist >= f.P.len) {
         f.hp = 0; f.leaked = true; this.lives -= f.leak; this.h.shake(8); this.h.flash(0.15);
-        this.h.text(f.x, f.y - 40, '-' + f.leak + ' ❤', '#f87171', 18);
+        // it breaks itself on the core: the core reels, the body falls
+        this.h.anim.hit(this.corePose, f.x - (f.x < this.corePose.x ? 30 : -30), f.y, '-' + f.leak + ' ❤', { color: '#f87171', size: 18 });
+        this.h.anim.die({ x: f.x, y: f.y + f.h * 0.4 }, f.sk, f.h, { fromX: this.corePose.x, color: '#f87171', flip: f.x < this.corePose.x });
       }
     }
     for (const t of this.towers) {
@@ -305,26 +308,27 @@
       if (tgt) t.ang = Math.atan2(tgt.y - t.y, tgt.x - t.x);
       if (!tgt || t.cd > 0) continue;
       t.cd = s.rate; t.kick = 1;
-      if (s.kind === 'rail') { this.hit(tgt, s.dmg, false, true); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
+      if (s.kind !== 'frost') this.h.anim.lunge(t, tgt.x, tgt.y, 7);
+      if (s.kind === 'rail') { this.hit(tgt, s.dmg, false, true, t); this.h.anim.impact(tgt.x, tgt.y, { style: 'bolt', color: '#fef3c7' }); this.fx.push({ k: 'beam', x1: t.x, y1: t.y - 20, x2: tgt.x, y2: tgt.y, life: 0.15 }); }
       else if (s.kind === 'frost') { for (const f of this.foes) if (Math.hypot(f.x - t.x, f.y - t.y) <= s.range) { f.slow = 1.5; this.hit(f, s.dmg, true); } this.fx.push({ k: 'ring', x: t.x, y: t.y, r: s.range, life: 0.35 }); }
       else if (s.kind === 'chain') {
         const pts = [[t.x, t.y - 22]], hit = new Set(); let cur = tgt, dmg = s.dmg;
         for (let j = 0; j <= s.chains && cur; j++) {
-          hit.add(cur); this.hit(cur, dmg); pts.push([cur.x, cur.y]); dmg *= 0.8;
+          hit.add(cur); this.hit(cur, dmg, false, false, t); pts.push([cur.x, cur.y]); dmg *= 0.8;
           let nx = null, nd = 120; for (const f of this.foes) if (!hit.has(f) && f.hp > 0) { const dd = Math.hypot(f.x - cur.x, f.y - cur.y); if (dd < nd) { nd = dd; nx = f; } }
           cur = nx;
         }
         this.fx.push({ k: 'zap', pts, life: 0.2 });
-      } else this.shots.push({ x: t.x, y: t.y - 22, tgt, dmg: s.dmg, splash: s.splash, kind: s.kind, sx: t.x, sy: t.y - 22, p: 0 });
+      } else this.shots.push({ x: t.x, y: t.y - 22, tgt, dmg: s.dmg, splash: s.splash, kind: s.kind, sx: t.x, sy: t.y - 22, p: 0, style: s.kind === 'mortar' ? 'fireball' : window.RunAnim.styleFor(this.d.gens[+TOWERS[t.type].key[1]].name), color: s.kind === 'mortar' ? '#fb923c' : '#fde68a', size: s.kind === 'mortar' ? 0.95 : 0.65 });
     }
     for (const s of this.shots) {
       if (s.kind === 'mortar') {
         s.p += dt / 0.7; const tx = s.tgt.x, ty = s.tgt.y;
         s.x = s.sx + (tx - s.sx) * s.p; s.y = s.sy + (ty - s.sy) * s.p - Math.sin(Math.PI * s.p) * 90;
-        if (s.p >= 1) { s.done = true; for (const f of this.foes) if (Math.hypot(f.x - tx, f.y - ty) < s.splash) this.hit(f, s.dmg); this.h.burst(tx, ty, 22, '#fb923c', 220); this.fx.push({ k: 'ring', x: tx, y: ty, r: s.splash, life: 0.3, c: '#fb923c' }); }
+        if (s.p >= 1) { s.done = true; for (const f of this.foes) if (Math.hypot(f.x - tx, f.y - ty) < s.splash) this.hit(f, s.dmg, false, false, { x: tx, y: ty }); this.h.anim.impact(tx, ty, s); this.h.burst(tx, ty, 12, '#fb923c', 220); this.fx.push({ k: 'ring', x: tx, y: ty, r: s.splash, life: 0.3, c: '#fb923c' }); }
       } else {
         const dx = s.tgt.x - s.x, dy = s.tgt.y - s.y, dd = Math.hypot(dx, dy), st = 700 * dt;
-        if (dd < st + 6 || s.tgt.hp <= 0) { s.done = true; if (s.tgt.hp > 0) this.hit(s.tgt, s.dmg); }
+        if (dd < st + 6 || s.tgt.hp <= 0) { s.done = true; if (s.tgt.hp > 0) { this.hit(s.tgt, s.dmg, false, false, { x: s.sx, y: s.sy }); this.h.anim.impact(s.x, s.y, s); } }
         else { s.x += dx / dd * st; s.y += dy / dd * st; }
       }
     }
@@ -406,7 +410,8 @@
     const g = ctx.createRadialGradient(cx, cy - 20, 10, cx, cy - 20, 110 * pulse);
     g.addColorStop(0, 'rgba(255,170,60,.55)'); g.addColorStop(1, 'rgba(255,90,20,0)');
     ctx.fillStyle = g; ctx.fillRect(cx - 120, cy - 140, 240, 240);
-    h.sprite('u5', cx, cy + 40, 110 * pulse, { glow: 'rgba(255,140,40,.9)', glowSize: 30 });
+    this.corePose.x = cx; this.corePose.y = cy + 40;
+    h.anim.sprite('u5', this.corePose, cx, cy + 40, 110 * pulse, { glow: 'rgba(255,140,40,.9)', glowSize: 30 });
     h.anim.bar(this, cx - 50, cy - 86, 100, 10, this.lives / this.maxLives, '#dc2626', '#f97316', `${Math.max(0, this.lives)} / ${this.maxLives}`);
     // lane gates
     for (const L of LANES) { const [c, r] = L[0]; ctx.fillStyle = 'rgba(248,113,113,.3)'; if (c < 0) ctx.fillRect(0, r * T, 8, T); else ctx.fillRect(c * T, 0, T, 8); }
@@ -427,7 +432,7 @@
       if (this.sel === t) { ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(t.x, t.y, s.range, 0, Math.PI * 2); ctx.stroke(); }
       ctx.strokeStyle = '#e7e5e4'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.x, t.y - 4);
       ctx.lineTo(t.x + Math.cos(t.ang) * (22 - t.kick * 6), t.y - 4 + Math.sin(t.ang) * (22 - t.kick * 6)); ctx.stroke();
-      h.sprite(TOWERS[t.type].key, t.x, t.y + 24, 56, { shadow: false, glow: tier ? ring : null, glowSize: 8 + tier * 3 });
+      h.anim.sprite(TOWERS[t.type].key, t, t.x, t.y + 24, 56, { shadow: false, glow: tier ? ring : null, glowSize: 8 + tier * 3 });
       if (t.lv > 1) h.label('' + t.lv, t.x + 20, t.y + 30, 12, ring, 'center');
     }
     // enemies
@@ -440,7 +445,7 @@
     }
     // projectiles + fx
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const s of this.shots) { ctx.fillStyle = s.kind === 'mortar' ? '#fb923c' : '#fde68a'; ctx.beginPath(); ctx.arc(s.x, s.y, s.kind === 'mortar' ? 7 : 4, 0, Math.PI * 2); ctx.fill(); }
+    for (const s of this.shots) h.anim.missile(s);
     for (const x of this.fx) {
       ctx.globalAlpha = Math.min(1, x.life / 0.2);
       if (x.k === 'beam') { ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 4 * x.life / 0.15; ctx.beginPath(); ctx.moveTo(x.x1, x.y1); ctx.lineTo(x.x2, x.y2); ctx.stroke(); }
