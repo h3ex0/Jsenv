@@ -695,7 +695,7 @@
         ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(t.x, t.y - 4);
         ctx.lineTo(t.x + Math.cos(t.ang) * (22 - t.kick * 6), t.y - 4 + Math.sin(t.ang) * (22 - t.kick * 6)); ctx.stroke();
       }
-      h.anim.sprite(this.towerArt(t), t, t.x, t.y + 24, 56 + (t.lv >= 4 ? 4 : 0) + (t.lv >= 7 ? 4 : 0), { shadow: false });
+      h.anim.sprite(this.towerArt(t), t, t.x, t.y + 24, 56 + (t.lv >= 4 ? 4 : 0) + (t.lv >= 7 ? 4 : 0), { shadow: false, still: true });
       if (t.disabledT > 0) { // a tower a sapper got: dark, with the seconds it stays down
         ctx.save(); ctx.globalAlpha = 0.62; ctx.fillStyle = '#0a0a0f';
         ctx.beginPath(); ctx.arc(t.x, t.y + 8, 26, 0, Math.PI * 2); ctx.fill(); ctx.restore();

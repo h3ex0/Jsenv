@@ -40,8 +40,8 @@
     this.event = null; this.sail = null; this.hover = -1; this.log = []; this.t = 0; this.over = false; this.choosing = false;
     this.rollOffer();
     this.trail = []; this.heel = 0; this.prevAng = null; this.crewPose = { x: 0, y: 0 };
-    this.ship = { x: PORTS[0].x, y: PORTS[0].y, ang: 0 };
-    this.pirates = 0; this.trades = 0; this.profit = 0; this.notoriety = 0; this.bounty = 0; this.boarders = [];
+    this.ship = { x: PORTS[0].x, y: PORTS[0].y, ang: 0 }; this.selfPose = { x: 0, y: 0, h: 74 };
+    this.pirates = 0; this.trades = 0; this.profit = 0; this.notoriety = 0; this.bounty = 0; this.boarders = []; this.clash = null;
     this.news('Your voyage begins. Reach ' + this.target + ' gold net worth within ' + DAYS + ' days.');
   }
 
@@ -93,12 +93,12 @@
   };
   Trade.prototype.daysTo = function (pi) { const a = this.ports[this.port], b = this.ports[pi]; return Math.max(1, Math.ceil(Math.hypot(a.x - b.x, a.y - b.y) / 130)); };
   Trade.prototype.setSail = function (pi) {
-    if (this.sail || pi === this.port || this.over || this.choosing) return;
+    if (this.sail || this.clash || pi === this.port || this.over || this.choosing) return;
     const days = this.daysTo(pi);
     this.sail = { from: this.port, to: pi, t: 0, dur: 1 + days * 0.6, days, evDone: false, evAt: rand(0.35, 0.7) };
     this.h.text(this.ship.x, this.ship.y - 50, `${this.w.go} · ${days} day${days > 1 ? 's' : ''}`, '#bae6fd', 15);
   };
-  Trade.prototype.retire = function () { if (!this.sail && this.worth() >= this.target) this.end(); };
+  Trade.prototype.retire = function () { if (!this.sail && !this.clash && this.worth() >= this.target) this.end(); };
 
   Trade.prototype.passDays = function (n) {
     for (let i = 0; i < n; i++) {
@@ -167,6 +167,7 @@
   };
   /* Raiders level up on you. Every encounter you survive raises your notoriety, and with it the
      strength and the kind of the next crew: boarders, then privateers, then corsairs, then reavers. */
+  const CLASH_GAP = 150; // px between the two while they trade fire
   const RAIDER_RANKS = ['boarders', 'privateers', 'corsairs', 'reavers', 'the black fleet'];
   Trade.prototype.pirateEncounter = function () {
     this.choosing = true;
@@ -195,14 +196,48 @@
         if (this.hull <= 0) this.end(true);
         return;
       }
-      // fight: a few volleys, resolved with visible exchanges
-      let them = power * 3, rounds = 0, taken = 0;
-      while (them > 0 && this.hull > 0 && rounds < 8) {
-        rounds++;
-        them -= mine * rand(0.7, 1.3);
-        if (them > 0) { const d = Math.round(power * 0.22 * rand(0.6, 1.4)); this.hull -= d; taken += d; }
-      }
-      for (let i = 0; i < rounds; i++) setTimeout(() => { this.h.burst(this.ship.x + rand(20, 90), this.ship.y + rand(-30, 30), 20, '#fb923c', 220); this.h.shake(8); }, i * 140);
+      // fight: a raider pulls alongside and you trade volleys you can watch (updateClash runs it)
+      const side = this.ship.x > W * 0.6 ? -1 : 1;
+      this.clash = { side, kind, power, mine, rounds: 0, taken: 0, next: 0.55, turn: 'us', settle: 0,
+        foe: { x: this.ship.x + side * CLASH_GAP * 2, y: this.ship.y + 14, h: 74, hp: power * 3, max: power * 3 } };
+    });
+  };
+  /* One exchange: you fire, it lands, they fire back if they are still standing. Same dice as ever - at most eight
+     rounds, and they only answer while they live - but every point of damage now arrives with the shot that did it. */
+  Trade.prototype.updateClash = function (dt) {
+    const c = this.clash, f = c.foe, me = this.selfPose, A = this.h.anim;
+    f.x += (this.ship.x + c.side * CLASH_GAP - f.x) * Math.min(1, dt * 6);
+    if (c.settle > 0) { c.settle -= dt; if (c.settle <= 0) this.endClash(); return; }
+    c.next -= dt;
+    if (c.next > 0 || c.turn === 'wait') return;
+    const style = this.land ? 'arrow' : 'fireball';
+    const shell = (from, to, hit, tint) => {
+      A.lunge(from, to.x, to.y, 9);
+      const n = 3; // a volley of three, the last one carries the blow
+      for (let i = 0; i < n; i++) A.shoot({ x: from.x, y: from.y - 34 - i * 7, tx: to.x + rand(-14, 14), ty: to.y - rand(18, 46), speed: 420 - i * 45, style, color: tint, size: 0.8, onHit: i === n - 1 ? hit : null });
+    };
+    if (c.turn === 'us') {
+      c.rounds++; c.turn = 'wait';
+      const d = c.mine * rand(0.7, 1.3);
+      shell(me, f, () => {
+        f.hp -= d; A.hit(f, me.x, me.y, Math.round(d), { size: 16, crit: d > c.mine * 1.22 });
+        if (f.hp <= 0) {
+          A.die(f, 'f1', f.h, { fromX: me.x, color: '#fb923c', flip: c.side > 0 });
+          this.h.burst(f.x, f.y - 24, 34, '#fb923c', 300); this.h.shake(12); c.settle = 0.8;
+        } else { c.turn = 'them'; c.next = 0.12; }
+      }, '#fde68a');
+    } else {
+      c.turn = 'wait';
+      const d = Math.round(c.power * 0.22 * rand(0.6, 1.4));
+      shell(f, me, () => {
+        this.hull -= d; c.taken += d; A.hit(me, f.x, f.y, '-' + d, { size: 16, color: '#f87171' });
+        if (this.hull <= 0 || c.rounds >= 8) c.settle = 0.5; else { c.turn = 'us'; c.next = 0.12; }
+      }, '#f87171');
+    }
+  };
+  Trade.prototype.endClash = function () {
+      const { kind, power, rounds, taken } = this.clash, them = this.clash.foe.hp;
+      this.clash = null;
       if (this.hull <= 0) { this.end(true); return; }
       if (them <= 0) {
         this.pirates++; this.notoriety++;
@@ -211,7 +246,6 @@
         this.news(`Victory over the ${kind} in ${rounds} rounds (+${loot} gold, -${taken} ${this.w.hull.toLowerCase()}). Word spreads: next time it is ${next}.`);
         this.h.banner(`${kind.toUpperCase()} BEATEN`, `+${loot} gold · next: ${next}`, '#fde68a');
       } else { this.news(`The ${this.w.raider.toLowerCase()} broke off after ${rounds} rounds (-${taken} ${this.w.hull.toLowerCase()}).`); }
-    });
   };
 
   /* ---------- input ---------- */
@@ -314,6 +348,7 @@
       this.boarders = this.boarders.filter((b) => b.p < 1.2);
     }
     if (this.over || this.choosing) return;
+    if (this.clash) { this.updateClash(dt); return; } // the road waits while you fight
     const s = this.sail;
     if (s) {
       s.t += dt / s.dur;
@@ -343,7 +378,9 @@
     const worth = sunk ? Math.round(this.gold * 0.5) : this.worth();
     const win = !sunk && worth >= this.target;
     const score = worth + (win ? 1000 * this.lvl + Math.max(0, DAYS - this.day) * 50 : 0);
-    if (sunk) { this.h.banner(this.land ? 'CARAVAN LOST' : 'SHIPWRECKED', this.land ? 'Your caravan was destroyed' : 'Your ship went down', '#f87171'); this.h.shake(20); }
+    if (sunk) { // it goes down where it stood
+      this.sunk = true; this.h.anim.die({ x: this.ship.x, y: this.ship.y + 14 }, 'u1', 58, { color: '#fb923c' }); this.h.burst(this.ship.x, this.ship.y, 40, '#fb923c', 320);
+      this.h.banner(this.land ? 'CARAVAN LOST' : 'SHIPWRECKED', this.land ? 'Your caravan was destroyed' : 'Your ship went down', '#f87171'); this.h.shake(20); }
     else this.h.banner(win ? 'A FORTUNE MADE' : 'VOYAGE OVER', '', win ? '#fde68a' : '#f87171');
     setTimeout(() => this.h.finish({ win, score, sub: sunk ? (this.land ? 'The road claimed your caravan and half your gold.' : 'The sea claimed your ship and half your gold.') : win ? `Net worth ${worth} beat the target of ${this.target}.` : `Net worth ${worth}, short of ${this.target}.`,
       lines: [['Net worth', worth], ['Target', this.target], ['Days used', Math.min(this.day, DAYS) + ' / ' + DAYS], ['Trading profit', this.profit], [this.w.raider + ' beaten', this.pirates]] }), 1300);
@@ -383,7 +420,8 @@
       for (const b of this.boarders) {
         const k = Math.min(1, b.p), dir = this.ship.face || 1;
         const bx = this.ship.x + dir * (30 + 70 * k), by = this.ship.y + 22 + Math.sin(k * Math.PI) * -18;
-        this.h.anim.sprite('u1', { flash: 0 }, bx, by, 40, { flip: dir < 0, shadow: false });
+        b.x = bx; b.y = by; b.h = 40;
+        this.h.anim.sprite('u1', b, bx, by, 40, { flip: dir < 0, shadow: false });
         if (k > 0.5 && k < 0.6) this.h.burst(bx, by - 8, 4, '#fca5a5', 90);
       }
     }
@@ -426,14 +464,37 @@
     }
     // ship
     const dir = this.sail && Math.cos(this.ship.ang) < 0 ? -1 : 1;
-    if (this.land) this.drawCaravan(ctx, this.ship.x, this.ship.y + 14, dir);
-    else this.drawShip(ctx, this.ship.x, this.ship.y + 14 + Math.sin(this.t * 2) * 2, dir);
+    this.selfPose.x = this.ship.x; this.selfPose.y = this.ship.y + 14;
+    const face = this.clash ? this.clash.side : dir, sp = h.anim.pose(this.selfPose, 74, true);
+    if (!(this.over && this.sunk)) {
+      ctx.save(); if (sp.flash) ctx.filter = 'brightness(1.9)';
+      if (this.land) this.drawCaravan(ctx, this.ship.x + sp.x, this.ship.y + 14 + sp.y, face);
+      else {
+        this.drawShip(ctx, this.ship.x + sp.x, this.ship.y + 14 + sp.y + Math.sin(this.t * 2) * 2, face);
+        // your own hand at the rail
+        this.crewPose.x = this.ship.x + sp.x + face * 2; this.crewPose.y = this.ship.y + sp.y + 1 + Math.sin(this.t * 2) * 2;
+        h.anim.sprite('u1', this.crewPose, this.crewPose.x, this.crewPose.y, 40, { flip: face < 0, shadow: false });
+      }
+      ctx.restore();
+    }
+    if (this.clash && this.clash.foe.hp > 0) {
+      const f = this.clash.foe, fp = h.anim.pose(f, f.h, true);
+      if (this.land) h.anim.sprite('f1', f, f.x, f.y, f.h, { flip: this.clash.side > 0, shadow: 'soft', glow: 'rgba(248,113,113,.7)', glowSize: 12 });
+      else {
+        ctx.save(); if (fp.flash) ctx.filter = 'brightness(1.9)';
+        this.drawShip(ctx, f.x + fp.x, f.y + fp.y + Math.sin(this.t * 2 + 2) * 2, -this.clash.side, '#7f1d1d');
+        h.sprite('f1', f.x + fp.x, f.y - 12 + fp.y + Math.sin(this.t * 2 + 2) * 2, 44, { flip: this.clash.side > 0, shadow: false }); ctx.restore();
+      }
+      h.anim.bar(f, f.x - 36, f.y - f.h - 30, 72, 7, f.hp / f.max, '#ef4444', '#f97316');
+      h.label(this.clash.kind.toUpperCase(), f.x, f.y - f.h - 40, 13, '#fca5a5', 'center');
+      h.anim.bar(this.selfPose, this.ship.x - 36, f.y - f.h - 30, 72, 7, this.hull / this.maxHull, '#16a34a', '#4ade80');
+    }
     // HUD
     let x = 12;
     x += h.pill(`📅 Day ${Math.min(this.day, DAYS)} / ${DAYS}`, x, 12, '#bae6fd') + 6;
     x += h.pill(`🪙 ${this.gold} gold`, x, 12, '#fde68a') + 6;
     x += h.pill(`💎 Worth ${this.worth()} / ${this.target}`, x, 12, this.worth() >= this.target ? '#86efac' : '#fff') + 6;
-    h.bar(x + 4, 16, 160, 16, this.hull / this.maxHull, '#b45309', '#fbbf24', `${this.w.hull} ${Math.max(0, Math.round(this.hull))}`);
+    h.anim.bar(this, x + 4, 16, 160, 16, this.hull / this.maxHull, '#b45309', '#fbbf24', `${this.w.hull} ${Math.max(0, Math.round(this.hull))}`);
     if (this.day === 1 && !this.sail) h.label(`Buy goods that are cheap here, then click a ${this.land ? 'town' : 'port'} where they are in demand`, W / 2, H - 22, 15, '#e5e7eb', 'center');
   };
 
@@ -449,7 +510,7 @@
     this.crewPose.x = x + dir * 32; this.crewPose.y = y + 2 - bob;
     this.h.anim.sprite('u1', this.crewPose, this.crewPose.x, this.crewPose.y, 58, { flip: dir < 0, shadow: false });
   };
-  Trade.prototype.drawShip = function (ctx, x, y, dir) {
+  Trade.prototype.drawShip = function (ctx, x, y, dir, sail) {
     ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1); ctx.rotate(Math.sin(this.t * 1.6) * 0.04 + this.heel);
     ctx.fillStyle = 'rgba(186,230,253,.35)'; ctx.beginPath(); ctx.ellipse(0, 4, 46, 7, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#5b3a1e'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 2;
@@ -459,7 +520,7 @@
     ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.moveTo(-8, -14); ctx.lineTo(-8, -78); ctx.moveTo(18, -14); ctx.lineTo(18, -64); ctx.stroke();
     const wv = Math.sin(this.t * 3) * 2;
-    ctx.fillStyle = '#f5f0e1'; ctx.strokeStyle = '#cbbf9e'; ctx.lineWidth = 1;
+    ctx.fillStyle = sail || '#f5f0e1'; ctx.strokeStyle = sail ? '#450a0a' : '#cbbf9e'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(-8, -74); ctx.quadraticCurveTo(14 + wv, -58, -8, -40); ctx.lineTo(-30, -40); ctx.quadraticCurveTo(-14 + wv, -58, -30, -74); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(18, -60); ctx.quadraticCurveTo(36 + wv, -46, 18, -24); ctx.lineTo(2, -24); ctx.quadraticCurveTo(16 + wv, -44, 2, -60); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#111'; ctx.beginPath(); ctx.moveTo(-8, -78); ctx.lineTo(10, -84 + wv); ctx.lineTo(-8, -88); ctx.fill();
