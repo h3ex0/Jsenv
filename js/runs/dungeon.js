@@ -75,7 +75,9 @@
     this.stairs = this.floor < FLOORS ? { x: end.cx, y: end.cy } : null;
     this.foes = []; this.items = []; this.falling = [];
     this.placeParty(start);
-    const f = this.floor, k = this.diff;
+    /* A turn-based party has no reflexes to answer a 35% jump with, so depth climbs at less than half the common
+       rate and the extra bodies come every third level instead of on the very first step up. */
+    const f = this.floor, k = Math.pow(this.diff, 0.45);
     const free = () => {
       for (let t = 0; t < 100; t++) {
         const r = rooms[ri(1, rooms.length - 1)], x = ri(r.x, r.x + r.w - 1), y = ri(r.y, r.y + r.h - 1);
@@ -83,7 +85,7 @@
       }
       return null;
     };
-    const nFoes = 3 + f + Math.floor(this.lvl / 2);
+    const nFoes = 3 + f + Math.floor(this.lvl / 3);
     for (let i = 0; i < nFoes; i++) {
       const pos = free(); if (!pos) break;
       const elite = Math.random() < 0.15 + f * 0.06;
@@ -116,7 +118,9 @@
       for (let i = 0; i < 2; i++) {
         const x = ri(vault.x, vault.x + vault.w - 1), y = ri(vault.y, vault.y + vault.h - 1);
         if (this.occupied(x, y)) continue;
-        this.foes.push({ kind: 'f1', name: 'Vault warden', x, y, dx: x, dy: y, hp: 26 * k + f * 6, max: 26 * k + f * 6, atk: 5 * Math.pow(k, 0.7), asleep: false, flash: 0, xp: 2 });
+        // wardens doze on their post: robbing the vault is the player's choice, not something that hunts them from turn one
+        const whp = (14 + f * 6) * k;
+        this.foes.push({ kind: 'f1', name: 'Vault warden', x, y, dx: x, dy: y, hp: whp, max: whp, atk: (2.5 + f) * Math.pow(k, 0.8), asleep: true, warden: true, flash: 0, xp: 2 });
       }
       this.vault = vault;
     }
@@ -296,7 +300,7 @@
     const dmg = Math.max(1, Math.round(e.atk * rand(0.8, 1.2) - p.def));
     p.hp -= dmg; this.route = [];
     if (!e.boss && (e.rank || 1) < 3) { // a mob that draws blood gets promoted
-      e.rank = (e.rank || 1) + 1; e.max *= 1.3; e.hp = Math.min(e.max, e.hp * 1.3 + 2); e.atk *= 1.2;
+      e.rank = (e.rank || 1) + 1; e.max *= 1.12; e.hp = Math.min(e.max, e.hp * 1.12 + 1); e.atk *= 1.1;
       this.h.text(this.sx(e.x), this.sy(e.y) - 52, 'RANK ' + ['', 'I', 'II', 'III'][e.rank], '#f0abfc', 13);
     }
     const me = this.pix(p), fo = this.pix(e);
@@ -476,14 +480,17 @@
       }
     }
   };
-  Dungeon.prototype.pathStep = function (sx, sy, tx, ty) {
+  /** Next tile of the walk to (tx, ty): around any trap you have seen, over one only when there is no other way. */
+  Dungeon.prototype.pathStep = function (sx, sy, tx, ty) { return this.route1(sx, sy, tx, ty, true) || this.route1(sx, sy, tx, ty, false); };
+  Dungeon.prototype.route1 = function (sx, sy, tx, ty, careful) {
+    const spikes = new Set(careful ? this.items.filter((i) => i.t === 'trap').map((i) => i.x + ',' + i.y) : []);
     const prev = new Map(), q = [[tx, ty]], key = (x, y) => x + ',' + y;
     prev.set(key(tx, ty), null);
     while (q.length) {
       const [x, y] = q.shift();
       for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const nx = x + ax, ny = y + ay, k = key(nx, ny);
-        if (prev.has(k) || this.wall(nx, ny) || !this.seen[ny][nx]) continue;
+        if (prev.has(k) || this.wall(nx, ny) || !this.seen[ny][nx] || (spikes.has(k) && !(nx === sx && ny === sy))) continue;
         prev.set(k, [x, y]);
         if (nx === sx && ny === sy) return [x, y];
         q.push([nx, ny]);
