@@ -29,6 +29,7 @@
   var T = null;
   var timers = [];
   var lastAdvice = null;
+  var lastBot = null;
   var decisions = [];
   var handOverTimer = null;
 
@@ -96,6 +97,11 @@
         var legal = T.legal(seat);
         T.act(seat, legal.canCheck ? 'check' : 'fold');
       }
+      var ev = null;
+      for (var k = T.events.length - 1; k >= 0; k--) {
+        if (T.events[k].type === 'action') { ev = T.events[k]; break; }
+      }
+      lastBot = ev ? { seat: ev.seat, action: ev.action, amount: ev.amount || 0, to: ev.to || 0, allIn: !!ev.allIn } : null;
       step();
     }, (480 + Math.random() * 420) * SPEED);
   }
@@ -351,7 +357,29 @@
     if (legal && legal.toCall > 0) {
       txt += ' It costs ' + num(legal.toCall) + ' to stay in.';
     }
+    var opp = opponentLine();
+    if (opp) txt += ' ' + opp;
     showCoach(txt, '', null);
+  }
+
+  // what the other player just did, and what it usually means
+  function opponentLine() {
+    if (!lastBot || !T || T.over) return '';
+    var p = T.players[lastBot.seat];
+    if (!p) return '';
+    var name = p.name;
+    var a = lastBot.action;
+    if (a === 'fold') return name + ' folded - that hand is out.';
+    if (a === 'check') return name + ' checked, so no bet from ' + name + '.';
+    if (a === 'call') return name + ' called ' + num(lastBot.amount) + ' - staying in, which can be a draw or a medium hand.';
+    if (a === 'allin' || a === 'raise' || a === 'bet') {
+      var to = lastBot.to || lastBot.amount;
+      var extra = T.actor === 0 ? Math.max(0, T.currentBet - T.players[0].bet) : 0;
+      var need = extra > 0 ? Math.round((extra / (T.pot + extra)) * 100) : 0;
+      return name + (a === 'allin' ? ' is all in for ' : ' raised to ') + num(to) +
+        '. A raise means they like their hand - ' + (need > 0 ? 'you need ' + need + '% to call.' : 'be careful.');
+    }
+    return '';
   }
 
   /* ---------- hand over ---------- */
@@ -452,6 +480,7 @@
 
   function showSession() {
     var h = S.history.slice(0, 20);
+    if (h.length < 5) return; // never a summary of a handful of hands
     var won = h.filter(function (r) { return r.won; }).length;
     var net = h.reduce(function (a, r) { return a + r.net; }, 0);
     var best = h.slice().sort(function (a, b) { return b.net - a.net; })[0];
@@ -460,7 +489,7 @@
     box.innerHTML =
       '<h2>Session so far</h2>' +
       '<div class="sum-grid">' +
-        '<div><b>' + h.length + '</b><span>hands</span></div>' +
+        '<div><b>' + h.length + '</b><span>' + (h.length === 1 ? 'hand' : 'hands') + '</span></div>' +
         '<div><b>' + won + '</b><span>won</span></div>' +
         '<div><b>' + (net >= 0 ? '+' : '') + num(net) + '</b><span>chips</span></div>' +
       '</div>' +
