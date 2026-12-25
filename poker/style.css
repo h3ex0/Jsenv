@@ -521,6 +521,43 @@ html, body {
   #app:has(#banner:not([hidden])) #felt { transform: scale(.86); }
 }
 
+/* the coach line needs room to breathe under a wrapped sentence */
+#coach-main { padding: 8px 10px 10px; }
+#coach-line { margin-bottom: 1px; }
+#coach-more { margin-top: 3px; }
+.term { border-bottom: 1px dashed #6f9a80; }
+
+/* term underlines sit under the words, not through them */
+.term {
+  border-bottom: 0;
+  text-decoration: underline dashed rgba(111,154,128,.9);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+/* the raise amount under the gold button has to read as active */
+.act.raise small { color: #2a2005; font-weight: 700; opacity: .92; }
+
+/* ---------- painted table (batch 1 art) ---------- */
+#felt {
+  border: 0;
+  border-radius: 0;
+  background: #0d2a20 url('img/table-felt.png') center / cover no-repeat;
+  box-shadow: none;
+  overflow: visible;
+}
+.card.back {
+  background: #17365c url('img/card-back.png') center / cover no-repeat;
+  border: 0;
+}
+.card.back span { display: none; }
+
+/* chip stacks beside the numbers (batch 2 art) */
+.st, .hero-tag b { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
+.chip { width: 15px; height: 15px; object-fit: contain; flex: none; }
+#pot { display: inline-flex; align-items: center; gap: 4px; }
+#pot .chip { width: 16px; height: 16px; }
+
 /* standing patch: air under the review on short phones */
 @media (max-width: 959px) and (max-height: 720px) {
   #review-duel { margin: 4px 0 0; }

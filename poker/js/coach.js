@@ -375,10 +375,9 @@
   function rankLine(cat) {
     if (cat === undefined || cat === null || cat < 0) return '';
     var L = ladder(cat);
-    var parts = [];
-    if (L.weaker) parts.push('أقوى من ' + L.weaker);
-    if (L.stronger) parts.push('وأضعف من ' + L.stronger);
-    return 'إيدك: ' + CAT_AR[cat] + ' — الترتيب ' + arNum(L.place) + ' من ٩' + (parts.length ? '، ' + parts.join(' ') : '، أعلى تجميعة في اللعبة');
+    if (!L.stronger) return 'إيدك: ' + CAT_AR[cat] + ' — مفيش حاجة تغلبها في اللعبة.';
+    if (!L.weaker) return 'إيدك: ' + CAT_AR[cat] + ' — أي تجميعة أعلى بتغلبها.';
+    return 'إيدك: ' + CAT_AR[cat] + ' — بتغلب ' + L.weaker + '، وبيغلبك ' + L.stronger + ' أو أي حاجة أعلى.';
   }
 
   /* ---------- after the hand ---------- */

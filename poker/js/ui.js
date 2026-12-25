@@ -49,10 +49,34 @@
     ]
   };
 
-  function placeOf(seat) { return PLACES[T.seatCount][seat]; }
+  // on a short phone the table is wide and low, so the seats sit across the top
+  // and along the sides instead of stacking down the middle
+  var PLACES_SHORT = {
+    6: [{ x: 50, y: 88 }, { x: 20, y: 70 }, { x: 10, y: 38 }, { x: 30, y: 15 }, { x: 70, y: 15 }, { x: 90, y: 38 }]
+  };
+  function placeOf(seat) {
+    var short = window.innerHeight <= 720 && PLACES_SHORT[T.seatCount];
+    return (short ? PLACES_SHORT[T.seatCount] : PLACES[T.seatCount])[seat];
+  }
 
   /* ---------- money ---------- */
   function num(n) { return (n || 0).toLocaleString('en-US'); }
+
+  // the biggest chip in a stack, as a picture: gold 1000, purple 500, green 100, red 25, white 5
+  function chipArt(n) {
+    if (n >= 1000) return 'gold';
+    if (n >= 500) return 'purple';
+    if (n >= 100) return 'green';
+    if (n >= 25) return 'red';
+    return 'white';
+  }
+  function chipImg(n, cls) {
+    var img = document.createElement('img');
+    img.className = 'chip ' + (cls || '');
+    img.src = 'img/chip-' + chipArt(n) + '.png';
+    img.alt = '';
+    return img;
+  }
 
   /* ---------- table lifecycle ---------- */
   function buildTable() {
@@ -130,6 +154,7 @@
     var a = C.advise(ctx);
     lastAdvice = a;
     showCoach(a.lines.join(' '), a.verdict, a);
+    renderActions(); // the raise button follows the advice it just gave
   }
 
   function positionOf(seat) {
@@ -186,6 +211,8 @@
       else box.appendChild(cardEl(null));
     }
     $('#pot-n').textContent = num(T.pot);
+    var potBox = $('#pot');
+    if (potBox && !potBox.querySelector('.chip')) potBox.insertBefore(chipImg(T.pot, 'pot-chip'), $('#pot-n'));
     $('#street').textContent = streetLabel;
     $('#t-hand').textContent = 'Hand ' + S.hands;
     $('#t-blinds').textContent = num(SB) + ' / ' + num(BB);
@@ -220,7 +247,8 @@
 
       var st = document.createElement('div');
       st.className = 'st';
-      st.textContent = num(p.stack);
+      st.appendChild(chipImg(p.stack));
+      st.appendChild(document.createTextNode(num(p.stack)));
       el.appendChild(st);
 
       var style = p.style || AI.pick(i, T.seatCount);
@@ -284,7 +312,8 @@
     nm.textContent = 'You';
     tag.appendChild(nm);
     var st = document.createElement('b');
-    st.textContent = num(p.stack);
+    st.appendChild(chipImg(p.stack));
+    st.appendChild(document.createTextNode(num(p.stack)));
     tag.appendChild(st);
     if (T.button === 0) {
       var db = document.createElement('i');
@@ -319,6 +348,9 @@
     el.hidden = false;
   }
 
+  // the amount the coach last told him to raise to, if it said raise
+  function adviceAmount() { return lastAdvice && lastAdvice.action === 'raise' ? lastAdvice.amount : 0; }
+
   function renderActions() {
     var mine = T && !T.over && T.actor === 0;
     var legal = mine ? T.legal(0) : null;
@@ -338,8 +370,11 @@
     } else {
       call.innerHTML = 'Check<small>free</small>';
     }
+    // the button shows the same number the coach just told him to raise to
+    var adviceTo = adviceAmount();
+    var target = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, adviceTo || legal.minRaiseTo));
     raise.innerHTML = (legal.maxRaiseTo === legal.minRaiseTo ? 'All in' : 'Raise') +
-      '<small>to ' + num(legal.minRaiseTo) + '</small>';
+      '<small>to ' + num(target) + '</small>';
   }
 
   /* ---------- coach strip ---------- */
@@ -428,7 +463,7 @@
   function onHandOver() {
     render();
     var potWon = T.results && T.results.pots ? T.results.pots.reduce(function (a, p) { return a + p.amount; }, 0) : 0;
-    if (potWon) $('#pot-n').textContent = num(potWon);
+    if (potWon) { $('#pot-n').textContent = num(potWon); var pc = document.querySelector('#pot .chip'); if (pc) pc.src = 'img/chip-' + chipArt(potWon) + '.png'; }
     var hero = T.players[0];
     S.chips = hero.stack;
     save();
@@ -551,22 +586,31 @@
     } else {
       var mine = C.describe(hero.hole, T.board);
       lines.push('إيدك: ' + C.describeArabic(mine));
-      var buckets = new Map();
-      T.events.filter(function (event) { return event.type === 'pot'; }).forEach(function (event) {
-        var pot = T.results.pots.find(function (p) { return p.level === event.level; });
-        if (!pot || pot.eligible.indexOf(0) < 0) return;
-        var otherSeat = pot.eligible.filter(function (s) { return s !== 0; }).sort(function (a,b) { return T.results.scores[b] - T.results.scores[a]; })[0];
-        var key = otherSeat === undefined ? 'uncontested' : String(otherSeat);
-        buckets.set(key, (buckets.get(key) || 0) + event.amount);
-      });
-      buckets.forEach(function (total, key) {
-        if (key === 'uncontested') { lines.push(C.arNum(total) + ' شيب رجعولك لأن مفيش حد تاني كان مؤهل ينافس عليهم.'); return; }
-        var rival = T.players[+key];
+      var pots = (T.results.pots || []).slice();
+      if (pots.length > 1) {
+        lines.push('فيه أكتر من بوت في الإيد دي: لاعب دخل بكل اللي معاه، فاللي دفعه هو بس اللي بيتنافس عليه الكل، وأي شيب بعد كده بيتنافس عليه اللي كمّلوا بس.');
+      }
+      pots.forEach(function (pot) {
+        var name = pots.length > 1 ? (pot === pots[0] ? 'البوت الأساسي' : 'بوت زيادة') : 'البوت';
+        if (pot.eligible.indexOf(0) < 0) {
+          lines.push(name + ' فيه ' + C.arNum(pot.amount) + ' شيب، وإنت مش فيه: مدفعتش الجزء ده، فمش من حقك تنافس عليه.');
+          return;
+        }
+        var others = pot.eligible.filter(function (s) { return s !== 0; });
+        if (!others.length) {
+          lines.push(name + ' فيه ' + C.arNum(pot.amount) + ' شيب رجعلك لأن مفيش حد تاني كان مؤهل ينافس عليه.');
+          return;
+        }
+        var bestSeat = others.slice().sort(function (a, b) { return T.results.scores[b] - T.results.scores[a]; })[0];
+        var rival = T.players[bestSeat];
         var theirs = C.describe(rival.hole, T.board);
-        var decision = mine.score > theirs.score ? 'كسبت' : mine.score < theirs.score ? 'خسرت' : 'تعادلت';
-        var winning = mine.score >= theirs.score ? mine : theirs;
-        var losing = mine.score >= theirs.score ? theirs : mine;
-        lines.push(decision + ' في جزء من البوت فيه ' + C.arNum(total) + ' شيب. أقوى إيد قصادك كانت عند ' + rival.name + ': ' + C.describeArabic(theirs) + ' ' + C.explainContest(winning, losing));
+        var verdict = mine.score > theirs.score ? 'كسبته' : mine.score < theirs.score ? 'خسرته' : 'اتقسم';
+        var why;
+        if (mine.score === theirs.score) why = ' أحسن خمس كروت عندكم نفس القوة، فالجزء ده بيتقسم.';
+        else if (mine.cat === theirs.cat) why = (mine.score > theirs.score ? ' إيدك أعلى. ' : ' إيده أعلى. ') + C.explainContest(mine.score > theirs.score ? mine : theirs, mine.score > theirs.score ? theirs : mine);
+        else if (mine.score > theirs.score) why = ' وإيدك أعلى منه: ' + C.CAT_AR[mine.cat] + ' قصاد ' + C.CAT_AR[theirs.cat] + '.';
+        else why = ' وإيده أعلى منك: ' + C.CAT_AR[theirs.cat] + ' قصاد ' + C.CAT_AR[mine.cat] + '.';
+        lines.push(name + ' فيه ' + C.arNum(pot.amount) + ' شيب — ' + verdict + '. أقوى إيد قصادك كانت عند ' + rival.name + ': ' + C.describeArabic(theirs) + why);
       });
     }
     if (hero.contributed || hero.won) {
@@ -658,7 +702,7 @@
     clearTimers: clearTimers, later: later, num: num, placeOf: placeOf,
     setTable: function (t) { T = t; }, cardEl: cardEl, positionOf: positionOf,
     BB: BB, START_CHIPS: START_CHIPS,
-    adviceAmount: function () { return lastAdvice && lastAdvice.action === 'raise' ? lastAdvice.amount : 0; },
+    adviceAmount: adviceAmount,
     explainResult: explainResult, duelInfo: duelInfo, boardRunOut: boardRunOut
   };
 })();
