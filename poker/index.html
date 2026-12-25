@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="app">
@@ -49,6 +49,7 @@
   <div id="raise-panel" hidden>
     <div class="rp-card">
       <div class="rp-top"><span>Raise to</span><b id="rp-amount">0</b></div>
+      <div id="rp-hint">—</div>
       <input id="rp-slider" type="range" min="0" max="100" value="0" step="1">
       <div class="rp-presets">
         <button type="button" data-preset="min">Min</button>
@@ -84,7 +85,10 @@
         </div>
         <div id="chart-legend"></div>
         <div id="chart-grid"></div>
-        <div id="chart-note">Tap any hand to see where it ranks and why.</div>
+        <div id="chart-readout">
+          <div id="chart-cards"></div>
+          <div id="chart-note">Tap any hand to see where it ranks and why.</div>
+        </div>
       </div>
       <div id="tab-hands" hidden>
         <div id="hands-summary"></div>
@@ -161,10 +165,10 @@
 
 </div>
 
-<script src="js/glossary.js?v=3"></script>
-<script src="js/engine.js?v=3"></script>
-<script src="js/coach.js?v=3"></script>
-<script src="js/ai.js?v=3"></script>
-<script src="js/ui.js?v=3"></script>
+<script src="js/glossary.js?v=4"></script>
+<script src="js/engine.js?v=4"></script>
+<script src="js/coach.js?v=4"></script>
+<script src="js/ai.js?v=4"></script>
+<script src="js/ui.js?v=4"></script>
 </body>
 </html>

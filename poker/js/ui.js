@@ -9,7 +9,7 @@
   var START_CHIPS = 2000;
   var BB = 20, SB = 10;
 
-  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [] };
+  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [], since: 0 };
   try {
     var raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
@@ -18,6 +18,7 @@
       if (typeof p.hands === 'number') S.hands = p.hands;
       if (p.seats === 6 || p.seats === 9) S.seats = p.seats;
       if (Array.isArray(p.history)) S.history = p.history;
+      if (typeof p.since === 'number') S.since = p.since;
     }
   } catch (e) {}
 
@@ -62,6 +63,8 @@
 
   function newHand() {
     clearTimers();
+    var old = document.querySelector('#sheet-session');
+    if (old) old.remove();
     hideBanner();
     $('#coach-detail').hidden = true;
     $('#coach-more').textContent = 'details ›';
@@ -199,6 +202,12 @@
       st.className = 'st';
       st.textContent = num(p.stack);
       el.appendChild(st);
+
+      var style = p.style || AI.pick(i, T.seatCount);
+      var tend = document.createElement('div');
+      tend.className = 'tend ' + style.id;
+      tend.textContent = { tight: 'TIGHT', solid: 'BALANCED', loose: 'LOOSE', aggro: 'AGGRO' }[style.id] || '';
+      el.appendChild(tend);
 
       if (!p.folded && p.hole.length) {
         var mc = document.createElement('div');
@@ -361,7 +370,7 @@
     }
     info.tip = tipForHand(won, lost);
     recordHand(info, won, lost);
-    var text = C.review(info);
+    var text = C.review(info) + whyLine(info);
     var head = won > 0 ? '<b>Won ' + num(won) + '</b>' : '<b>Lost ' + num(lost) + '</b>';
     showBanner(head + ' — ' + text, true);
     showCoach(text, '', null);
@@ -369,6 +378,8 @@
       handOverTimer = setTimeout(showBust, 1800 * SPEED);
       return;
     }
+    S.since = (S.since || 0) + 1;
+    if (S.since >= 20) { S.since = 0; save(); showSession(); }
     var next = document.createElement('button');
     next.type = 'button';
     next.className = 'banner-next';
@@ -380,6 +391,24 @@
       newHand();
     });
     $('#banner').appendChild(next);
+  }
+
+  // One plain sentence on why the pot went where it went.
+  function whyLine(info) {
+    if (!T.results) return '';
+    var heroSeat = 0;
+    var winners = (T.results.winners || []).filter(function (w) { return w.amount > 0; });
+    if (!winners.length) return '';
+    var heroWon = winners.some(function (w) { return w.seat === heroSeat; });
+    if (info.byFold) return '';
+    if (!info.opponentHole) return '';
+    var mine = C.describe(T.players[heroSeat].hole, T.board);
+    var theirs = C.describe(info.opponentHole, T.board);
+    if (heroWon) return ' Your ' + mine.name.toLowerCase() + ' beat their ' + theirs.name.toLowerCase() + '.';
+    if (mine.cat === theirs.cat) {
+      return ' You both made ' + mine.name.split(',')[0].toLowerCase() + ', so it came down to the highest cards - theirs were higher.';
+    }
+    return ' Their ' + theirs.name.toLowerCase() + ' beats your ' + mine.name.toLowerCase() + '.';
   }
 
   function recordHand(info, won, lost) {
@@ -420,6 +449,34 @@
     if (!sticky) b.dataset.soft = '1';
   }
   function hideBanner() { $('#banner').hidden = true; }
+
+  function showSession() {
+    var h = S.history.slice(0, 20);
+    var won = h.filter(function (r) { return r.won; }).length;
+    var net = h.reduce(function (a, r) { return a + r.net; }, 0);
+    var best = h.slice().sort(function (a, b) { return b.net - a.net; })[0];
+    var box = document.createElement('div');
+    box.className = 'sheet-in center';
+    box.innerHTML =
+      '<h2>Session so far</h2>' +
+      '<div class="sum-grid">' +
+        '<div><b>' + h.length + '</b><span>hands</span></div>' +
+        '<div><b>' + won + '</b><span>won</span></div>' +
+        '<div><b>' + (net >= 0 ? '+' : '') + num(net) + '</b><span>chips</span></div>' +
+      '</div>' +
+      (best && best.net > 0 ? '<p class="fine">Best hand: ' + best.hole + ' — ' + best.made + ', +' + num(best.net) + '.</p>' : '') +
+      '<p class="fine">Next hand when you are ready.</p>' +
+      '<button type="button" class="wide go" id="b-session-go">Next hand ›</button>';
+    var sheet = document.createElement('div');
+    sheet.className = 'sheet';
+    sheet.id = 'sheet-session';
+    sheet.appendChild(box);
+    document.getElementById('app').appendChild(sheet);
+    box.querySelector('#b-session-go').addEventListener('click', function () {
+      sheet.remove();
+      if (T && T.over) { clearTimers(); newHand(); }
+    });
+  }
 
   function showBust() {
     // one sheet at a time: the dashboard or the menu must not sit under it
@@ -484,12 +541,24 @@
     sl.value = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, advice || legal.minRaiseTo));
     sl.step = 1;
     $('#rp-amount').textContent = P.num(legal.minRaiseTo);
+    $('#rp-hint').textContent = raiseHint(legal.minRaiseTo);
     $('#raise-panel').hidden = false;
   }
   function closeRaise() { $('#raise-panel').hidden = true; }
 
+  // what a raise actually does: how much of the pot it is, and what it leaves him
+  function raiseHint(v) {
+    var T = P.T;
+    if (!T) return '—';
+    var potAfter = T.pot + (v - T.players[0].bet);
+    var pct = T.pot > 0 ? Math.round(((v - T.currentBet) / T.pot) * 100) : 0;
+    var left = T.players[0].stack - (v - T.players[0].bet);
+    return pct + '% of the pot · leaves you ' + P.num(Math.max(0, left)) + ' chips';
+  }
+
   $('#rp-slider').addEventListener('input', function () {
     $('#rp-amount').textContent = P.num(+this.value);
+    $('#rp-hint').textContent = raiseHint(+this.value);
   });
   $('#rp-cancel').addEventListener('click', closeRaise);
   $('#rp-ok').addEventListener('click', function () {
@@ -508,6 +577,7 @@
       target = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, target));
       $('#rp-slider').value = target;
       $('#rp-amount').textContent = P.num(target);
+      $('#rp-hint').textContent = raiseHint(target);
     });
   });
 
@@ -721,11 +791,31 @@
           b.classList.add('picked');
           var t = C.TIER[h.tier];
           $('#chart-note').innerHTML = '<b dir="ltr">' + key + '</b> — رقم ' + h.rank + ' من 169. ' + t.ar;
+          showChartCards(h);
         });
         grid.appendChild(b);
       });
     });
   }
+  // the two cards behind a cell, drawn: pairs use both suits of the rank,
+  // suited hands share spades, offsuit hands are spades and diamonds
+  function showChartCards(h) {
+    var box = $('#chart-cards');
+    box.innerHTML = '';
+    var hi = h.hi, lo = h.lo;
+    var cards;
+    if (hi === lo) cards = [E.cardId(hi, 0), E.cardId(lo, 1)];
+    else if (h.suited) cards = [E.cardId(hi, 0), E.cardId(lo, 0)];
+    else cards = [E.cardId(hi, 0), E.cardId(lo, 2)];
+    cards.forEach(function (c) {
+      var el = document.createElement('div');
+      el.className = 'card sm';
+      if (E.suitOf(c) === 1 || E.suitOf(c) === 2) el.classList.add('red');
+      el.innerHTML = '<span>' + C.RANK_SHORT[E.rankOf(c)] + '</span><span class="s">' + C.SUIT_SYM[E.suitOf(c)] + '</span>';
+      box.appendChild(el);
+    });
+  }
+
   function colorOf(tier) {
     return { raise: '#59b47a', call: '#d8c268', marginal: '#7b8f5f', fold: '#2b3a33' }[tier];
   }

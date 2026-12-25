@@ -406,3 +406,27 @@ html, body {
 .kicker-cap b { display: block; color: var(--ink); font-size: 10px; }
 .kicker-side.win .kicker-cap span { color: var(--good); font-weight: 700; }
 .kicker-note { font-size: 11px; color: #9fb8aa; margin-top: 8px; line-height: 1.6; }
+
+/* tendencies on the seats */
+.seat .tend {
+  font-size: 8px; letter-spacing: .5px; color: #6f8a7b; margin-top: 1px;
+  border: 1px solid #24382d; border-radius: 5px; padding: 0 4px;
+}
+.seat .tend.aggro { color: #e0a97a; border-color: #4a3524; }
+.seat .tend.loose { color: #c9c07a; border-color: #403c24; }
+.seat .tend.tight { color: #7fb3c9; border-color: #243a44; }
+.seat.tight .tend { display: none; }
+#rp-hint { font-size: 11px; color: #8fb3a0; margin: -4px 0 6px; text-align: center; }
+.sum-grid { display: flex; gap: 8px; margin: 12px 0 6px; }
+.sum-grid div { flex: 1; background: #0f1e17; border: 1px solid #1e3129; border-radius: 10px; padding: 10px 4px; }
+.sum-grid b { display: block; font-size: 20px; color: var(--gold); }
+.sum-grid span { font-size: 10px; color: var(--dim); }
+
+#chart-readout {
+  position: sticky; bottom: -12px;
+  margin-top: 8px; padding: 8px 4px 12px;
+  background: linear-gradient(180deg, rgba(12,26,19,.72), #0c1a13 45%);
+  border-top: 1px solid #1e3129;
+}
+#chart-cards { display: flex; gap: 5px; justify-content: center; margin-bottom: 6px; direction: ltr; min-height: 36px; }
+#chart-note { margin-top: 0; text-align: right; }
