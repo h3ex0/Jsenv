@@ -369,6 +369,29 @@
   function arNum(n) { return arDigits(Math.round(n || 0)); }
   var CAT_AR = ['كارت عالي', 'زوج', 'زوجين', 'تلاتة', 'ستريت', 'فلاش', 'فول هاوس', 'كوادر', 'ستريت فلاش'];
   function describeArabic(made) { return HAND_AR[made.cat] || ''; }
+
+  // The hand he is holding, named: "زوج آس", "زوجين، آس وتسعة", not the definition.
+  var RANK_AR = ['٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '١٠', 'جاك', 'كوين', 'كينج', 'آس'];
+  var RANK_AR_NAME = ['اثنين', 'تلاتة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'تمانية', 'تسعة', 'عشرة', 'جاك', 'كوين', 'كينج', 'آس'];
+  function handNameAr(made, hole, board) {
+    if (!made) return '';
+    var set = best5((hole || []).concat(board || [])) || [];
+    var counts = {};
+    set.forEach(function (c) { var r = E.rankOf(c); counts[r] = (counts[r] || 0) + 1; });
+    var byCount = Object.keys(counts).map(Number).sort(function (a, b) { return counts[b] - counts[a] || b - a; });
+    var c = made.cat;
+    if (c === 1) return 'زوج ' + RANK_AR_NAME[byCount[0]];
+    if (c === 2) return 'زوجين، ' + RANK_AR_NAME[byCount[0]] + ' و' + RANK_AR_NAME[byCount[1]];
+    if (c === 3) return 'تلاتة ' + RANK_AR_NAME[byCount[0]];
+    if (c === 6) return 'فول هاوس، ' + RANK_AR_NAME[byCount[0]] + ' على ' + RANK_AR_NAME[byCount[1]];
+    if (c === 7) return 'كوادر ' + RANK_AR_NAME[byCount[0]];
+    if (c === 4 || c === 5 || c === 8) {
+      var hi = Math.max.apply(null, set.map(function (x) { return E.rankOf(x); }));
+      return CAT_AR[c] + ' أعلى كارت فيه ' + RANK_AR_NAME[hi];
+    }
+    var top = Math.max.apply(null, set.map(function (x) { return E.rankOf(x); }));
+    return CAT_AR[c] + ' (أعلى كارت ' + RANK_AR_NAME[top] + ')';
+  }
   // where a category sits on the ladder: 1 is the best hand, 9 the worst
   function ladder(cat) {
     var order = [8, 7, 6, 5, 4, 3, 2, 1, 0];
@@ -416,7 +439,7 @@
   return {
     RANK_SHORT: RANK_SHORT, RANK_WORD: RANK_WORD, SUIT_WORD: SUIT_WORD, SUIT_SYM: SUIT_SYM,
     explainContest: explainContest, describeArabic: describeArabic,
-    CAT_AR: CAT_AR, ladder: ladder, rankLine: rankLine, arDigits: arDigits, arNum: arNum,
+    CAT_AR: CAT_AR, ladder: ladder, rankLine: rankLine, arDigits: arDigits, arNum: arNum, handNameAr: handNameAr, RANK_AR_NAME: RANK_AR_NAME,
     best5: best5, describe: describe, preflopName: preflopName, chen: chen, chart: chart, tierOf: tierOf, TIER: TIER,
     boardTexture: boardTexture, madeLabel: madeLabel,
     handKey: handKey, positionLabel: positionLabel, cardsText: cardsText, drawInfo: drawInfo, advise: advise, review: review

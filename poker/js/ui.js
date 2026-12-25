@@ -225,7 +225,7 @@
     renderHandReadout();
     // the coach must never describe a different hand from the one on the table
     var cl = $('#coach-line');
-    if (cl && !T.over && T.players[0].hole.length) {
+    if (cl && T.players[0].hole.length) {
       var now = C.cardsText(T.players[0].hole);
       if (cl.dataset.hole !== now) idleCoach();
     }
@@ -839,15 +839,16 @@
         var mineF = C.describe(hero.hole, full);
         var theirsF = C.describe(T.players[winSeat].hole, full);
         var extra = full.length > T.board.length ? 'الجدول كان هيكمل بـ ' + C.arDigits(C.cardsText(full.slice(T.board.length))) + '. ' : '';
-        var def = function (m) { return C.describeArabic(m).replace(/\.\s*$/, ''); };
-        lines.push('لو كنت كملت: ' + extra + 'إيدك كانت هتبقى ' + def(mineF) + '، وإيد ' + T.players[winSeat].name + ' ' + def(theirsF) + '، يعني ' + (mineF.score > theirsF.score ? 'كنت هتكسب الشيب' : mineF.score < theirsF.score ? 'كنت هتخسر برضه' : 'كنتم هتتقاسموا الشيب') + '.');
+        var def = function (m, h) { return C.handNameAr(m, h, full); };
+        lines.push('لو كنت كملت: ' + extra + 'إيدك كانت هتبقى ' + def(mineF, hero.hole) + '، وإيد ' + T.players[winSeat].name + ' ' + def(theirsF, T.players[winSeat].hole) + '، يعني ' + (mineF.score > theirsF.score ? 'كنت هتكسب الشيب' : mineF.score < theirsF.score ? 'كنت هتخسر برضه' : 'كنتم هتتقاسموا الشيب') + '.');
         lines.push('ده اللي كان ممكن يحصل لو فضلت في الإيد، مش اللي حصل.');
       }
     } else if (T.results.byFold) {
       lines.push('كسبت الشيب اللي في الطاولة لأن كل اللاعبين التانيين سابوا الإيد. مش لازم تكون إيدك أقوى، والكروت مفيش داعي تتكشف.');
     } else {
       var mine = C.describe(hero.hole, T.board);
-      lines.push('إيدك: ' + C.describeArabic(mine));
+      var mineFive = C.best5(hero.hole.concat(T.board)) || [];
+      lines.push('إيدك: ' + C.handNameAr(mine, hero.hole, T.board) + ' (' + C.cardsText(mineFive) + ').');
       var pots = (T.results.pots || []).slice();
       if (pots.length > 1) {
         lines.push('فيه أكتر من بوت في الإيد دي: لاعب دخل بكل اللي معاه، فاللي دفعه هو بس اللي بيتنافس عليه الكل، وأي شيب بعد كده بيتنافس عليه اللي كمّلوا بس.');
@@ -872,11 +873,15 @@
         else if (mine.cat === theirs.cat) why = (mine.score > theirs.score ? ' إيدك أعلى. ' : ' إيده أعلى. ') + C.explainContest(mine.score > theirs.score ? mine : theirs, mine.score > theirs.score ? theirs : mine);
         else if (mine.score > theirs.score) why = ' وإيدك أعلى منه: ' + C.CAT_AR[mine.cat] + ' قصاد ' + C.CAT_AR[theirs.cat] + '.';
         else why = ' وإيده أعلى منك: ' + C.CAT_AR[theirs.cat] + ' قصاد ' + C.CAT_AR[mine.cat] + '.';
-        lines.push(name + ' فيه ' + C.arNum(pot.amount) + ' شيب — ' + verdict + '. أقوى إيد قصادك كانت عند ' + rival.name + ': ' + C.describeArabic(theirs) + why);
+        lines.push(name + ' فيه ' + C.arNum(pot.amount) + ' شيب — ' + verdict + '. أقوى إيد قصادك كانت عند ' + rival.name + ': ' + C.handNameAr(theirs, rival.hole, T.board) + ' (' + C.cardsText(C.best5(rival.hole.concat(T.board)) || []) + ')' + why);
       });
     }
     if (hero.contributed || hero.won) {
-      lines.push('حطيت ' + C.arNum(hero.contributed) + ' شيب ورجعلك ' + C.arNum(hero.won) + '، ' + (net > 0 ? 'يعني زدت ' + C.arNum(net) + '.' : net < 0 ? 'يعني نقصت ' + C.arNum(-net) + '.' : 'فعدد الشيب اللي معاك متغيرش.'));
+      // one reconciled sentence: what was on the table, what came back, what he put in, and the net
+      var tablePot = (T.results.pots || []).reduce(function (a, p) { return a + p.amount; }, 0);
+      var back = hero.won, put = hero.contributed, diff = back - put;
+      lines.push('الطاولة كان فيها ' + C.arNum(tablePot) + ' شيب، وإنت خدت منهم ' + C.arNum(back) +
+        ' وحطيت ' + C.arNum(put) + '، يعني ' + (diff > 0 ? 'زدت ' + C.arNum(diff) : diff < 0 ? 'نقصت ' + C.arNum(-diff) : 'عدد الشيب اللي معاك متغيرش') + '.');
     }
     return lines;
   }
