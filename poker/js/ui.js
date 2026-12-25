@@ -31,6 +31,7 @@
   var lastAdvice = null;
   var lastBot = null;
   var decisions = [];
+  var handEq = {};   // his win chance at each street of the hand being played
   var handOverTimer = null;
 
   function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
@@ -55,7 +56,7 @@
   // on a short phone the table is wide and low, so the seats sit across the top
   // and along the sides instead of stacking down the middle
   var PLACES_SHORT = {
-    6: [{ x: 50, y: 88 }, { x: 21, y: 70 }, { x: 12, y: 38 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 88, y: 38 }]
+    6: [{ x: 50, y: 88 }, { x: 19, y: 76 }, { x: 12, y: 36 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 88, y: 36 }]
   };
   /* Under 380px the side seats sat on the rail, with the stack and the style tag touching it.
      They move in two points each on those phones only; wider phones keep the table they have. */
@@ -117,6 +118,7 @@
     }
     save();
     decisions = [];
+    handEq = {};
     lastAdvice = null;
     lastBot = null;
     render();
@@ -309,7 +311,13 @@
       }
       if (p.bet > 0) {
         var bet = document.createElement('div');
-        bet.className = 'bet';
+        // keep the badge away from the board: up for top seats, out for the middle, down for the bottom
+        // away from the board, and never off the edge of the screen
+        var dir;
+        if (place.y >= 50) dir = 'down';
+        else if (place.x >= 25 && place.x <= 75) dir = place.x < 50 ? 'out-l' : 'out-r';
+        else dir = 'down';
+        bet.className = 'bet ' + dir;
         bet.textContent = num(p.bet);
         el.appendChild(bet);
       }
@@ -512,6 +520,7 @@
       eqCache = { key: key, eq: E.equity(p.hole, T.board, live, 600, seeded(key)) };
     }
     var pc = Math.round(eqCache.eq * 100);
+    if (!T.over && !handEq[T.street]) handEq[T.street] = { eq: pc, board: T.board.length };
     $('#eq-pct').textContent = 'فرصتك تكسب ' + C.arNum(pc) + '٪';
     fill.style.width = Math.max(3, pc) + '%';
     fill.className = pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'low';
@@ -755,10 +764,31 @@
     };
   }
 
+  var STREET_AR = ['قبل الفلوپ', 'على الفلوپ', 'على الترن', 'على الريفر'];
+  function equityStory() {
+    var keys = Object.keys(handEq).map(Number).filter(function (k) {
+      return isFinite(k) && handEq[k] && typeof handEq[k].eq === 'number';
+    }).sort(function (a, b) { return a - b; });
+    if (keys.length < 2) return '';
+    var bits = keys.map(function (k) { return STREET_AR[k] + ' ' + C.arNum(handEq[k].eq) + '٪'; });
+    var txt = 'فرصتك كانت: ' + bits.join(' · ') + '.';
+    var first = handEq[keys[0]].eq, last = handEq[keys[keys.length - 1]].eq;
+    if (last > first + 8) txt += ' فرصتك كبرت مع الكروت اللي نزلت.';
+    else if (last < first - 8) {
+      var worst = keys[keys.length - 1];
+      var card = T.board[handEq[worst].board - 1];
+      var name = card !== undefined ? C.cardsText([card]) : '';
+      txt += ' فرصتك نزلت' + (name ? ' مع ' + name : '') + ' — الكارت ده قوّى إيد الخصم أو بوّظ إيدك.';
+    } else txt += ' فرصتك فضلت زي ما هي تقريبًا.';
+    return txt;
+  }
+
   function explainResult() {
     var hero = T.players[0];
     var net = hero.won - hero.contributed;
     var lines = [];
+    var story = equityStory();
+    if (story) lines.push(story);
     if (hero.folded) {
       lines.push('عملت فولد، فخرجت من المنافسة على الشيب اللي في الطاولة. مكنش لازم تدفع شيب تاني.');
       var winSeat = null;
