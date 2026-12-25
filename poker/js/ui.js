@@ -520,19 +520,31 @@
       eqCache = { key: key, eq: E.equity(p.hole, T.board, live, 600, seeded(key)) };
     }
     var pc = Math.round(eqCache.eq * 100);
+    // never a bare zero: 0% reads as "you cannot win", when the truth is "almost never"
+    var pct = pc < 1 ? 'أقل من ١٪' : C.arNum(pc) + '٪';
     if (!T.over && !handEq[T.street]) handEq[T.street] = { eq: pc, board: T.board.length };
-    $('#eq-pct').textContent = 'فرصتك تكسب ' + C.arNum(pc) + '٪';
-    fill.style.width = Math.max(3, pc) + '%';
+    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct;
+    fill.style.width = pc < 1 ? '2px' : Math.max(3, pc) + '%';
     fill.className = pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'low';
     var legal = T.actor === 0 ? T.legal(0) : null;
     if (legal && legal.toCall > 0 && T.board.length >= 3) {
       var need = Math.round(legal.toCall / (T.pot + legal.toCall) * 100);
       odds.hidden = false;
-      odds.textContent = 'الكول محتاج ' + C.arNum(need) + '٪ وإنت عندك ' + C.arNum(pc) + '٪ — ' + (pc > need ? 'كوّن.' : 'ارمي.');
+      odds.textContent = 'الكول محتاج ' + C.arNum(need) + '٪ وإنت عندك ' + pct + ' — ' + (pc > need ? 'كوّن.' : 'ارمي.');
     } else {
       odds.hidden = true;
     }
     box.hidden = false;
+    var det = $('#coach-detail');
+    if (det && det.innerHTML.trim()) {
+      var exact = det.querySelector('#eq-exact');
+      if (!exact) {
+        exact = document.createElement('p');
+        exact.id = 'eq-exact';
+        det.appendChild(exact);
+      }
+      exact.textContent = 'التقدير الدقيق: ' + C.arNum((eqCache.eq * 100).toFixed(1)) + '٪ من ٦٠٠ توزيع للكروت الجاية.';
+    }
   }
 
   // A pair can come off the board alone. Say so, or "you have a pair" reads as a bug.
