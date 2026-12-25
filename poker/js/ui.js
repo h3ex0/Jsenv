@@ -62,9 +62,11 @@
   /* ---------- money ---------- */
   function num(n) { return (n || 0).toLocaleString('en-US'); }
 
-  // the biggest chip in a stack, as a picture: gold 1000, purple 500, green 100, red 25, white 5
+  /* The biggest chip in a stack, as a picture: purple 500, green 100, red 25, white 5.
+     A gold chip was planned for 1000+ but its art was never delivered, so the top stack uses the
+     highest chip that exists instead of asking for a file that is not there. */
   function chipArt(n) {
-    if (n >= 1000) return 'gold';
+    if (n >= 1000) return 'purple';
     if (n >= 500) return 'purple';
     if (n >= 100) return 'green';
     if (n >= 25) return 'red';
