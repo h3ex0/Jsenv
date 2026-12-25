@@ -58,6 +58,28 @@
     window.addEventListener('pointerup', releaseAll);
     window.addEventListener('pointercancel', releaseAll);
     window.addEventListener('blur', releaseAll);
+
+    // The keyboard, for a desktop with no hand on the mouse. Without this the arrow
+    // keys scroll the page instead, which reads as the mine sliding upwards when you
+    // press up - the machine itself never moves.
+    const KEYS = {
+      ArrowLeft: 'left', KeyA: 'left',
+      ArrowRight: 'right', KeyD: 'right',
+      ArrowDown: 'down', KeyS: 'down',
+      ArrowUp: 'up', KeyW: 'up',
+      Space: 'dig'
+    };
+    const typing = (el) => !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+    const onKey = (e, on) => {
+      const k = KEYS[e.code];
+      if (!k || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (typing(document.activeElement)) return;
+      e.preventDefault();     // arrows drive the rig; they must not scroll the page
+      press(k, on);
+    };
+    window.addEventListener('keydown', (e) => { if (KEYS[e.code]) e.preventDefault(); if (!e.repeat) onKey(e, true); });
+    window.addEventListener('keyup', (e) => onKey(e, false));
+    window.addEventListener('blur', releaseAll);
   }
 
   TouchPad.prototype.apply = function () {
