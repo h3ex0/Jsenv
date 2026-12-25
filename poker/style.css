@@ -603,6 +603,22 @@ html, body {
 .gx-txt { font-size: 12.5px; line-height: 1.55; color: #dbe9df; margin: 6px 0 6px; }
 .gx-more { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(232,180,74,.4); background: rgba(232,180,74,.12); color: #f0d79a; }
 
+/* who is sitting there: the seat profile card */
+#seat-pop {
+  position: fixed; left: 10px; right: 10px; bottom: 74px; z-index: 60;
+  background: #12261c; border: 1px solid rgba(232,180,74,.45); border-radius: 12px;
+  padding: 10px 12px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.55);
+}
+#seat-pop[hidden] { display: none; }
+#seat-pop b { display: block; color: #e8b44a; font-size: 14px; margin-bottom: 4px; }
+#sp-style { font-size: 12.5px; line-height: 1.5; color: #dbe9df; margin-bottom: 4px; }
+#sp-stats { font-size: 12px; line-height: 1.5; color: #a9c3b3; }
+#sp-x { position: absolute; top: 6px; inset-inline-end: 8px; background: none; border: 0; color: #9fb8a8; font-size: 14px; }
+
+/* his draws, before anything about the board */
+#coach-draw { display: block; margin-top: 3px; font-size: 12px; color: #ffe6a8; }
+#coach-draw[hidden] { display: none; }
+
 /* standing patch: air under the review on short phones */
 @media (max-width: 959px) and (max-height: 720px) {
   #review-duel { margin: 4px 0 0; }

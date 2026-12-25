@@ -233,12 +233,19 @@
     if (flushDraw) outs += 9;
     if (openEnded) outs += 8; else if (gutshot) outs += 4;
     if (flushDraw && openEnded) outs -= 2;
+    else if (flushDraw && gutshot) outs -= 1;
     if (!outs) return null;
     var cardsLeft = board.length === 3 ? 2 : 1;
     var chance = cardsLeft === 2 ? Math.min(1, outs * 0.04) : Math.min(1, outs * 0.02);
+    var suit = -1;
+    for (var su = 0; su < 4; su++) if (suitCount[su] === 4) suit = su;
     return {
-      outs: outs, chance: chance,
-      text: (flushDraw ? 'Flush draw' : openEnded ? 'Open-ended straight draw' : 'Gutshot') +
+      outs: outs, chance: chance, suit: suit,
+      flushDraw: flushDraw, openEnded: openEnded, gutshot: gutshot,
+      straightOuts: outsForStraight,
+      text: (flushDraw && (openEnded || gutshot) ? 'Flush draw and straight draw'
+        : flushDraw ? 'Flush draw'
+        : openEnded ? 'Open-ended straight draw' : 'Gutshot') +
         ': ' + outs + ' cards help you, about ' + Math.round(chance * 100) + '% to get there'
     };
   }
@@ -301,6 +308,7 @@
       eq = E.equity(hole, board, opps, 260);
       var draw = drawInfo(hole, board);
       lines.push('You have ' + d.name + ' - ' + d.detail + '.');
+      if (draw) lines.push(draw.text + '.');
       if (toCall > 0) {
         lines.push(price + ' Estimated equity against random hands: ' + Math.round(eq * 100) + '%.');
         if (eq > 0.72) { action = 'raise'; amount = Math.round(pot * 0.7); }
@@ -316,7 +324,7 @@
       if (tex) (board.length === 3 ? lines : detail).push('The board: ' + tex + '.');
       var label = madeLabel(hole, board);
       if (label && d.cat === 1) lines.push('That is ' + label + '.');
-      if (draw) detail.push(draw.text);
+      if (draw) detail.push('You are drawing: ' + draw.text + '.');
       detail.push('Equity from 260 random run-outs against ' + opps + ' opponent' + (opps > 1 ? 's' : '') + '.');
     }
 

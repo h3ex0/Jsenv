@@ -9,7 +9,7 @@
   var START_CHIPS = 2000;
   var BB = 20, SB = 10;
 
-  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [], since: 0 };
+  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [], since: 0, profiles: {} };
   try {
     var raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
@@ -109,6 +109,12 @@
     for (var i = 1; i < T.seatCount; i++) if (T.players[i].stack < BB) T.players[i].stack = START_CHIPS;
     T.startHand();
     S.hands++;
+    if (!S.profiles) S.profiles = {};
+    for (var pi = 1; pi < T.seatCount; pi++) {
+      var pn = T.players[pi].name;
+      if (!S.profiles[pn]) S.profiles[pn] = { hands: 0, raises: 0, folds: 0, seen: null };
+      S.profiles[pn].hands++;
+    }
     save();
     decisions = [];
     lastAdvice = null;
@@ -137,6 +143,13 @@
         if (T.events[k].type === 'action') { ev = T.events[k]; break; }
       }
       lastBot = ev ? { seat: ev.seat, action: ev.action, amount: ev.amount || 0, to: ev.to || 0, allIn: !!ev.allIn } : null;
+      if (ev && ev.seat > 0 && S.profiles) {
+        var pr = S.profiles[T.players[ev.seat].name];
+        if (pr) {
+          if (ev.action === 'raise' || ev.action === 'bet' || ev.action === 'allin') pr.raises++;
+          if (ev.action === 'fold') pr.folds++;
+        }
+      }
       step();
     }, (480 + Math.random() * 420) * SPEED);
   }
@@ -210,6 +223,7 @@
     renderHandReadout();
     markBest();
     renderRank();
+    renderDraw();
     renderFive();
     renderActions();
   }
@@ -240,6 +254,8 @@
       el.className = 'seat' + (T.seatCount === 9 ? ' tight' : '') + (p.folded ? ' folded' : '') + (T.actor === i && !T.over ? ' turn' : '');
       el.style.left = place.x + '%';
       el.style.top = place.y + '%';
+      el.dataset.seat = i;
+      el.addEventListener('click', function (evt) { evt.stopPropagation(); openSeatPop(+this.dataset.seat); });
 
       var av = document.createElement('div');
       av.className = 'av';
@@ -365,6 +381,53 @@
     el.textContent = C.rankLine(made.cat) + pairSource(p.hole, T.board, made.cat);
     el.hidden = false;
     renderMath();
+  }
+
+  // Tap a seat: who this player is, in words, from what he has actually seen them do.
+  var STYLE_AR = {
+    tight: 'لاعب حريص: بيلعب كروت قليلة وقوية. لو رفع، غالباً معه حاجة حقيقية.',
+    solid: 'لاعب متوازن: بيلعب حسب الموقف، مش متسرع ومش خايف.',
+    loose: 'لاعب بيحب يلعب كروت كتير، حتى الضعيفة — فمش كل رفعانة منه معناها قوة.',
+    aggro: 'لاعب شرس: بيرفع ويضغط كتير، وممكن يكون معه كروت عادية.'
+  };
+  function openSeatPop(seat) {
+    var pop = $('#seat-pop');
+    if (!pop) return;
+    var p = T.players[seat];
+    var prof = (S.profiles && S.profiles[p.name]) || { hands: 0, raises: 0, folds: 0, seen: null };
+    var style = p.style || AI.pick(seat, T.seatCount);
+    $('#sp-name').textContent = p.name;
+    $('#sp-style').textContent = STYLE_AR[style.id] || '';
+    var bits = [];
+    bits.push('لعب ' + C.arNum(prof.hands) + ' إيد من ' + C.arNum(S.hands) + '.');
+    bits.push('رفع ' + C.arNum(prof.raises) + ' مرة، وساب الإيد ' + C.arNum(prof.folds) + ' مرة.');
+    bits.push(prof.seen && prof.seen.length ? 'آخر إيد ورّاها: ' + C.cardsText(prof.seen) + '.' : 'لسه ماشفناهوش يكشف كروته.');
+    $('#sp-stats').textContent = bits.join(' ');
+    pop.hidden = false;
+  }
+  function closeSeatPop() { var pop = $('#seat-pop'); if (pop) pop.hidden = true; }
+
+  // His draws, in Arabic, right under his made hand - before anything about the board.
+  var SUIT_AR = ['سباتي', 'قلب', 'ديناري', 'كوبا'];
+  function drawLine() {
+    var p = T.players[0];
+    if (!p || p.hole.length < 2 || T.board.length < 3 || T.board.length >= 5) return '';
+    var d = C.drawInfo(p.hole, T.board);
+    if (!d) return '';
+    var bits = [];
+    if (d.flushDraw) bits.push('عندك فلاش درو: أربع كروت ' + SUIT_AR[d.suit] + ' ومحتاج الخامس — ' + C.arNum(9) + ' كروت تكمّله.');
+    if (d.openEnded) bits.push('وعندك ستريت درو مفتوح: ' + C.arNum(d.straightOuts) + ' كروت تكمّل الستريت.');
+    else if (d.gutshot) bits.push('وعندك ستريت درو بكارت واحد (جات شوت): لازم كارت معيّن يكمّله.');
+    if (d.flushDraw && (d.openEnded || d.gutshot)) bits.push('ولو الكارت اللي نزل ' + SUIT_AR[d.suit] + '، يبقى ستريت فلاش.');
+    return bits.join(' ');
+  }
+  function renderDraw() {
+    var el = $('#coach-draw');
+    if (!el) return;
+    var txt = drawLine();
+    if (!txt) { el.hidden = true; el.textContent = ''; return; }
+    el.textContent = txt;
+    el.hidden = false;
   }
 
   // The five cards that actually make his hand, marked on the table, with each card's owner in words.
@@ -558,7 +621,10 @@
     } else {
       var d = C.describe(p.hole, T.board);
       var beats = d.cat > 0 ? ' It beats ' + d.beats.charAt(0).toLowerCase() + d.beats.slice(1) + '.' : '';
-      txt = 'You have ' + d.name + ' - ' + d.detail + '.' + beats + ' Pot ' + num(T.pot) + '.';
+      txt = 'You have ' + d.name + ' - ' + d.detail + '.' + beats;
+      var dr = C.drawInfo(p.hole, T.board);
+      if (dr) txt += ' ' + dr.text + '.';
+      txt += ' Pot ' + num(T.pot) + '.';
     }
     var legal = T.actor === 0 ? T.legal(0) : null;
     if (legal && legal.toCall > 0) {
@@ -598,6 +664,11 @@
     var lost = hero.contributed || 0;
     var info = { hero: hero, board: T.board, won: won, lost: lost, byFold: T.results.byFold };
     if (!T.results.byFold) {
+      T.results.hands.forEach(function (h) {
+        if (h.seat > 0 && S.profiles && S.profiles[T.players[h.seat].name] && h.hole) {
+          S.profiles[T.players[h.seat].name].seen = h.hole.slice();
+        }
+      });
       var others = T.results.hands.filter(function (h) { return h.seat !== 0; });
       others.sort(function (a, b) { return b.score - a.score; });
       if (others.length) info.opponentHole = others[0].hole;
@@ -829,7 +900,7 @@
     clearTimers: clearTimers, later: later, num: num, placeOf: placeOf,
     setTable: function (t) { T = t; }, cardEl: cardEl, positionOf: positionOf,
     BB: BB, START_CHIPS: START_CHIPS,
-    adviceAmount: adviceAmount,
+    adviceAmount: adviceAmount, openSeatPop: openSeatPop,
     explainResult: explainResult, duelInfo: duelInfo, boardRunOut: boardRunOut
   };
 })();
@@ -991,6 +1062,13 @@
       list.appendChild(wrap);
     });
   }
+  var spx = document.querySelector('#sp-x');
+  if (spx) spx.addEventListener('click', function (e) { e.stopPropagation(); document.querySelector('#seat-pop').hidden = true; });
+  document.addEventListener('click', function (e) {
+    var pop = document.querySelector('#seat-pop');
+    if (pop && !pop.hidden && !pop.contains(e.target) && !(e.target.closest && e.target.closest('.seat'))) pop.hidden = true;
+  });
+
   $('#m-guide').addEventListener('click', function () {
     closeSheet('sheet-menu');
     renderGuide();

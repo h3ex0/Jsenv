@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div id="app">
@@ -45,6 +45,7 @@
       <span id="coach-title">COACH</span>
       <span id="coach-line">Dealing…</span>
       <span id="coach-rank" dir="rtl" hidden></span>
+      <span id="coach-draw" dir="rtl" hidden></span>
       <span id="coach-five" dir="rtl" hidden></span>
       <span id="coach-math" dir="rtl" hidden>
         <span id="math-eq"><span id="eq-bar"><i id="eq-fill"></i></span><span id="eq-pct"></span></span>
@@ -135,6 +136,13 @@
     </div>
   </div>
 
+  <div id="seat-pop" hidden>
+    <button type="button" id="sp-x" aria-label="Close">✕</button>
+    <b id="sp-name"></b>
+    <div id="sp-style" dir="rtl"></div>
+    <div id="sp-stats" dir="rtl"></div>
+  </div>
+
   <div id="sheet-guide" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
@@ -192,11 +200,11 @@
 
 </div>
 
-<script src="js/glossary.js?v=16"></script>
-<script src="js/guide.js?v=16"></script>
-<script src="js/engine.js?v=16"></script>
-<script src="js/coach.js?v=16"></script>
-<script src="js/ai.js?v=16"></script>
-<script src="js/ui.js?v=16"></script>
+<script src="js/glossary.js?v=17"></script>
+<script src="js/guide.js?v=17"></script>
+<script src="js/engine.js?v=17"></script>
+<script src="js/coach.js?v=17"></script>
+<script src="js/ai.js?v=17"></script>
+<script src="js/ui.js?v=17"></script>
 </body>
 </html>
