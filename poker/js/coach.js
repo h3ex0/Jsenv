@@ -1,5 +1,5 @@
-/* The coach: names hands in Arabic, ranks starting hands, and turns the maths of
-   one decision into two plain lines. No DOM here either. */
+/* The coach: names hands in plain poker English, ranks starting hands, and turns
+   the maths of one decision into two lines a beginner can act on. */
 (function (root, factory) {
   var api = factory(root.PokerEngine || (typeof require === 'function' ? require('./engine.js') : null));
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -7,14 +7,14 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (E) {
   'use strict';
 
-  var RANK_AR = ['٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '١٠', 'جاك', 'كوين', 'كينج', 'آس'];
   var RANK_SHORT = ['2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'];
-  var SUIT_AR = ['سبيد ♠', 'قلب ♥', 'ديموند ♦', 'كلوفر ♣'];
-  var SUIT_SYM = ['♠', '♥', '♦', '♣'];
+  var RANK_WORD = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
+  var RANK_PLURAL = ['Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Sevens', 'Eights', 'Nines', 'Tens', 'Jacks', 'Queens', 'Kings', 'Aces'];
+  var SUIT_WORD = ['spades', 'hearts', 'diamonds', 'clubs'];
+  var SUIT_SYM = ['\u2660', '\u2665', '\u2666', '\u2663'];
 
   function best5(cards) {
-    var best = -1, bestSet = null;
-    var n = cards.length;
+    var best = -1, bestSet = null, n = cards.length;
     for (var a = 0; a < n - 4; a++)
       for (var b = a + 1; b < n - 3; b++)
         for (var c = b + 1; c < n - 2; c++)
@@ -27,12 +27,32 @@
     return bestSet;
   }
 
-  // {name, detail, beats, loses} for the best five of hole+board.
+  var BEATS = [
+    'Nothing - it is the weakest hand at the table',
+    'High card only',
+    'One pair',
+    'Two pair',
+    'Three of a kind and a full house',
+    'A straight or three of a kind',
+    'A flush or a straight',
+    'Anything but a straight flush',
+    'Nothing - it is the strongest hand in poker'
+  ];
+  var LOSES = [
+    'Any made hand',
+    'Any higher pair or any made hand',
+    'Three of a kind or better',
+    'A straight or better',
+    'A flush or better',
+    'A full house or better',
+    'Four of a kind or a straight flush',
+    'Only a straight flush',
+    'Nothing'
+  ];
+
   function describe(hole, board) {
     var all = hole.concat(board);
-    if (all.length < 5) {
-      return { name: 'إيد مبدئية', detail: 'لسه مفيش فلوب', beats: '', loses: '' };
-    }
+    if (all.length < 5) return { name: 'Starting hand', detail: 'no flop yet', beats: '', loses: '' };
     var five = best5(all);
     var score = E.eval7(five);
     var cat = E.catOf(score);
@@ -43,79 +63,50 @@
     var groups = Object.keys(rc).map(function (r) { return { r: +r, n: rc[r] }; })
       .sort(function (x, y) { return y.n - x.n || y.r - x.r; });
     var flushSuit = suits.every(function (s) { return s === suits[0]; }) ? suits[0] : -1;
+    var out = { name: '', detail: '', beats: BEATS[cat], loses: LOSES[cat], cat: cat, score: score, five: five };
 
-    var out = { name: '', detail: '', beats: '', loses: '' };
     switch (cat) {
       case 8:
-        out.name = 'ستريت فلاش';
-        out.detail = 'خمس كروت ورا بعض بنفس اللون لحد ' + RANK_AR[groups[0].r];
+        out.name = 'Straight flush, ' + RANK_WORD[ranks[0]] + ' high';
+        out.detail = 'five in a row, all ' + SUIT_WORD[flushSuit];
         break;
       case 7:
-        out.name = 'كوادر ' + RANK_AR[groups[0].r];
-        out.detail = 'أربع كروت ' + RANK_AR[groups[0].r] + '، ومحدش يقدر يغلبها غير ستريت فلاش';
+        out.name = 'Four of a kind, ' + RANK_PLURAL[groups[0].r];
+        out.detail = 'all four ' + RANK_PLURAL[groups[0].r];
         break;
       case 6:
-        out.name = 'فول هاوس';
-        out.detail = 'تلاتة ' + RANK_AR[groups[0].r] + ' واتنين ' + RANK_AR[groups[1].r];
+        out.name = 'Full house, ' + RANK_PLURAL[groups[0].r] + ' over ' + RANK_PLURAL[groups[1].r];
+        out.detail = 'three ' + RANK_PLURAL[groups[0].r] + ' and two ' + RANK_PLURAL[groups[1].r];
         break;
       case 5:
-        out.name = 'فلاش ' + SUIT_AR[flushSuit];
-        out.detail = 'خمس كروت ' + SUIT_SYM[flushSuit] + '، أعلاها ' + RANK_AR[ranks[0]];
+        out.name = 'Flush, ' + SUIT_WORD[flushSuit];
+        out.detail = 'five ' + SUIT_WORD[flushSuit] + ', ' + RANK_WORD[ranks[0]] + ' high';
         break;
       case 4:
-        out.name = 'ستريت';
-        out.detail = 'خمس كروت ورا بعض لحد ' + RANK_AR[ranks[0]];
+        out.name = 'Straight, ' + RANK_WORD[ranks[0]] + ' high';
+        out.detail = 'five in a row';
         break;
       case 3:
-        out.name = 'تريبس ' + RANK_AR[groups[0].r];
-        out.detail = 'تلات كروت ' + RANK_AR[groups[0].r];
+        out.name = 'Three of a kind, ' + RANK_PLURAL[groups[0].r];
+        out.detail = 'three ' + RANK_PLURAL[groups[0].r];
         break;
       case 2:
-        out.name = 'تو بار';
-        out.detail = 'اتنين ' + RANK_AR[groups[0].r] + ' واتنين ' + RANK_AR[groups[1].r];
+        out.name = 'Two pair, ' + RANK_PLURAL[groups[0].r] + ' and ' + RANK_PLURAL[groups[1].r];
+        out.detail = 'two ' + RANK_PLURAL[groups[0].r] + ' and two ' + RANK_PLURAL[groups[1].r];
         break;
       case 1:
         var kick = ranks.filter(function (r) { return r !== groups[0].r; })[0];
-        out.name = 'بوكيت ' + RANK_AR[groups[0].r];
-        out.detail = 'اتنين ' + RANK_AR[groups[0].r] + '، وأعلى كيكر معاهم ' + RANK_AR[kick];
+        out.name = 'Pair of ' + RANK_PLURAL[groups[0].r];
+        out.detail = 'two ' + RANK_PLURAL[groups[0].r] + ', best kicker ' + RANK_WORD[kick];
         break;
       default:
-        out.name = 'كارت عالي';
-        out.detail = 'مفيش حاجة متجمعة، أعلى كارت ' + RANK_AR[ranks[0]];
+        out.name = RANK_WORD[ranks[0]] + ' high';
+        out.detail = 'nothing made, best card ' + RANK_WORD[ranks[0]];
     }
-    out.beats = BEATS[cat];
-    out.loses = LOSES[cat];
-    out.cat = cat;
-    out.score = score;
-    out.five = five;
     return out;
   }
 
-  var BEATS = [
-    'مفيش حاجة — ده أضعف ترتيب على الطاولة',
-    'كارت عالي وبس',
-    'بوكيت واحد',
-    'تو بار',
-    'تريبس وفول هاوس',
-    'ستريت وتريبس',
-    'فلاش وستريت',
-    'أي حاجة غير ستريت فلاش',
-    'مفيش — أقوى إيد في اللعبة'
-  ];
-  var LOSES = [
-    'أي حاجة اتجمعت',
-    'أي بوكيت أعلى منك أو أي حاجة متجمعة',
-    'تريبس أو أعلى',
-    'ستريت أو أعلى',
-    'فلاش أو أعلى',
-    'فول هاوس أو أعلى',
-    'كوادر أو ستريت فلاش',
-    'ستريت فلاش بس',
-    'مفيش'
-  ];
-
   /* ---------- starting hands ---------- */
-  // Chen formula: a quick, well-known score for a two-card starting hand.
   function chen(r1, r2, suited) {
     var hi = Math.max(r1, r2), lo = Math.min(r1, r2);
     var pts = hi === 12 ? 10 : hi === 11 ? 8 : hi === 10 ? 7 : hi === 9 ? 6 : (hi + 2) / 2;
@@ -127,7 +118,7 @@
       else if (gap === 2) pts -= 2;
       else if (gap === 3) pts -= 4;
       else if (gap >= 4) pts -= 5;
-      if (gap <= 1 && hi < 10) pts += 1; // straight bonus
+      if (gap <= 1 && hi < 10) pts += 1;
     }
     return Math.max(0, Math.ceil(pts));
   }
@@ -137,15 +128,13 @@
     return RANK_SHORT[hi] + RANK_SHORT[lo] + (hi === lo ? '' : suited ? 's' : 'o');
   }
 
-  // Every one of the 169 starting hands, best first.
   function chart() {
     var out = [];
     for (var a = 12; a >= 0; a--) {
       for (var b = 12; b >= 0; b--) {
         var hi = Math.max(a, b), lo = Math.min(a, b);
-        var pairs = [true, false];
         for (var i = 0; i < (hi === lo ? 1 : 2); i++) {
-          var suited = hi === lo ? false : pairs[i];
+          var suited = hi === lo ? false : i === 0;
           var s = chen(hi, lo, suited);
           out.push({ hi: hi, lo: lo, suited: suited, key: handKey(hi, lo, suited), chen: s, tier: tierOf(s) });
         }
@@ -164,24 +153,21 @@
     return 'fold';
   }
 
-  var TIER_AR = {
-    raise: { label: 'العبها بقوة', short: 'ارفع', color: 'raise' },
-    call: { label: 'تنفع تكمل', short: 'كول', color: 'call' },
-    marginal: { label: 'لو رخيصة ووضعك متأخر', short: 'رخيصة', color: 'marginal' },
-    fold: { label: 'فولد', short: 'فولد', color: 'fold' }
+  var TIER = {
+    raise: { label: 'Premium - raise it', short: 'RAISE', why: 'strong enough to put money in first' },
+    call: { label: 'Playable - call it', short: 'CALL', why: 'worth seeing a flop if the price is right' },
+    marginal: { label: 'Cheap only - late position', short: 'CHEAP', why: 'only worth it when it costs little and you act late' },
+    fold: { label: 'Fold it', short: 'FOLD', why: 'loses money in the long run' }
   };
 
-  function positionLabel(position) {
-    return { blinds: 'بلندز', early: 'بدري', middle: 'وسط', late: 'متأخر' }[position] || 'وسط';
+  function positionLabel(p) {
+    return { blinds: 'the blinds', early: 'early position', middle: 'middle position', late: 'late position' }[p] || 'middle position';
   }
 
   function cardsText(cards) {
-    return cards.map(function (c) {
-      return RANK_SHORT[E.rankOf(c)] + SUIT_SYM[E.suitOf(c)];
-    }).join(' ');
+    return cards.map(function (c) { return RANK_SHORT[E.rankOf(c)] + SUIT_SYM[E.suitOf(c)]; }).join(' ');
   }
 
-  /* ---------- draws ---------- */
   function drawInfo(hole, board) {
     if (board.length < 3 || board.length === 5) return null;
     var all = hole.concat(board);
@@ -190,26 +176,23 @@
     var flushDraw = suitCount.some(function (n) { return n === 4; });
     var mask = 0;
     all.forEach(function (c) { mask |= (1 << E.rankOf(c)); });
-    var straightOuts = 0;
+    var outsForStraight = 0;
     for (var r = 0; r < 13; r++) {
       if (mask & (1 << r)) continue;
-      var m = mask | (1 << r);
-      if (hasFiveRun(m)) straightOuts++;
+      if (hasFiveRun(mask | (1 << r))) outsForStraight++;
     }
-    var openEnded = straightOuts >= 2;
-    var gutshot = straightOuts === 1;
+    var openEnded = outsForStraight >= 2, gutshot = outsForStraight === 1;
     var outs = 0;
     if (flushDraw) outs += 9;
     if (openEnded) outs += 8; else if (gutshot) outs += 4;
-    if (flushDraw && openEnded) outs -= 2; // two of the straight outs are flush outs
+    if (flushDraw && openEnded) outs -= 2;
     if (!outs) return null;
     var cardsLeft = board.length === 3 ? 2 : 1;
     var chance = cardsLeft === 2 ? Math.min(1, outs * 0.04) : Math.min(1, outs * 0.02);
     return {
-      outs: outs, flushDraw: flushDraw, openEnded: openEnded, gutshot: gutshot,
-      chance: chance,
-      text: (flushDraw ? 'عندك فلاش درو' : openEnded ? 'عندك ستريت درو مفتوح' : 'عندك جات شوت')
-        + ' — ' + outs + ' كارت تنفعك، يعني حوالي ' + Math.round(chance * 100) + '٪'
+      outs: outs, chance: chance,
+      text: (flushDraw ? 'Flush draw' : openEnded ? 'Open-ended straight draw' : 'Gutshot') +
+        ': ' + outs + ' cards help you, about ' + Math.round(chance * 100) + '% to get there'
     };
   }
 
@@ -223,7 +206,6 @@
   }
 
   /* ---------- one decision ---------- */
-  // ctx: {hole, board, street, pot, toCall, stack, opponents, position, bigBlind}
   function advise(ctx) {
     var hole = ctx.hole, board = ctx.board || [];
     var opps = Math.max(1, ctx.opponents || 1);
@@ -241,82 +223,76 @@
       var facingRaise = ctx.raisedBefore || false;
       var pair = hi === lo;
 
-      lines.push('إيدك ' + cardsText(hole) + ' — ' + (pair ? 'بوكيت.' : suited ? 'من نفس اللون، وده بيزود فرص الفلاش.' : 'من لونين مختلفين.'));
-      lines.push('قوتها: ' + TIER_AR[tierOf(s)].label + ' (' + s + ' من ٢٠).');
+      lines.push('You hold ' + cardsText(hole) + ' - ' + (pair ? 'a pocket pair.' : suited ? 'suited, so a flush is likelier.' : 'offsuit.'));
+      lines.push('Chen score ' + s + ' of 20: ' + TIER[tierOf(s)].label.toLowerCase() + '.');
 
       if (facingRaise) {
-        if (s >= 10) { action = 'raise'; lines.push('إيد قوية قدام رفعة — ارفع تاني.'); }
-        else if (s >= 8) { action = 'call'; lines.push('تنفع تكمل قدام الرفعة، بس متزودش بنفسك.'); }
-        else { action = 'fold'; lines.push('الرفعة دي غالية على إيد زي دي — فولد.'); }
+        if (s >= 10) { action = 'raise'; lines.push('Strong enough to re-raise a raise.'); }
+        else if (s >= 8) { action = 'call'; lines.push('Good enough to call the raise, but do not raise back.'); }
+        else { action = 'fold'; lines.push('Too expensive for this hand - fold.'); }
       } else if (s >= openFrom) {
         action = 'raise'; amount = Math.round(ctx.bigBlind * (s >= 11 ? 3 : 2.5));
-        lines.push('إيد قوية من وضع ' + positionLabel(pos) + ' — ارفع ' + amount + ' بدل ما تكمل بس.');
+        lines.push('Strong hand from ' + positionLabel(pos) + ' - raise to ' + amount + ' instead of just calling.');
       } else if (s >= openFrom - 2 && (pos === 'late' || pos === 'blinds')) {
-        action = 'call'; lines.push('إيد متوسطة، وفي وضع متأخر ينفع تكمل برخص.');
+        action = 'call'; lines.push('Medium hand, cheap to see a flop from ' + positionLabel(pos) + '.');
       } else if (toCall === 0) {
-        action = 'check'; lines.push('إيد ضعيفة — شيك واقفل الرهان.');
+        action = 'check'; lines.push('Weak hand - check and see a free flop.');
       } else {
-        action = 'fold'; lines.push('إيد ضعيفة على رهان — فولد وريّح فلوسك.');
+        action = 'fold'; lines.push('Weak hand facing a bet - fold and keep your chips.');
       }
-      eq = s / 20;
-      detail.push('سكور الإيد دي ' + s + ' من ٢٠ — ' + TIER_AR[tierOf(s)].label + '.');
-      detail.push('وضعك على الطاولة: ' + positionLabel(pos) + '.');
+      eq = Math.min(0.9, s / 20);
+      detail.push('Chen formula scores starting hands out of 20: pairs, high cards and suited cards score highest.');
+      detail.push('Your position: ' + positionLabel(pos) + '. Acting late means you see what everyone does first.');
     } else {
       var d = describe(hole, board);
       eq = E.equity(hole, board, opps, 260);
       var draw = drawInfo(hole, board);
-      lines.push('إيدك دلوقتي: ' + d.name + ' — ' + d.detail + '.');
+      lines.push('You have ' + d.name + ' - ' + d.detail + '.');
       if (toCall > 0) {
         potOdds = toCall / (pot + toCall);
-        lines.push('الپوت ' + pot + ' وعليك تدفع ' + toCall + '، يعني لازم تكسب ' + Math.round(potOdds * 100)
-          + '٪ من المرات على الأقل. فرصك الحقيقية ' + Math.round(eq * 100) + '٪.');
+        lines.push('Pot ' + pot + ', ' + toCall + ' to call: you need ' + Math.round(potOdds * 100)
+          + '% to break even. Your real chance is ' + Math.round(eq * 100) + '%.');
         if (eq > 0.72) { action = 'raise'; amount = Math.round(pot * 0.7); }
         else if (eq >= potOdds + 0.06) { action = 'call'; }
         else { action = 'fold'; }
       } else {
-        potOdds = 0;
         if (eq > 0.62) { action = 'raise'; amount = Math.round(pot * 0.6); }
         else { action = 'check'; }
       }
-      detail.push('بتغلب: ' + d.beats + '.');
-      detail.push('بتخسر قدام: ' + d.loses + '.');
+      detail.push('Beats: ' + d.beats + '.');
+      detail.push('Loses to: ' + d.loses + '.');
       if (draw) detail.push(draw.text);
-      detail.push('حسبة الفرص: شغّلنا ' + 260 + ' توزيع عشوائي لباقي الكروت وطلعلك ' + Math.round(eq * 100) + '٪ فوز.');
+      detail.push('Equity from 260 random run-outs against ' + opps + ' opponent' + (opps > 1 ? 's' : '') + '.');
     }
 
     var verdict = {
-      fold: 'القرار: فولد — الإيد دي مش بتستاهل الفلوس اللي فيها.',
-      call: 'القرار: كول ' + (toCall || '') + ' — الأرقام في صالحك.',
-      check: 'القرار: شيك — متحطش فلوس في إيد مش جاهزة.',
-      raise: 'القرار: ارفع' + (amount ? ' لـ ' + amount : '') + ' — خلي الخصم هو اللي يدفع.'
+      fold: 'Verdict: fold - this hand does not justify the chips.',
+      call: 'Verdict: call ' + (toCall || '') + ' - the numbers are on your side.',
+      check: 'Verdict: check - do not put money in with a hand that is not ready.',
+      raise: 'Verdict: raise' + (amount ? ' to ' + amount : '') + ' - make them pay to stay.'
     }[action];
 
-    return {
-      action: action, amount: amount, equity: eq, potOdds: potOdds,
-      lines: lines, detail: detail, verdict: verdict
-    };
+    return { action: action, amount: amount, equity: eq, potOdds: potOdds, lines: lines, detail: detail, verdict: verdict };
   }
 
   /* ---------- after the hand ---------- */
-  // One short, kind paragraph: what happened and what to try next time.
   function review(info) {
     var bits = [];
     var hero = info.hero;
     var mine = describe(hero.hole, info.board);
-    bits.push('كنت شايل ' + cardsText(hero.hole) + '، وأحسن إيد وصلتلها ' + mine.name + '.');
+    bits.push('You held ' + cardsText(hero.hole) + '; your best five was ' + mine.name + '.');
     if (info.byFold) {
-      bits.push(info.won > 0 ? 'كلهم سابوا الإيد، وخدت الپوت.' : 'سِبت الإيد، ومحدش دفع.');
+      bits.push(info.won > 0 ? 'Everyone folded and the pot was yours.' : 'You folded and nobody paid you.');
     } else if (info.opponentHole) {
-      bits.push('اللي كان قصادك شايل ' + cardsText(info.opponentHole) + '، وأحسن إيد عنده '
-        + describe(info.opponentHole, info.board).name + '.');
+      bits.push('You were up against ' + cardsText(info.opponentHole) + ', best five ' + describe(info.opponentHole, info.board).name + '.');
     }
     if (info.tip) bits.push(info.tip);
     return bits.join(' ');
   }
 
   return {
-    RANK_AR: RANK_AR, RANK_SHORT: RANK_SHORT, SUIT_AR: SUIT_AR, SUIT_SYM: SUIT_SYM,
-    best5: best5, describe: describe, chen: chen, chart: chart, tierOf: tierOf, TIER_AR: TIER_AR,
+    RANK_SHORT: RANK_SHORT, RANK_WORD: RANK_WORD, SUIT_WORD: SUIT_WORD, SUIT_SYM: SUIT_SYM,
+    best5: best5, describe: describe, chen: chen, chart: chart, tierOf: tierOf, TIER: TIER,
     handKey: handKey, positionLabel: positionLabel, cardsText: cardsText, drawInfo: drawInfo, advise: advise, review: review
   };
 });

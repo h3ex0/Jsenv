@@ -1,29 +1,29 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1410">
-<title>بوكر تكساس — مع مدرّب</title>
+<title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <div id="app">
 
   <header id="top">
-    <a id="hub" href="../index.html" aria-label="رجوع">‹</a>
-    <div id="top-mid"><b id="t-blinds" dir="ltr">10 / 20</b><span id="t-hand">إيد ٠</span></div>
-    <button id="b-chart" type="button" aria-label="داشبورد الأيادي">📋</button>
-    <button id="b-menu" type="button" aria-label="إعدادات">☰</button>
+    <a id="hub" href="../index.html" aria-label="Back to the hub">‹</a>
+    <div id="top-mid"><b id="t-blinds" dir="ltr">10 / 20</b><span id="t-hand">Hand 0</span></div>
+    <button id="b-chart" type="button">📊 Dashboard</button>
+    <button id="b-menu" type="button" aria-label="Settings">☰</button>
   </header>
 
   <main id="felt-wrap">
     <div id="felt">
       <div id="board">
-        <div id="pot">الپوت <b id="pot-n">0</b></div>
+        <div id="pot">POT <b id="pot-n">0</b></div>
         <div id="cards"></div>
-        <div id="street">قبل الفلوب</div>
+        <div id="street">Pre-flop</div>
       </div>
       <div id="seats"></div>
       <div id="hero-hand"></div>
@@ -33,32 +33,32 @@
 
   <section id="coach" aria-live="polite">
     <button id="coach-main" type="button">
-      <span id="coach-title">المدرّب</span>
-      <span id="coach-line">استنى التوزيع…</span>
-      <span id="coach-more">تفاصيل ›</span>
+      <span id="coach-title">COACH</span>
+      <span id="coach-line">Dealing…</span>
+      <span id="coach-more">details ›</span>
     </button>
     <div id="coach-detail" hidden></div>
   </section>
 
   <section id="actions">
-    <button id="b-fold" class="act fold" type="button">فولد</button>
-    <button id="b-call" class="act call" type="button">شيك</button>
-    <button id="b-raise" class="act raise" type="button">ارفع</button>
+    <button id="b-fold" class="act fold" type="button">Fold</button>
+    <button id="b-call" class="act call" type="button">Check</button>
+    <button id="b-raise" class="act raise" type="button">Raise</button>
   </section>
 
   <div id="raise-panel" hidden>
     <div class="rp-card">
-      <div class="rp-top"><span>هترفع لـ</span><b id="rp-amount">0</b></div>
+      <div class="rp-top"><span>Raise to</span><b id="rp-amount">0</b></div>
       <input id="rp-slider" type="range" min="0" max="100" value="0" step="1">
       <div class="rp-presets">
-        <button type="button" data-preset="min">أقل رفع</button>
-        <button type="button" data-preset="half">نص الپوت</button>
-        <button type="button" data-preset="pot">الپوت</button>
-        <button type="button" data-preset="allin">كل الشيب</button>
+        <button type="button" data-preset="min">Min</button>
+        <button type="button" data-preset="half">½ pot</button>
+        <button type="button" data-preset="pot">Pot</button>
+        <button type="button" data-preset="allin">All in</button>
       </div>
       <div class="rp-btns">
-        <button type="button" id="rp-cancel" class="ghost">إلغاء</button>
-        <button type="button" id="rp-ok" class="go">تأكيد</button>
+        <button type="button" id="rp-cancel" class="ghost">Cancel</button>
+        <button type="button" id="rp-ok" class="go">Confirm</button>
       </div>
     </div>
   </div>
@@ -66,61 +66,71 @@
   <div id="sheet-chart" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>الأيادي اللي تستاهل تلعبها</h2>
+        <h2>Dashboard</h2>
         <button type="button" class="x" data-close="sheet-chart">✕</button>
       </div>
-      <div id="chart-legend"></div>
-      <div id="chart-grid"></div>
-      <div id="chart-note">دوس على أي إيد تشوف ترتيبها وليه.</div>
+      <div class="tabs">
+        <button type="button" data-tab="chart" class="on">Starting hands</button>
+        <button type="button" data-tab="hands">My hands</button>
+      </div>
+      <div id="tab-chart">
+        <div id="chart-legend"></div>
+        <div id="chart-grid"></div>
+        <div id="chart-note">Tap any hand to see where it ranks and why.</div>
+      </div>
+      <div id="tab-hands" hidden>
+        <div id="hands-summary"></div>
+        <div id="hands-list"></div>
+      </div>
     </div>
   </div>
 
   <div id="sheet-menu" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>الطاولة</h2>
+        <h2>Table</h2>
         <button type="button" class="x" data-close="sheet-menu">✕</button>
       </div>
-      <div class="menu-row"><span>عدد اللاعبين</span>
-        <div class="seg"><button type="button" data-seats="6">٦</button><button type="button" data-seats="9">٩</button></div>
+      <div class="menu-row"><span>Players</span>
+        <div class="seg"><button type="button" data-seats="6">6</button><button type="button" data-seats="9">9</button></div>
       </div>
-      <div class="menu-row"><span>الشيب اللي معاك</span><b id="m-chips">0</b></div>
-      <div class="menu-row"><span>إيدين لعبتها</span><b id="m-hands">0</b></div>
-      <button type="button" id="m-help" class="wide">شرح سريع للعبة</button>
-      <button type="button" id="m-reset" class="wide ghost">ابدأ من الأول</button>
-      <p class="fine">شيب اللعبة بس — مفيش فلوس حقيقية ولا شراء ولا سحب. لو خلصوا، بتاخد شيب جديدة ببلاش.</p>
+      <div class="menu-row"><span>Your chips</span><b id="m-chips">0</b></div>
+      <div class="menu-row"><span>Hands played</span><b id="m-hands">0</b></div>
+      <button type="button" id="m-help" class="wide">How to play</button>
+      <button type="button" id="m-reset" class="wide ghost">Start over</button>
+      <p class="fine">Play chips only. Nothing to buy, nothing to cash out. If you run out you get a free stack.</p>
     </div>
   </div>
 
   <div id="sheet-help" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>إزاي تلعب</h2>
+        <h2>How to play</h2>
         <button type="button" class="x" data-close="sheet-help">✕</button>
       </div>
       <div class="help">
-        <p><b>الكروت اللي بتاخدها:</b> كرتين مستورين، وبعدين ينزل على الطاولة ٥ كروت على ٣ مراحل. أحسن ٥ كروت تجمعها من السبعة هي إيدك.</p>
-        <p><b>الترتيب من الأقوى للأضعف:</b> ستريت فلاش، كوادر، فول هاوس، فلاش، ستريت، تريبس، تو بار، بوكيت، كارت عالي.</p>
-        <p><b>الأدوار:</b> فولد (تسيب الإيد)، شيك (تكمل من غير فلوس)، كول (تدفع زي اللي قبلك)، رفع (تزود الرهان).</p>
-        <p><b>البلندز:</b> أول اتنين بيدفعوا غصب عنهم عشان يبقى في فلوس على الطاولة. بتلف كل إيد.</p>
-        <p><b>الپوت أودز:</b> لو عليك تدفع ٥٠ والپوت فيه ٢٠٠، أنت محتاج تكسب ٢٠٪ من المرات بس عشان القرار يكون صح. المدرّب بيحسبها لك تحت.</p>
+        <p><b>Your cards:</b> two face down, then five shared cards arrive in three stages. Your hand is the best five cards you can make from all seven.</p>
+        <p><b>Hands, strongest first:</b> straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair, high card.</p>
+        <p><b>The actions:</b> fold (give up the hand), check (stay in for free), call (match the bet), raise (increase it).</p>
+        <p><b>Blinds:</b> the two players left of the dealer post chips before any cards, so there is always something to win. The dealer moves one seat every hand.</p>
+        <p><b>Pot odds:</b> if it costs 50 to call and the pot is 200, you only need to win 20% of the time for the call to be right. The coach does that maths for you.</p>
       </div>
     </div>
   </div>
 
   <div id="sheet-bust" class="sheet" hidden>
     <div class="sheet-in center">
-      <h2>خلص الشيب</h2>
-      <p class="fine">مفيش مشكلة، دي شيب لعبة. خد شيب جديدة وكمل.</p>
-      <button type="button" id="b-rebuy" class="wide go">هات ٢٠٠٠ شيب</button>
+      <h2>Out of chips</h2>
+      <p class="fine">No problem - these are play chips. Take a fresh stack and keep going.</p>
+      <button type="button" id="b-rebuy" class="wide go">Take 2,000 chips</button>
     </div>
   </div>
 
 </div>
 
-<script src="js/engine.js?v=1"></script>
-<script src="js/coach.js?v=1"></script>
-<script src="js/ai.js?v=1"></script>
-<script src="js/ui.js?v=1"></script>
+<script src="js/engine.js?v=2"></script>
+<script src="js/coach.js?v=2"></script>
+<script src="js/ai.js?v=2"></script>
+<script src="js/ui.js?v=2"></script>
 </body>
 </html>

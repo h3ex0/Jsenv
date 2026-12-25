@@ -9,7 +9,7 @@
   var START_CHIPS = 2000;
   var BB = 20, SB = 10;
 
-  var S = { chips: START_CHIPS, hands: 0, seats: 6 };
+  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [] };
   try {
     var raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
@@ -17,6 +17,7 @@
       if (typeof p.chips === 'number') S.chips = p.chips;
       if (typeof p.hands === 'number') S.hands = p.hands;
       if (p.seats === 6 || p.seats === 9) S.seats = p.seats;
+      if (Array.isArray(p.history)) S.history = p.history;
     }
   } catch (e) {}
 
@@ -54,7 +55,7 @@
   /* ---------- table lifecycle ---------- */
   function buildTable() {
     T = new E.Table({ seats: S.seats, sb: SB, bb: BB, startStack: START_CHIPS, rng: Math.random });
-    T.players[0].name = 'أنت';
+    T.players[0].name = 'You';
     for (var i = 1; i < S.seats; i++) T.players[i].style = AI.pick(i, S.seats);
     T.players[0].stack = S.chips;
   }
@@ -154,14 +155,14 @@
   function renderBoard() {
     var box = $('#cards');
     box.innerHTML = '';
-    var streetLabel = { preflop: 'قبل الفلوب', flop: 'الفلوب', turn: 'التيرن', river: 'الريفر' }[T.street] || '';
+    var streetLabel = { preflop: 'Pre-flop', flop: 'Flop', turn: 'Turn', river: 'River' }[T.street] || '';
     for (var i = 0; i < 5; i++) {
       if (T.board[i] !== undefined) box.appendChild(cardEl(T.board[i]));
       else box.appendChild(cardEl(null));
     }
     $('#pot-n').textContent = num(T.pot);
     $('#street').textContent = streetLabel;
-    $('#t-hand').textContent = 'إيد ' + S.hands;
+    $('#t-hand').textContent = 'Hand ' + S.hands;
     $('#t-blinds').textContent = num(SB) + ' / ' + num(BB);
   }
 
@@ -224,7 +225,7 @@
   }
 
   function actionLabel(a) {
-    return { fold: 'فولد', check: 'شيك', call: 'كول', raise: 'رفع', bet: 'رهان', allin: 'كل الشيب', sb: 'بلند صغير', bb: 'بلند كبير' }[a] || a;
+    return { fold: 'FOLD', check: 'CHECK', call: 'CALL', raise: 'RAISE', bet: 'BET', allin: 'ALL IN', sb: 'SB', bb: 'BB' }[a] || a;
   }
 
   function renderHero() {
@@ -279,17 +280,17 @@
     raise.disabled = !mine || !legal.canRaise;
 
     if (!mine) {
-      call.innerHTML = 'شيك';
-      raise.innerHTML = 'ارفع';
+      call.innerHTML = 'Check';
+      raise.innerHTML = 'Raise';
       return;
     }
     if (legal.toCall > 0) {
-      call.innerHTML = (legal.isAllInCall ? 'كل الشيب ' : 'كول ') + '<small>' + num(legal.toCall) + '</small>';
+      call.innerHTML = (legal.isAllInCall ? 'All in ' : 'Call ') + '<small>' + num(legal.toCall) + '</small>';
     } else {
-      call.innerHTML = 'شيك<small>ببلاش</small>';
+      call.innerHTML = 'Check<small>free</small>';
     }
-    raise.innerHTML = (legal.maxRaiseTo === legal.minRaiseTo ? 'كل الشيب' : 'ارفع') +
-      '<small>لـ ' + num(legal.minRaiseTo) + '</small>';
+    raise.innerHTML = (legal.maxRaiseTo === legal.minRaiseTo ? 'All in' : 'Raise') +
+      '<small>to ' + num(legal.minRaiseTo) + '</small>';
   }
 
   /* ---------- coach strip ---------- */
@@ -329,15 +330,15 @@
       var lo = Math.min(E.rankOf(p.hole[0]), E.rankOf(p.hole[1]));
       var suited = E.suitOf(p.hole[0]) === E.suitOf(p.hole[1]);
       var ch = C.chen(hi, lo, suited);
-      var word = { raise: 'إيد قوية', call: 'إيد تنفع', marginal: 'إيد متوسطة', fold: 'إيد ضعيفة' }[C.tierOf(ch)];
-      txt = 'إيدك ' + C.cardsText(p.hole) + ' — ' + word + '. الپوت ' + num(T.pot) + '.';
+      var word = { raise: 'a premium hand', call: 'a playable hand', marginal: 'a marginal hand', fold: 'a weak hand' }[C.tierOf(ch)];
+      txt = 'You hold ' + C.cardsText(p.hole) + ' - ' + word + '. Pot ' + num(T.pot) + '.';
     } else {
       var d = C.describe(p.hole, T.board);
-      txt = 'إيدك دلوقتي: ' + d.name + ' — ' + d.detail + '. بتغلب ' + d.beats + '. الپوت ' + num(T.pot) + '.';
+      txt = 'You have ' + d.name + ' - ' + d.detail + '. Beats ' + d.beats + '. Pot ' + num(T.pot) + '.';
     }
     var legal = T.actor === 0 ? T.legal(0) : null;
     if (legal && legal.toCall > 0) {
-      txt += ' عليك ' + num(legal.toCall) + '.';
+      txt += ' It costs ' + num(legal.toCall) + ' to stay in.';
     }
     showCoach(txt, '', null);
   }
@@ -357,8 +358,9 @@
       if (others.length) info.opponentHole = others[0].hole;
     }
     info.tip = tipForHand(won, lost);
+    recordHand(info, won, lost);
     var text = C.review(info);
-    var head = won > 0 ? '<b>كسبت ' + num(won) + '</b>' : '<b>خسرت ' + num(lost) + '</b>';
+    var head = won > 0 ? '<b>Won ' + num(won) + '</b>' : '<b>Lost ' + num(lost) + '</b>';
     showBanner(head + ' — ' + text, true);
     showCoach(text, '', null);
     if (S.chips < BB) {
@@ -368,15 +370,33 @@
     handOverTimer = setTimeout(function () { newHand(); }, 5200 * SPEED);
   }
 
+  function recordHand(info, won, lost) {
+    var hero = T.players[0];
+    var mine = C.describe(hero.hole, T.board);
+    var rec = {
+      n: S.hands,
+      hole: C.cardsText(hero.hole),
+      board: T.board.length ? C.cardsText(T.board) : '',
+      made: mine.name,
+      net: won > 0 ? won : -lost,
+      won: won > 0,
+      byFold: !!T.results.byFold,
+      acts: decisions.map(function (d) { return d.action; }).join(' / ')
+    };
+    S.history.unshift(rec);
+    if (S.history.length > 40) S.history.length = 40;
+    save();
+  }
+
   // One gentle line, and only when it helps. Never a score of his mistakes.
   function tipForHand(won, lost) {
     var last = decisions[decisions.length - 1];
     if (!last || !last.advice) return '';
     if (last.advice === 'fold' && last.action === 'call' && lost > 0) {
-      return 'المدرّب كان شايف الفولد أحسن هنا — مش مشكلة، دي احتمالات.';
+      return 'The coach liked a fold there - no harm done, it is all percentages.';
     }
     if (last.advice === 'raise' && last.action !== 'raise' && won > 0) {
-      return 'إيدك كانت تستاهل رفعة، وخدت الپوت برضه.';
+      return 'That hand was worth a raise, and you took the pot anyway.';
     }
     return '';
   }
@@ -390,6 +410,9 @@
   function hideBanner() { $('#banner').hidden = true; }
 
   function showBust() {
+    // one sheet at a time: the dashboard or the menu must not sit under it
+    document.querySelectorAll('.sheet').forEach(function (el) { el.hidden = true; });
+    $('#raise-panel').hidden = true;
     $('#sheet-bust').hidden = false;
     $('#m-chips').textContent = num(S.chips);
   }
@@ -472,7 +495,7 @@
   $('#coach-main').addEventListener('click', function () {
     var d = $('#coach-detail');
     d.hidden = !d.hidden;
-    $('#coach-more').textContent = d.hidden ? 'تفاصيل ›' : 'إخفاء ‹';
+    $('#coach-more').textContent = d.hidden ? 'details ›' : 'hide ‹';
   });
 
   /* banner: tap to deal the next hand now */
@@ -483,7 +506,9 @@
   });
 
   /* sheets */
-  $('#b-chart').addEventListener('click', function () { buildChart(); openSheet('sheet-chart'); });
+  $('#b-chart').addEventListener('click', function () {
+    buildChart(); openSheet('sheet-chart'); showTab('chart');
+  });
   $('#b-menu').addEventListener('click', function () {
     $('#m-chips').textContent = P.num(P.S.chips);
     $('#m-hands').textContent = P.num(P.S.hands);
@@ -520,6 +545,39 @@
     if (e.key === 'Escape') { closeAll(); closeRaise(); }
   });
 
+  /* dashboard tabs */
+  function showTab(name) {
+    document.querySelectorAll('.tabs button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.tab === name);
+    });
+    $('#tab-chart').hidden = name !== 'chart';
+    $('#tab-hands').hidden = name !== 'hands';
+    if (name === 'hands') renderHands();
+  }
+  document.querySelectorAll('.tabs button').forEach(function (b) {
+    b.addEventListener('click', function () { showTab(b.dataset.tab); });
+  });
+
+  function renderHands() {
+    var list = $('#hands-list'), sum = $('#hands-summary');
+    var h = P.S.history || [];
+    if (!h.length) {
+      sum.textContent = 'No hands yet. Play one and it lands here.';
+      list.innerHTML = '';
+      return;
+    }
+    var won = h.filter(function (r) { return r.won; }).length;
+    var net = h.reduce(function (a, r) { return a + r.net; }, 0);
+    sum.textContent = h.length + ' hands, ' + won + ' won, net ' + (net >= 0 ? '+' : '') + P.num(net) + ' chips.';
+    list.innerHTML = h.map(function (r) {
+      return '<div class="hrow ' + (r.won ? 'up' : 'down') + '">' +
+        '<div class="hcards"><b>' + r.hole + '</b><span>' + (r.board ? r.board : 'no flop') + '</span></div>' +
+        '<div class="hmid"><b>' + r.made + '</b><span>' + (r.acts || 'no action') + '</span></div>' +
+        '<div class="hnet">' + (r.net >= 0 ? '+' : '') + P.num(r.net) + '</div>' +
+        '</div>';
+    }).join('');
+  }
+
   /* the starting-hand dashboard */
   var chartData = null, chartByKey = null;
   function buildChart() {
@@ -530,7 +588,7 @@
 
     var legend = $('#chart-legend');
     legend.innerHTML = '';
-    [['raise', 'قوية — ارفع'], ['call', 'تنفع — كول'], ['marginal', 'رخيصة بس'], ['fold', 'فولد']].forEach(function (pair) {
+    [['raise', 'Premium - raise'], ['call', 'Playable - call'], ['marginal', 'Cheap only'], ['fold', 'Fold']].forEach(function (pair) {
       var s = document.createElement('span');
       s.innerHTML = '<i style="background:' + colorOf(pair[0]) + '"></i>' + pair[1];
       legend.appendChild(s);
@@ -553,8 +611,8 @@
         b.addEventListener('click', function () {
           grid.querySelectorAll('.picked').forEach(function (x) { x.classList.remove('picked'); });
           b.classList.add('picked');
-          var t = C.TIER_AR[h.tier];
-          $('#chart-note').textContent = key + ' — ترتيبها ' + h.rank + ' من ١٦٩. ' + t.label + '.';
+          var t = C.TIER[h.tier];
+          $('#chart-note').textContent = key + ' - ranked ' + h.rank + ' of 169. ' + t.label + ': ' + t.why + '.';
         });
         grid.appendChild(b);
       });

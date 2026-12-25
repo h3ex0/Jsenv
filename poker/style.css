@@ -327,3 +327,29 @@ html, body {
   #coach-line { font-size: 12px; }
   .act { height: 46px; }
 }
+
+/* dashboard tabs and the hand log */
+.tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.tabs button {
+  flex: 1; height: 36px; border-radius: 9px; border: 1px solid #2f4a3b;
+  background: #0f1e17; color: var(--dim); font: 600 13px inherit; cursor: pointer;
+}
+.tabs button.on { background: var(--gold); color: #1a1405; border-color: #b8862a; }
+#hands-summary { font-size: 12px; color: var(--gold); margin-bottom: 8px; }
+.hrow {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px; border-radius: 8px; margin-bottom: 5px;
+  background: #0f1e17; border: 1px solid #1e3129; font-size: 11px;
+}
+.hrow.up { border-color: #2b5540; }
+.hrow.down { border-color: #4a2630; }
+.hcards, .hmid { display: flex; flex-direction: column; min-width: 0; }
+.hcards { width: 34%; }
+.hmid { flex: 1; }
+.hcards b { font-size: 12px; color: var(--ink); }
+.hcards span, .hmid span { color: #7f958a; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hmid b { color: #cfe0d5; font-size: 11px; font-weight: 600; }
+.hnet { font-weight: 700; font-size: 12px; }
+.hrow.up .hnet { color: var(--good); }
+.hrow.down .hnet { color: #e08080; }
+#b-chart { width: auto; padding: 0 9px; font: 600 11px inherit; }

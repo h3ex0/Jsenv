@@ -177,7 +177,7 @@
     this.bb = opts.bb || 20;
     this.startStack = opts.startStack || 2000;
     this.rng = opts.rng || Math.random;
-    this.names = opts.names || ['أنت', 'سلمى', 'كريم', 'نور', 'حسن', 'مريم', 'طارق', 'ليلى', 'عمر'];
+    this.names = opts.names || ['You', 'Sara', 'Karim', 'Nour', 'Hassan', 'Mariam', 'Tarek', 'Layla', 'Omar'];
     this.players = [];
     for (var i = 0; i < this.seatCount; i++) {
       this.players.push({
