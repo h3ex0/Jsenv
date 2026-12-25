@@ -849,6 +849,13 @@
       var mine = C.describe(hero.hole, T.board);
       var mineFive = C.best5(hero.hole.concat(T.board)) || [];
       lines.push('إيدك: ' + C.handNameAr(mine, hero.hole, T.board) + ' (' + C.cardsText(mineFive) + ').');
+      // the number he watched on the table, first, so the rest can add up to it
+      var tablePot = (T.results.pots || []).reduce(function (a, p) { return a + p.amount; }, 0);
+      var back = hero.won, put = hero.contributed, diff = back - put;
+      if (put || back) {
+        lines.push('الطاولة كان فيها ' + C.arNum(tablePot) + ' شيب، وإنت خدت منهم ' + C.arNum(back) +
+          ' وحطيت ' + C.arNum(put) + '، يعني ' + (diff > 0 ? 'زدت ' + C.arNum(diff) : diff < 0 ? 'نقصت ' + C.arNum(-diff) : 'عدد الشيب اللي معاك متغيرش') + '.');
+      }
       var pots = (T.results.pots || []).slice();
       if (pots.length > 1) {
         lines.push('فيه أكتر من بوت في الإيد دي: لاعب دخل بكل اللي معاه، فاللي دفعه هو بس اللي بيتنافس عليه الكل، وأي شيب بعد كده بيتنافس عليه اللي كمّلوا بس.');
@@ -876,13 +883,7 @@
         lines.push(name + ' فيه ' + C.arNum(pot.amount) + ' شيب — ' + verdict + '. أقوى إيد قصادك كانت عند ' + rival.name + ': ' + C.handNameAr(theirs, rival.hole, T.board) + ' (' + C.cardsText(C.best5(rival.hole.concat(T.board)) || []) + ')' + why);
       });
     }
-    if (hero.contributed || hero.won) {
-      // one reconciled sentence: what was on the table, what came back, what he put in, and the net
-      var tablePot = (T.results.pots || []).reduce(function (a, p) { return a + p.amount; }, 0);
-      var back = hero.won, put = hero.contributed, diff = back - put;
-      lines.push('الطاولة كان فيها ' + C.arNum(tablePot) + ' شيب، وإنت خدت منهم ' + C.arNum(back) +
-        ' وحطيت ' + C.arNum(put) + '، يعني ' + (diff > 0 ? 'زدت ' + C.arNum(diff) : diff < 0 ? 'نقصت ' + C.arNum(-diff) : 'عدد الشيب اللي معاك متغيرش') + '.');
-    }
+
     return lines;
   }
 
