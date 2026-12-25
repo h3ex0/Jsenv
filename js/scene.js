@@ -11,6 +11,7 @@
   /* ---------- image cache ---------- */
   const cache = {};
   function img(src) {
+    if (!src) return null;                       // nothing to load: the art does not exist
     let c = cache[src];
     if (!c) {
       c = cache[src] = { im: new Image(), ok: false, bad: false };
@@ -22,7 +23,11 @@
   }
   function preload(id) {
     img(`assets/art/${id}.webp`);
-    ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'f0', 'f1', 'boss', 'hero', 'weapon'].forEach((k) => img(`assets/sprites/${id}/${k}.webp`));
+    const all = window.SPRITE_MANIFEST, m = all && all[id];
+    if (all && !m) return;                       // a world with no sprite folder has none of them
+    ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'f0', 'f1', 'boss', 'hero', 'weapon']
+      .filter((k) => !m || m[k])
+      .forEach((k) => img(`assets/sprites/${id}/${k}.webp`));
   }
 
   const FX_BY_ID = { frostbite: 'snow', abyssal: 'bubbles', emberfall: 'embers', dragonspire: 'embers', voidwalkers: 'stars',

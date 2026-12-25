@@ -24,6 +24,7 @@
   /* ---------- images ---------- */
   const cache = {};
   function img(src) {
+    if (!src) return null;                       // nothing to load: the art does not exist
     let c = cache[src];
     if (!c) { c = cache[src] = { im: new Image(), ok: false, bad: false }; c.im.onload = () => { c.ok = true; }; c.im.onerror = () => { c.bad = true; }; c.im.src = src; }
     return c.ok ? c.im : null;
@@ -84,9 +85,20 @@
     this.raf = requestAnimationFrame(loop);
   }
 
+  /* Only the art this world actually has: the list below is what the engines can use, and most
+   * worlds never had hero, weapon, armor or trinket art. Asking for files that were never there
+   * bought a 404 for every one of them on every run. */
+  const haveSprite = (id, keys) => {
+    const all = window.SPRITE_MANIFEST;
+    if (!all) return keys;                       // no manifest: behave as before
+    const m = all[id];
+    if (!m) return [];                           // a world with no sprite folder has none of them
+    return keys.filter((k) => !!m[k]);
+  };
   Host.prototype.preload = function () {
     img(this.bgSrc()); img(`assets/art/${this.id}.webp`);
-    ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'f0', 'f1', 'boss', 'hero', 'weapon', 'armor', 'trinket'].forEach((k) => img(`assets/sprites/${this.id}/${k}.webp`));
+    haveSprite(this.id, ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'f0', 'f1', 'boss', 'hero', 'weapon', 'armor', 'trinket'])
+      .forEach((k) => img(`assets/sprites/${this.id}/${k}.webp`));
   };
   Host.prototype.destroy = function () {
     this.running = false; cancelAnimationFrame(this.raf);
@@ -280,6 +292,8 @@
   /** Worlds with a dedicated run-stage backdrop (assets/stage/<id>.webp); others use their key art. */
   const STAGES = new Set(['eldoria', 'voidwalkers', 'celestial', 'feralwilds', 'clockwork', 'abyssal', 'frostbite', 'emberfall', 'shadowguild', 'dragonspire', 'tidebound']);
   Host.prototype.bgSrc = function () { return STAGES.has(this.id) ? `assets/stage/${this.id}.webp` : `assets/art/${this.id}.webp`; };
+  /* The painted arch behind a lane is optional: five worlds have one and the rest have never had one. */
+  Host.prototype.archSrc = function () { return spriteSrc(this.id, 'arch'); };
   Host.prototype.drawBg = function (dark, pan, blur) {
     const ctx = this.ctx, stage = STAGES.has(this.id), bg = img(this.bgSrc()) || (stage ? img(`assets/art/${this.id}.webp`) : null);
     // a dedicated backdrop is painted for the stage, so keep it sharper than blurred key art
@@ -299,36 +313,46 @@
     }
     if (dark) { ctx.fillStyle = `rgba(5,7,14,${dark})`; ctx.fillRect(0, 0, W, H); }
   };
-  /* The keeps ship as generated PNGs while every other sprite is WebP, so their lookup tries both. Only keys
-     that start with keep_ pay for the second attempt, so no other sprite asks the server for a 404. */
-  function keepImg(id, key) {
-    return img(`assets/sprites/${id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`)
-      || img(`assets/sprites/${id}/${key}.png`) || img(`assets/sprites/_pack/${key}.png`);
+  /* One place that knows where a sprite lives and in which format. The manifest is generated from the files
+     on disk, so a world that never had a piece of art is never asked for it: before this, every world that
+     lacks hero, weapon, armor, trinket or the shared keeps bought a 404 on every single run. A world's own
+     art wins over the shared pack, exactly as the old lookup order did. */
+  function spriteSrc(id, key) {
+    const m = window.SPRITE_MANIFEST;
+    if (!m) return `assets/sprites/${id}/${key}.webp`;      // no manifest: behave as before
+    const own = m[id] && m[id][key], shared = m._pack && m._pack[key];
+    if (own) return `assets/sprites/${id}/${key}.${own}`;
+    if (shared) return `assets/sprites/_pack/${key}.${shared}`;
+    return null;
   }
+  function keepImg(id, key) { return img(spriteSrc(id, key)); }
   const FALLBACK = { f0: '👺', f1: '👹', f2: '🐜', f3: '🧬', f4: '🦍', boss: '💀', castle: '🏰', castle2: '🏰', castle3: '🏚️' };
   /** Draw a sprite bottom-centred at (x, y) with height h. */
   /** Width-to-height ratio of a sprite once loaded (an estimate until then). */
   Host.prototype.aspect = function (key) {
     /* The same fallback chain sprite() draws with: a world's own art, then the shared pack. Without the pack
        lookup a shared missile reported 0.8 for a 4.3:1 arrow and every shot was drawn five times too long. */
-    const im = key.indexOf('keep_') === 0 ? keepImg(this.id, key)
-      : img(`assets/sprites/${this.id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`);
+    const im = img(spriteSrc(this.id, key));
     return im ? im.width / im.height : 0.8;
   };
   // which unit the player steers in arena and dungeon runs (default: the first)
   const HERO_TIER = { emberfall: 3 };
   Host.prototype.heroTier = function () { return HERO_TIER[this.id] || 0; };
   /** Is this sprite's art on disk and loaded? (used to fall back to drawn geometry while art loads) */
-  Host.prototype.hasArt = function (key) { return !!(key.indexOf('keep_') === 0 ? keepImg(this.id, key)
-    : img(`assets/sprites/${this.id}/${key}.webp`) || img(`assets/sprites/_pack/${key}.webp`)); };
+  Host.prototype.hasArt = function (key) { return !!img(spriteSrc(this.id, key)); };
   Host.prototype.sprite = function (key, x, y, h, o) {
     o = o || {};
     const ctx = this.ctx;
-    let src = `assets/sprites/${this.id}/${key}.webp`, im = key.indexOf('keep_') === 0 ? keepImg(this.id, key) : img(src);
+    const src = spriteSrc(this.id, key);
+    if (!src) return false;
+    let im = img(src);
     // a world that has no art for this key borrows the shared pack, then the base key (a tower's tier art falls back to its base)
-    if (!im && failed(src)) { const shared = img(`assets/sprites/_pack/${key}.webp`); if (shared) im = shared; }
-    if (!im && failed(src) && key.indexOf('_') > 0) { const base = key.replace(/_[^_]+$/, ''); const b = img(`assets/sprites/${this.id}/${base}.webp`) || img(`assets/sprites/_pack/${base}.webp`); if (b) im = b; }
-    if (!im && key === 'hero' && failed(src)) im = img(`assets/sprites/${this.id}/u2.webp`);
+    if (!im && failed(src)) im = img(spriteSrc('_pack', key));
+    if (!im && failed(src) && key.indexOf('_') > 0) {
+      const base = key.replace(/_[^_]+$/, '');
+      im = img(spriteSrc(this.id, base)) || img(spriteSrc('_pack', base));
+    }
+    if (!im && key === 'hero' && failed(src)) im = img(spriteSrc(this.id, 'u2'));
     ctx.save();
     ctx.globalAlpha = o.alpha == null ? 1 : o.alpha;
     if (o.shadow === 'soft') {
