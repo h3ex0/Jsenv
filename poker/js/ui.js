@@ -1067,7 +1067,19 @@
   });
 
   /* sheets */
-  $('#b-chart').addEventListener('click', function () {
+  function paintGoal() {
+    var el = document.querySelector('#goal-line');
+    if (!el) return;
+    var g = P.S.goals || { showdowns: 0, wins: 0 };
+    var txt = g.showdowns < 3
+      ? 'هدف الجلسة: ٣ مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من ٣.'
+      : g.wins < 3
+        ? 'هدف الجلسة: ٣ إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من ٣.'
+        : 'خلصت أهداف الجلسة (' + C.arNum(g.showdowns) + ' مواجهات، ' + C.arNum(g.wins) + ' كسبت).';
+    el.textContent = txt;
+    el.hidden = false;
+  }
+  $('#b-chart').addEventListener('click', function () { paintGoal();
     buildChart(); openSheet('sheet-chart'); showTab('chart');
   });
   $('#b-menu').addEventListener('click', function () {
