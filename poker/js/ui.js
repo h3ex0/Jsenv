@@ -57,9 +57,16 @@
   var PLACES_SHORT = {
     6: [{ x: 50, y: 88 }, { x: 21, y: 70 }, { x: 12, y: 38 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 88, y: 38 }]
   };
+  /* Under 380px the side seats sat on the rail, with the stack and the style tag touching it.
+     They move in two points each on those phones only; wider phones keep the table they have. */
+  var PLACES_NARROW = {
+    6: [{ x: 50, y: 88 }, { x: 21, y: 70 }, { x: 14, y: 38 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 86, y: 38 }]
+  };
   function placeOf(seat) {
     var short = window.innerHeight <= 720 && PLACES_SHORT[T.seatCount];
-    return (short ? PLACES_SHORT[T.seatCount] : PLACES[T.seatCount])[seat];
+    if (!short) return PLACES[T.seatCount][seat];
+    var narrow = window.innerWidth < 380 && PLACES_NARROW[T.seatCount];
+    return (narrow || PLACES_SHORT[T.seatCount])[seat];
   }
 
   /* ---------- money ---------- */
@@ -67,9 +74,7 @@
 
   // the biggest chip in a stack, as a picture: gold 1000, purple 500, green 100, red 25, white 5
   function chipArt(n) {
-    /* No gold chip art was ever delivered, so 1000+ uses the highest chip that exists rather than
-       asking for a file that is not there. */
-    if (n >= 1000) return 'purple';
+    if (n >= 1000) return 'gold';
     if (n >= 500) return 'purple';
     if (n >= 100) return 'green';
     if (n >= 25) return 'red';
@@ -355,8 +360,20 @@
     var p = T.players[0];
     if (!p.hole.length || T.board.length < 3) { el.hidden = true; el.textContent = ''; return; }
     var made = C.describe(p.hole, T.board);
-    el.textContent = C.rankLine(made.cat);
+    el.textContent = C.rankLine(made.cat) + pairSource(p.hole, T.board, made.cat);
     el.hidden = false;
+  }
+
+  // A pair can come off the board alone. Say so, or "you have a pair" reads as a bug.
+  function pairSource(hole, board, cat) {
+    if (cat !== 1 || board.length < 3) return '';
+    var rank = function (c) { return typeof c === 'number' ? c % 13 : (c.r !== undefined ? c.r : c.rank); };
+    var seen = {}, paired = null, mine = false;
+    board.forEach(function (c) { var r = rank(c); seen[r] = (seen[r] || 0) + 1; });
+    Object.keys(seen).forEach(function (r) { if (seen[r] >= 2 && !paired) paired = r; });
+    hole.forEach(function (c) { if (seen[rank(c)]) mine = true; });
+    if (!paired || mine) return '';
+    return ' (الزوج جاي من الأرض، مش من كروتك)';
   }
 
   // the amount the coach last told him to raise to, if it said raise
