@@ -133,12 +133,15 @@
   /* ---------- equity by simulation ---------- */
   // How often `hole` wins (ties counted as a share) against `opponents` random
   // hands, with `board` already out. Used by the coach and the bots.
-  function equity(hole, board, opponents, iters, rng) {
+  // oppHoles: optional fixed opponent hands (for tests and known showdowns).
+  // Left out, each opponent gets a random hand, which is what the win-chance meter shows.
+  function equity(hole, board, opponents, iters, rng, oppHoles) {
     rng = rng || Math.random;
     if (opponents < 1) return 1;
     iters = iters || 150;
     var dead = {};
     hole.concat(board).forEach(function (c) { dead[c] = 1; });
+    if (oppHoles) oppHoles.forEach(function (h) { h.forEach(function (c) { dead[c] = 1; }); });
     var live = [];
     for (var i = 0; i < 52; i++) if (!dead[i]) live.push(i);
     var needBoard = 5 - board.length;
@@ -146,7 +149,7 @@
     for (var t = 0; t < iters; t++) {
       // partial shuffle of what we need
       var pool = live.slice();
-      var need = needBoard + opponents * 2;
+      var need = needBoard + (oppHoles ? 0 : opponents * 2);
       for (var k = 0; k < need; k++) {
         var j = k + Math.floor(rng() * (pool.length - k));
         var tmp = pool[k]; pool[k] = pool[j]; pool[j] = tmp;
@@ -156,7 +159,7 @@
       var mine = eval7(hole.concat(full));
       var best = -1, ties = 0;
       for (var o = 0; o < opponents; o++) {
-        var oh = [pool[needBoard + o * 2], pool[needBoard + o * 2 + 1]];
+        var oh = oppHoles ? oppHoles[o] : [pool[needBoard + o * 2], pool[needBoard + o * 2 + 1]];
         var s = eval7(oh.concat(full));
         if (s > mine) { best = s; break; }
         if (s === mine) ties++;

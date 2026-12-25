@@ -208,7 +208,9 @@
     renderSeats();
     renderHero();
     renderHandReadout();
+    markBest();
     renderRank();
+    renderFive();
     renderActions();
   }
 
@@ -362,6 +364,103 @@
     var made = C.describe(p.hole, T.board);
     el.textContent = C.rankLine(made.cat) + pairSource(p.hole, T.board, made.cat);
     el.hidden = false;
+    renderMath();
+  }
+
+  // The five cards that actually make his hand, marked on the table, with each card's owner in words.
+  function bestFiveNow() {
+    var p = T.players[0];
+    if (!p.hole.length || T.board.length < 3) return null;
+    var set = C.best5(p.hole.concat(T.board)) || [];
+    var ids = {};
+    set.forEach(function (c) { ids[c] = 1; });
+    return { set: set, ids: ids };
+  }
+  function markBest() {
+    var b = bestFiveNow();
+    var p = T.players[0];
+    var boardEls = document.querySelectorAll('#cards .card');
+    var heroEls = document.querySelectorAll('#hero-hand .card');
+    T.board.forEach(function (c, i) {
+      var el = boardEls[i];
+      if (el) el.classList.toggle('inhand', !!(b && b.ids[c]));
+    });
+    (p.hole || []).forEach(function (c, i) {
+      var el = heroEls[i];
+      if (!el) return;
+      el.classList.toggle('inhand', !!(b && b.ids[c]));
+      el.classList.toggle('unused', !!(b && !b.ids[c]));
+    });
+  }
+  function renderFive() {
+    var el = $('#coach-five');
+    if (!el) return;
+    var p = T.players[0];
+    var b = bestFiveNow();
+    if (!b) { el.hidden = true; return; }
+    var mine = p.hole.filter(function (c) { return b.ids[c]; });
+    var board = b.set.filter(function (c) { return T.board.indexOf(c) >= 0; });
+    var unused = p.hole.filter(function (c) { return !b.ids[c]; });
+    var txt = 'خمسة الكروت اللي بيعملوا إيدك: ' + C.cardsText(board) + ' من الأرض';
+    txt += mine.length ? ' + ' + C.cardsText(mine) + ' من إيدك' : ' — والأرض لوحدها عملت الإيد';
+    if (unused.length) txt += '. ' + C.cardsText(unused) + ' مش داخل فيها.';
+    el.textContent = txt;
+    el.hidden = false;
+  }
+
+  // Win chance, on the same line as the hand itself: a number he can watch move.
+  // It is a simulation against typical hands, and the sentence says so.
+  var eqCache = { key: '', eq: 0 };
+  // same state, same number: a seeded generator keeps the meter from twitching between renders
+  function seeded(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return function () {
+      h += 0x6D2B79F5;
+      var t = h;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function liveOpponents() {
+    return T.players.filter(function (q, i) { return i > 0 && !q.folded && q.hole.length; }).length;
+  }
+  function outsNow(p) {
+    if (T.board.length < 3 || T.board.length >= 5) return 0;
+    var cur = C.describe(p.hole, T.board).cat;
+    var dead = {};
+    p.hole.concat(T.board).forEach(function (c) { dead[c] = 1; });
+    var n = 0;
+    for (var i = 0; i < 52; i++) {
+      if (dead[i]) continue;
+      if (C.describe(p.hole, T.board.concat([i])).cat > cur) n++;
+    }
+    return n;
+  }
+  function renderMath() {
+    var box = $('#coach-math'), pct = $('#eq-pct'), fill = $('#eq-fill'), odds = $('#math-odds');
+    if (!box) return;
+    var p = T.players[0];
+    var live = liveOpponents();
+    if (!p.hole.length || T.over || live < 1) { box.hidden = true; return; }
+    var key = p.hole.join(',') + '|' + T.board.join(',') + '|' + live;
+    if (key !== eqCache.key) {
+      eqCache = { key: key, eq: E.equity(p.hole, T.board, live, 600, seeded(key)) };
+    }
+    var pc = Math.round(eqCache.eq * 100);
+    $('#eq-pct').textContent = 'فرصتك تكسب ' + C.arNum(pc) + '٪';
+    fill.style.width = Math.max(3, pc) + '%';
+    fill.className = pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'low';
+    var legal = T.actor === 0 ? T.legal(0) : null;
+    if (legal && legal.toCall > 0 && T.board.length >= 3) {
+      var need = Math.round(legal.toCall / (T.pot + legal.toCall) * 100);
+      odds.hidden = false;
+      odds.textContent = 'الكول محتاج ' + C.arNum(need) + '٪ وإنت عندك ' + C.arNum(pc) + '٪ — ' + (pc > need ? 'كوّن.' : 'ارمي.');
+    } else {
+      odds.hidden = true;
+    }
+    box.hidden = false;
   }
 
   // A pair can come off the board alone. Say so, or "you have a pair" reads as a bug.
