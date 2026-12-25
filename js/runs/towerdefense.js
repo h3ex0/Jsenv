@@ -349,7 +349,7 @@
       const lk = b.querySelector('[data-lock]'), txt = this.lockText(i); if (lk.textContent !== txt) { lk.textContent = txt; lk.hidden = !txt; } });
     const wv = tb.querySelector('[data-tool="wave"]');
     wv.disabled = this.queue.length > 0 || this.wave >= WAVES;
-    wv.querySelector('[data-wv]').textContent = this.wave >= WAVES ? 'Final wave reached' : this.queue.length ? 'Wave in progress' : this.wave === 0 ? 'Start the first wave' : `Auto in ${Math.ceil(this.breakT)}s · early bonus`;
+    wv.querySelector('[data-wv]').textContent = this.wave >= WAVES ? 'Final wave reached' : this.queue.length ? 'Wave in progress' : this.wave === 0 ? 'Build with 1-4, then start' : `Auto in ${Math.ceil(this.breakT)}s · early bonus`;
     const oc = tb.querySelector('[data-tool="oc"]');
     if (oc) {
       oc.disabled = this.ocCd > 0;
@@ -744,7 +744,8 @@
     x += h.pill(`${this.livesNow()} / ${this.maxLives} lives`, x, 16, '#fca5a5') + 8;
     x += h.pill(`Wave ${this.wave} / ${WAVES}`, x, 16, '#93c5fd') + 8;
     h.pill(`${this.kills} · Lv ${this.lvl}`, x, 16);
-    if (this.wave === 0) h.hint('Build towers (keys 1–4), then press N to send the first wave', W / 2, 90, 16, '#e5e7eb', 'center');
+    /* The board fills the field now, so the how-to line lives in the toolbar with the buttons
+       instead of being drawn across the bottom rows. */
   };
 
   /** A hex colour at a given alpha, for laying a world's own ground over its art. */

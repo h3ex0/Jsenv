@@ -523,6 +523,13 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
   /* the grid engines keep a 960x540 board on a phone, so their frame keeps the board's shape
      instead of stretching it into the tall field */
   .run-stage.fixed540 { aspect-ratio: 16 / 9; }
+  /* the same frame is shorter, so the start card gets its own scroll instead of being cut off
+     mid-sentence by the frame's bottom edge */
+  .run-stage.fixed540 .run-overlay { padding: 4px 6px; padding-top: 6px; }
+  .run-stage.fixed540 .run-overlay .run-card { max-height: calc(100% - 10px); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 7px 10px 8px; }
+  .run-stage.fixed540 .run-overlay .run-card h2 { font-size: 15px; margin-bottom: 2px; }
+  .run-stage.fixed540 .run-overlay .run-card .run-goal { font-size: 11px; line-height: 1.4; margin: 2px 0 4px; }
+  .run-stage.fixed540 .run-overlay .run-card .run-controls { font-size: 9.5px; gap: 3px; }
   .run-wrap, .game-head { width: calc(100vw - 8px); margin-left: calc(50% - 50vw + 4px); }
   .run-toolbar { gap: 8px; }
   /* The result card is the one screen every run ends on, and on a phone it was taller than the field: it
