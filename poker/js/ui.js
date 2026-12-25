@@ -36,6 +36,9 @@
   function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
   function clearTimers() { timers.forEach(clearTimeout); timers = []; clearTimeout(handOverTimer); }
 
+  // opponent portraits: the name in engine.js maps to img/avatar-<slug>.png
+  var AVATARS = { Sara: 'sara', Karim: 'karim', Nour: 'nour', Hassan: 'hassan', Mariam: 'mariam', Tarek: 'tarek' };
+
   /* ---------- seat places on the felt ---------- */
   var PLACES = {
     6: [
@@ -52,7 +55,7 @@
   // on a short phone the table is wide and low, so the seats sit across the top
   // and along the sides instead of stacking down the middle
   var PLACES_SHORT = {
-    6: [{ x: 50, y: 88 }, { x: 20, y: 70 }, { x: 10, y: 38 }, { x: 30, y: 15 }, { x: 70, y: 15 }, { x: 90, y: 38 }]
+    6: [{ x: 50, y: 88 }, { x: 21, y: 70 }, { x: 12, y: 38 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 88, y: 38 }]
   };
   function placeOf(seat) {
     var short = window.innerHeight <= 720 && PLACES_SHORT[T.seatCount];
@@ -62,10 +65,10 @@
   /* ---------- money ---------- */
   function num(n) { return (n || 0).toLocaleString('en-US'); }
 
-  /* The biggest chip in a stack, as a picture: purple 500, green 100, red 25, white 5.
-     A gold chip was planned for 1000+ but its art was never delivered, so the top stack uses the
-     highest chip that exists instead of asking for a file that is not there. */
+  // the biggest chip in a stack, as a picture: gold 1000, purple 500, green 100, red 25, white 5
   function chipArt(n) {
+    /* No gold chip art was ever delivered, so 1000+ uses the highest chip that exists rather than
+       asking for a file that is not there. */
     if (n >= 1000) return 'purple';
     if (n >= 500) return 'purple';
     if (n >= 100) return 'green';
@@ -233,7 +236,13 @@
 
       var av = document.createElement('div');
       av.className = 'av';
-      av.textContent = p.name.charAt(0);
+      var slug = AVATARS[p.name];
+      if (slug) {
+        av.className = 'av photo';
+        av.style.backgroundImage = 'url(img/avatar-' + slug + '.png)';
+      } else {
+        av.textContent = p.name.charAt(0);
+      }
       if (T.button === i) {
         var db = document.createElement('i');
         db.className = 'dbtn';
