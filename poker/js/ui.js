@@ -844,7 +844,7 @@
   function openSheet(id) {
     // one sheet at a time, except the small term card which rides on top of the table
     if (id !== 'term-pop') {
-      ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-start', 'sheet-bust'].forEach(function (o) {
+      ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-start', 'sheet-bust', 'sheet-guide'].forEach(function (o) {
         if (o !== id) $('#' + o).hidden = true;
       });
     }
@@ -852,7 +852,7 @@
   }
   function closeSheet(id) { $('#' + id).hidden = true; }
   function closeAll() {
-    ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-bust'].forEach(function (id) { closeSheet(id); });
+    ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-bust', 'sheet-guide'].forEach(function (id) { closeSheet(id); });
   }
 
   /* actions */
@@ -938,6 +938,64 @@
     openSheet('sheet-menu');
   });
   $('#m-help').addEventListener('click', function () { closeSheet('sheet-menu'); openSheet('sheet-help'); });
+
+  /* ---------- the guide: worked hands he can step through ---------- */
+  var guideStage = {};
+  function renderGuide() {
+    var list = $('#guide-list');
+    if (!list || !window.PokerGuide) return;
+    list.innerHTML = '';
+    window.PokerGuide.forEach(function (ex) {
+      var st = guideStage[ex.id] || 0;
+      var stage = ex.stages[st];
+      var wrap = document.createElement('div');
+      wrap.className = 'gx';
+      var h = document.createElement('b');
+      h.textContent = ex.title;
+      wrap.appendChild(h);
+      var mine = ex.hole.map(function (c) { return E.parseCard(c); });
+      var board = stage.board.map(function (c) { return E.parseCard(c); });
+      var set = C.best5(mine.concat(board)) || [];
+      var ids = {};
+      set.forEach(function (c) { ids[c] = 1; });
+      var row = document.createElement('div');
+      row.className = 'gx-cards';
+      mine.forEach(function (c) {
+        var el = P.cardEl(c, 'sm');
+        el.classList.add(ids[c] ? 'inhand' : 'unused');
+        row.appendChild(el);
+      });
+      var sep = document.createElement('span');
+      sep.className = 'gx-sep';
+      sep.textContent = '+';
+      row.appendChild(sep);
+      board.forEach(function (c) {
+        var el = P.cardEl(c, 'sm');
+        if (ids[c]) el.classList.add('inhand');
+        row.appendChild(el);
+      });
+      wrap.appendChild(row);
+      var t = document.createElement('p');
+      t.className = 'gx-txt';
+      t.textContent = stage.text;
+      wrap.appendChild(t);
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'gx-more';
+      b.textContent = st < ex.stages.length - 1 ? 'شوف اللي بعده ›' : 'من الأول ↺';
+      b.addEventListener('click', function () {
+        guideStage[ex.id] = (st + 1) % ex.stages.length;
+        renderGuide();
+      });
+      wrap.appendChild(b);
+      list.appendChild(wrap);
+    });
+  }
+  $('#m-guide').addEventListener('click', function () {
+    closeSheet('sheet-menu');
+    renderGuide();
+    openSheet('sheet-guide');
+  });
   $('#m-reset').addEventListener('click', function () {
     P.S.chips = P.START_CHIPS; P.S.hands = 0; P.save();
     closeSheet('sheet-menu');

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
 <div id="app">
@@ -128,9 +128,21 @@
       </div>
       <div class="menu-row"><span>Your chips</span><b id="m-chips">0</b></div>
       <div class="menu-row"><span>Hands played</span><b id="m-hands">0</b></div>
+      <button type="button" id="m-guide" class="wide">Guide: read your hand 📖</button>
       <button type="button" id="m-help" class="wide">How to play</button>
       <button type="button" id="m-reset" class="wide ghost">Start over</button>
       <p class="fine">Play chips only. Nothing to buy, nothing to cash out. If you run out you get a free stack.</p>
+    </div>
+  </div>
+
+  <div id="sheet-guide" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head">
+        <h2>Guide · اقرا إيدك</h2>
+        <button type="button" class="x" data-close="sheet-guide">✕</button>
+      </div>
+      <p class="fine" dir="rtl">أمثلة بكروت حقيقية. دوس على أي مثال عشان تشوفه بيتلعب كارت كارت.</p>
+      <div id="guide-list" dir="rtl"></div>
     </div>
   </div>
 
@@ -180,10 +192,11 @@
 
 </div>
 
-<script src="js/glossary.js?v=15"></script>
-<script src="js/engine.js?v=15"></script>
-<script src="js/coach.js?v=15"></script>
-<script src="js/ai.js?v=15"></script>
-<script src="js/ui.js?v=15"></script>
+<script src="js/glossary.js?v=16"></script>
+<script src="js/guide.js?v=16"></script>
+<script src="js/engine.js?v=16"></script>
+<script src="js/coach.js?v=16"></script>
+<script src="js/ai.js?v=16"></script>
+<script src="js/ui.js?v=16"></script>
 </body>
 </html>
