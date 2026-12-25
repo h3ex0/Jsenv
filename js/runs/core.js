@@ -203,7 +203,7 @@
     this.state = 'play'; this.t = 0;
     this.overlay.className = 'run-overlay'; this.overlay.innerHTML = '';
     if (this.inst.toolbarHTML) { this.toolbar.innerHTML = this.inst.toolbarHTML(); this.toolbar.classList.remove('hidden'); }
-    if (!this.eng.endless) this.banner('LEVEL ' + r.level, this.eng.goal(this.d, this.G), '#fff');
+    if (!this.eng.endless) this.banner('LEVEL ' + r.level, '', '#fff');
     r.plays++;
     if (this.hooks.onStart) this.hooks.onStart();
   };
@@ -458,7 +458,7 @@
   Host.prototype.banner = function (title, sub, color, pri) {
     const cur = this.fx.banner;
     if (cur && (cur.pri || 1) > (pri || 1)) return;
-    this.fx.banner = { title, sub, color, life: 2.2, pri: pri || 1 };
+    this.fx.banner = { title, sub, color, life: 1.5, pri: pri || 1 };
   };
   Host.prototype.updateFx = function (dt) {
     const f = this.fx;
@@ -485,14 +485,18 @@
   };
   Host.prototype.drawBanner = function (ctx) {
     const b = this.fx.banner; if (!b) return;
-    const a = Math.min(1, b.life * 2, (2.2 - b.life) * 6), y = H * 0.34;
+    /* A banner with no second line is the level splash. It sits in the strip above the first row -
+       no placeable cell lives there - and it never draws the dark stripe, so nothing covers the route
+       while he can already be building. */
+    const LIFE = 1.5, splash = !b.sub;
+    const a = Math.min(1, b.life * 2, (LIFE - b.life) * 6), y = splash ? 34 : H * 0.34;
     const rect = this.canvas.getBoundingClientRect ? this.canvas.getBoundingClientRect() : null;
     const sc = Math.max(0.2, ((rect && rect.width) || W) / W);
     const small = sc < 0.62;                 // the field squeezed into a phone-sized stage
     /* A phone squeezes the 960-wide field into about 380 screen pixels, so a 36px title lands at 14
        and its 14px line at six. On that stage both are sized from the screen instead, and the second
        line wraps and steps up in size rather than shrinking to a smudge to fit one line. */
-    const tSz = small ? Math.min(46, Math.round(19 / sc)) : 36;
+    const tSz = splash ? (small ? 26 : 24) : (small ? Math.min(46, Math.round(19 / sc)) : 36);
     const sSz = small ? Math.min(28, Math.round(12 / sc)) : 14;
     const lh = Math.round(sSz * 1.24);
     const subLines = [b.sub || ''];
@@ -513,11 +517,11 @@
     const bBot = small ? sY + (subLines.length - 1) * lh + Math.round(sSz * 0.7) + 10 : y + 44;
     const bH = bBot - bTop;
     // the band sweeps across the field instead of appearing all at once
-    const sweep = Math.min(1, (2.2 - b.life) / 0.34);
+    const sweep = Math.min(1, (LIFE - b.life) / 0.34);
     /* The sweep clips the band only. The words are drawn afterwards, unclipped, or a banner that is still
        sweeping has its own title cut at the sweep edge. */
     ctx.save();
-    ctx.globalAlpha = a;
+    ctx.globalAlpha = splash ? 0 : a;
     ctx.beginPath(); ctx.rect(0, bTop, W * sweep, bH); ctx.clip();
     const g = ctx.createLinearGradient(0, 0, W, 0);
     g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.7)'); g.addColorStop(1, 'rgba(0,0,0,0)');
