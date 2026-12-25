@@ -334,6 +334,51 @@
     return { action: action, amount: amount, equity: eq, potOdds: potOdds, lines: lines, detail: detail, verdict: verdict };
   }
 
+  var HAND_AR = [
+    'كارت عالي: الكروت مبتعملش زوج أو أي تجميعة، فبنقارن الكروت من الأعلى للأقل.',
+    'زوج: كارتين بنفس الرقم.',
+    'زوجين: كارتين من رقم وكارتين من رقم تاني.',
+    'تلاتة من نفس الرقم: تلات كروت بنفس الرقم.',
+    'ستريت: خمس كروت أرقامهم ورا بعض.',
+    'فلاش: خمس كروت من نفس النوع، زي خمس قلوب ♥، مش لازم يكونوا ورا بعض.',
+    'فول هاوس: تلات كروت من رقم وكارتين من رقم تاني.',
+    'كوادر: أربع كروت بنفس الرقم.',
+    'ستريت فلاش: خمس كروت أرقامهم ورا بعض وكلهم من نفس النوع.'
+  ];
+  var AR_RANKS = ['٢','٣','٤','٥','٦','٧','٨','٩','١٠','جاك','كوين','كينج','آس'];
+  function explainContest(winning, losing) {
+    if (winning.score === losing.score) return 'أحسن خمس كروت عندكم نفس القوة، فبتتقاسموا الشيب في الجزء ده.';
+    if (winning.cat !== losing.cat) return 'التجميعة دي ترتيبها أعلى من تجميعة الإيد التانية، حتى لو الإيد التانية فيها كارت لوحده أعلى.';
+    var w = E.tieOf(winning.score), l = E.tieOf(losing.score);
+    for (var i = 0; i < w.length; i++) {
+      if (w[i] === l[i]) continue;
+      var isKicker = (winning.cat === 1 || winning.cat === 3 || winning.cat === 7) && i > 0 || winning.cat === 2 && i > 1;
+      return 'نفس نوع التجميعة. أول فرق في المقارنة: ' + AR_RANKS[w[i]] + ' أعلى من ' + AR_RANKS[l[i]] + (isKicker ? '، وده الكارت الزيادة (الكيكر).' : '.');
+    }
+    return '';
+  }
+  var CAT_AR = ['كارت عالي', 'زوج', 'زوجين', 'تلاتة', 'ستريت', 'فلاش', 'فول هاوس', 'كوادر', 'ستريت فلاش'];
+  function describeArabic(made) { return HAND_AR[made.cat] || ''; }
+  // where a category sits on the ladder: 1 is the best hand, 9 the worst
+  function ladder(cat) {
+    var order = [8, 7, 6, 5, 4, 3, 2, 1, 0];
+    var at = order.indexOf(cat);
+    return {
+      rows: order.map(function (c) { return { cat: c, name: CAT_AR[c], on: c === cat }; }),
+      place: at < 0 ? 0 : 9 - at,
+      stronger: at > 0 ? CAT_AR[order[at - 1]] : null,
+      weaker: at >= 0 && at < order.length - 1 ? CAT_AR[order[at + 1]] : null
+    };
+  }
+  function rankLine(cat) {
+    if (cat === undefined || cat === null || cat < 0) return '';
+    var L = ladder(cat);
+    var parts = [];
+    if (L.weaker) parts.push('أقوى من ' + L.weaker);
+    if (L.stronger) parts.push('وأضعف من ' + L.stronger);
+    return 'إيدك: ' + CAT_AR[cat] + ' — الترتيب ' + L.place + ' من ٩' + (parts.length ? '، ' + parts.join(' ') : '، أعلى تجميعة في اللعبة');
+  }
+
   /* ---------- after the hand ---------- */
   function review(info) {
     var bits = [];
@@ -361,6 +406,8 @@
 
   return {
     RANK_SHORT: RANK_SHORT, RANK_WORD: RANK_WORD, SUIT_WORD: SUIT_WORD, SUIT_SYM: SUIT_SYM,
+    explainContest: explainContest, describeArabic: describeArabic,
+    CAT_AR: CAT_AR, ladder: ladder, rankLine: rankLine,
     best5: best5, describe: describe, preflopName: preflopName, chen: chen, chart: chart, tierOf: tierOf, TIER: TIER,
     boardTexture: boardTexture, madeLabel: madeLabel,
     handKey: handKey, positionLabel: positionLabel, cardsText: cardsText, drawInfo: drawInfo, advise: advise, review: review

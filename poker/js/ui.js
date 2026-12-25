@@ -172,6 +172,8 @@
     renderBoard();
     renderSeats();
     renderHero();
+    renderHandReadout();
+    renderRank();
     renderActions();
   }
 
@@ -299,6 +301,24 @@
     box.appendChild(tag);
   }
 
+  function renderHandReadout() {
+    var p = T.players[0], cards = $('#hand-readout-cards');
+    cards.replaceChildren();
+    p.hole.forEach(function (c) { cards.appendChild(cardEl(c, 'sm')); });
+    $('#hand-readout-name').textContent = p.hole.length ? C.describe(p.hole, T.board).name : 'No cards dealt yet.';
+    $('#hand-readout-stack').textContent = num(p.stack) + ' chips in your stack';
+  }
+
+  // Where his hand sits on the ladder, right now, in plain Arabic.
+  function renderRank() {
+    var el = $('#coach-rank');
+    var p = T.players[0];
+    if (!p.hole.length || T.board.length < 3) { el.hidden = true; el.textContent = ''; return; }
+    var made = C.describe(p.hole, T.board);
+    el.textContent = C.rankLine(made.cat);
+    el.hidden = false;
+  }
+
   function renderActions() {
     var mine = T && !T.over && T.actor === 0;
     var legal = mine ? T.legal(0) : null;
@@ -395,6 +415,8 @@
   /* ---------- hand over ---------- */
   function onHandOver() {
     render();
+    var potWon = T.results && T.results.pots ? T.results.pots.reduce(function (a, p) { return a + p.amount; }, 0) : 0;
+    if (potWon) $('#pot-n').textContent = num(potWon);
     var hero = T.players[0];
     S.chips = hero.stack;
     save();
@@ -408,10 +430,23 @@
     }
     info.tip = tipForHand(won, lost);
     recordHand(info, won, lost);
-    var text = C.review(info) + whyLine(info);
+    var text = C.review(info);
     var net = won - lost;
-    var head = '<b>' + (net > 0 ? '+' : '') + num(net) + ' chips net</b>';
-    showBanner(head + ' · ' + G.link(text), true);
+    showBanner('<h2>Hand review</h2><b>' + (net > 0 ? '+' : '') + num(net) + ' chips net</b><div id="review-duel"></div><div id="review-body"></div>', true);
+    var duel = duelInfo();
+    var duelBox = $('#review-duel');
+    if (duel) {
+      duelBox.dir = 'rtl';
+      duelBox.innerHTML = '<div class="duel-side' + (duel.win === 'mine' ? ' win' : '') + '"><span>إيدك</span><b>' + duel.mine + '</b></div>' +
+        '<div class="duel-side' + (duel.win === 'theirs' ? ' win' : '') + '"><span>' + duel.rival + '</span><b>' + duel.theirs + '</b></div>' +
+        '<p class="duel-verdict">' + duel.verdict + '</p>';
+    }
+    var reviewBody = $('#review-body');
+    explainResult().forEach(function (line) {
+      var p = document.createElement('p');
+      p.lang = 'ar'; p.dir = 'rtl'; p.textContent = line;
+      reviewBody.appendChild(p);
+    });
     showCoach(text, '', null);
     S.since = (S.since || 0) + 1;
     var summaryDue = S.since >= 20 && S.history.length >= 20;
@@ -431,16 +466,101 @@
     $('#banner').appendChild(next);
   }
 
-  // One plain sentence on why the pot went where it went.
-  function whyLine(info) {
-    if (!T.results) return '';
-    if (info.byFold || info.hero.folded || !info.opponentHole) return '';
-    if (T.results.pots.length > 1) return ' With different all-in amounts, each pot goes to the best hand eligible for it.';
-    var mine = C.describe(info.hero.hole, T.board);
-    var theirs = C.describe(info.opponentHole, T.board);
-    if (mine.score === theirs.score) return ' The best five cards tied, so the pot was split.';
-    if (mine.cat === theirs.cat) return ' Same hand category. The higher cards within that category decided the winner.';
-    return ' ' + (mine.score > theirs.score ? mine.name + ' beats ' + theirs.name : theirs.name + ' beats ' + mine.name) + '.';
+  // the board as it would have run out, from the cards still in the deck
+  function boardRunOut() {
+    var full = T.board.slice();
+    var need = 5 - full.length;
+    if (need > 0 && T.deck && T.deck.length >= T.dealIndex + need) {
+      full = full.concat(T.deck.slice(T.dealIndex, T.dealIndex + need));
+    }
+    return full;
+  }
+
+  // the winner whose hand he actually had to beat
+  function rivalSeat() {
+    if (!T.results || T.results.byFold) return null;
+    var pots = T.results.pots || [];
+    var best = null;
+    pots.forEach(function (pot) {
+      if (pot.eligible.indexOf(0) < 0) return;
+      if (!best || pot.amount > best.amount) best = pot;
+    });
+    var seats = best ? best.eligible : (T.results.hands || []).map(function (h) { return h.seat; });
+    seats = seats.filter(function (s) { return s !== 0; });
+    if (!seats.length) return null;
+    seats.sort(function (a, b) { return T.results.scores[b] - T.results.scores[a]; });
+    return seats[0];
+  }
+
+  // the two hands side by side, for the review panel
+  function duelInfo() {
+    if (!T.results || T.results.byFold) return null;
+    var hero = T.players[0];
+    if (hero.folded || !hero.hole.length) return null;
+    var seat = rivalSeat();
+    if (seat === null) return null;
+    var mine = C.describe(hero.hole, T.board);
+    var theirs = C.describe(T.players[seat].hole, T.board);
+    return {
+      mine: C.CAT_AR[mine.cat], mineName: mine.name,
+      theirs: C.CAT_AR[theirs.cat], theirsName: theirs.name,
+      rival: T.players[seat].name,
+      win: mine.score > theirs.score ? 'mine' : mine.score < theirs.score ? 'theirs' : 'tie',
+      verdict: mine.score > theirs.score ? 'إيدك أعلى، فالشيب ليك' : mine.score < theirs.score ? 'إيده أعلى، فالشيب ليه' : 'الاتنين نفس القوة، فالشيب اتقسم'
+    };
+  }
+
+  function explainResult() {
+    var hero = T.players[0];
+    var net = hero.won - hero.contributed;
+    var lines = [];
+    if (hero.folded) {
+      lines.push('عملت فولد، فخرجت من المنافسة على الشيب اللي في الطاولة. مكنش لازم تدفع شيب تاني.');
+      var winSeat = null;
+      if (T.results.byFold && T.results.winners && T.results.winners.length) winSeat = T.results.winners[0].seat;
+      else if (T.results.pots) {
+        var big = null;
+        T.results.pots.forEach(function (pot) { if (!big || pot.amount > big.amount) big = pot; });
+        if (big && big.eligible.length) {
+          winSeat = big.eligible.slice().sort(function (a, b) { return T.results.scores[b] - T.results.scores[a]; })[0];
+        }
+      }
+      var full = boardRunOut();
+      if (winSeat !== null && winSeat !== 0 && full.length === 5 && hero.hole.length === 2) {
+        var mineF = C.describe(hero.hole, full);
+        var theirsF = C.describe(T.players[winSeat].hole, full);
+        var extra = full.length > T.board.length ? 'الجدول كان هيكمل بـ ' + C.cardsText(full.slice(T.board.length)) + '. ' : '';
+        var def = function (m) { return C.describeArabic(m).replace(/\.\s*$/, ''); };
+        lines.push('لو كنت كملت: ' + extra + 'إيدك كانت هتبقى ' + def(mineF) + '، وإيد ' + T.players[winSeat].name + ' ' + def(theirsF) + '، يعني ' + (mineF.score > theirsF.score ? 'كنت هتكسب الشيب' : mineF.score < theirsF.score ? 'كنت هتخسر برضه' : 'كنتم هتتقاسموا الشيب') + '.');
+        lines.push('ده اللي كان ممكن يحصل لو فضلت في الإيد، مش اللي حصل.');
+      }
+    } else if (T.results.byFold) {
+      lines.push('كسبت الشيب اللي في الطاولة لأن كل اللاعبين التانيين سابوا الإيد. مش لازم تكون إيدك أقوى، والكروت مفيش داعي تتكشف.');
+    } else {
+      var mine = C.describe(hero.hole, T.board);
+      lines.push('إيدك: ' + C.describeArabic(mine));
+      var buckets = new Map();
+      T.events.filter(function (event) { return event.type === 'pot'; }).forEach(function (event) {
+        var pot = T.results.pots.find(function (p) { return p.level === event.level; });
+        if (!pot || pot.eligible.indexOf(0) < 0) return;
+        var otherSeat = pot.eligible.filter(function (s) { return s !== 0; }).sort(function (a,b) { return T.results.scores[b] - T.results.scores[a]; })[0];
+        var key = otherSeat === undefined ? 'uncontested' : String(otherSeat);
+        buckets.set(key, (buckets.get(key) || 0) + event.amount);
+      });
+      buckets.forEach(function (total, key) {
+        if (key === 'uncontested') { lines.push(num(total) + ' شيب رجعولك لأن مفيش حد تاني كان مؤهل ينافس عليهم.'); return; }
+        var rival = T.players[+key];
+        var theirs = C.describe(rival.hole, T.board);
+        var decision = mine.score > theirs.score ? 'كسبت' : mine.score < theirs.score ? 'خسرت' : 'تعادلت';
+        var winning = mine.score >= theirs.score ? mine : theirs;
+        var losing = mine.score >= theirs.score ? theirs : mine;
+        lines.push(decision + ' في جزء من الپوت فيه ' + num(total) + ' شيب. أقوى إيد قصادك كانت عند ' + rival.name + ': ' + C.describeArabic(theirs) + ' ' + C.explainContest(winning, losing));
+      });
+    }
+    if (hero.contributed || hero.won) {
+      lines.push('حطيت ' + num(hero.contributed) + ' شيب ورجعلك ' + num(hero.won) + '، ' + (net > 0 ? 'يعني زدت ' + num(net) + '.' : net < 0 ? 'يعني نقصت ' + num(-net) + '.' : 'فعدد الشيب اللي معاك متغيرش.'));
+    }
+    return lines;
   }
 
   function recordHand(info, won, lost) {
@@ -526,7 +646,8 @@
     clearTimers: clearTimers, later: later, num: num, placeOf: placeOf,
     setTable: function (t) { T = t; }, cardEl: cardEl, positionOf: positionOf,
     BB: BB, START_CHIPS: START_CHIPS,
-    adviceAmount: function () { return lastAdvice && lastAdvice.action === 'raise' ? lastAdvice.amount : 0; }
+    adviceAmount: function () { return lastAdvice && lastAdvice.action === 'raise' ? lastAdvice.amount : 0; },
+    explainResult: explainResult, duelInfo: duelInfo, boardRunOut: boardRunOut
   };
 })();
 
@@ -669,7 +790,7 @@
     $('#tab-hands').hidden = name !== 'hands';
     $('#tab-combos').hidden = name !== 'combos';
     if (name === 'hands') renderHands();
-    if (name === 'combos') renderCombos();
+    if (name === 'combos') { combosDone = false; renderCombos(); }
   }
   document.querySelectorAll('.tabs button').forEach(function (b) {
     b.addEventListener('click', function () { showTab(b.dataset.tab); });
@@ -721,6 +842,7 @@
       why: 'مفيش أي حاجة متجمعة. أضعف إيد على الطاولة، وبتحكم بأعلى كارت.' }
   ];
   var combosDone = false;
+  var CAT_KEYS = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
 
   function comboCard(str) {
     var el = document.createElement('div');
@@ -735,9 +857,11 @@
     if (combosDone) return;
     combosDone = true;
     var list = $('#combos-list');
+    var live = T && T.players[0].hole.length && T.board.length >= 3 ? C.describe(T.players[0].hole, T.board).cat : -1;
+    var liveKey = live >= 0 ? CAT_KEYS[live] : null;
     COMBOS.forEach(function (h, i) {
       var row = document.createElement('div');
-      row.className = 'combo';
+      row.className = 'combo' + (liveKey === h.key ? ' mine' : '');
       var rank = document.createElement('div');
       rank.className = 'combo-rank';
       rank.textContent = i + 1;
@@ -748,7 +872,7 @@
       row.appendChild(cards);
       var txt = document.createElement('div');
       txt.className = 'combo-txt';
-      txt.innerHTML = '<b>' + h.ar + '</b><i dir="ltr">' + h.key + '</i><span>' + h.why + '</span>';
+      txt.innerHTML = '<b>' + h.ar + (liveKey === h.key ? ' <em>إنت هنا دلوقتي</em>' : '') + '</b><i dir="ltr">' + h.key + '</i><span>' + h.why + '</span>';
       row.appendChild(txt);
       list.appendChild(row);
     });

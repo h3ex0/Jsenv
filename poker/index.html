@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <div id="app">
@@ -28,13 +28,23 @@
       <div id="seats"></div>
       <div id="hero-hand"></div>
     </div>
-    <div id="banner" hidden></div>
   </main>
+
+  <aside id="hand-panel" aria-label="Your hand and review">
+    <div class="hand-readout">
+      <h2>Your hand</h2>
+      <div id="hand-readout-cards"></div>
+      <p id="hand-readout-name">No cards dealt yet.</p>
+      <p id="hand-readout-stack"></p>
+    </div>
+    <div id="banner" hidden></div>
+  </aside>
 
   <section id="coach" aria-live="polite">
     <button id="coach-main" type="button">
       <span id="coach-title">COACH</span>
       <span id="coach-line">Dealing…</span>
+      <span id="coach-rank" dir="rtl" hidden></span>
       <span id="coach-more">details ›</span>
     </button>
     <div id="coach-detail" hidden></div>
@@ -165,10 +175,10 @@
 
 </div>
 
-<script src="js/glossary.js?v=6"></script>
-<script src="js/engine.js?v=6"></script>
-<script src="js/coach.js?v=6"></script>
-<script src="js/ai.js?v=6"></script>
-<script src="js/ui.js?v=6"></script>
+<script src="js/glossary.js?v=7"></script>
+<script src="js/engine.js?v=7"></script>
+<script src="js/coach.js?v=7"></script>
+<script src="js/ai.js?v=7"></script>
+<script src="js/ui.js?v=7"></script>
 </body>
 </html>
