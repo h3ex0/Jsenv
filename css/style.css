@@ -496,6 +496,7 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
 .w-ic { width: 40px; height: 40px; object-fit: contain; display: block; }
 .card-icon .w-ic { width: 44px; height: 44px; margin: 0 auto; }
 .icon .w-ic.big { width: 46px; height: 46px; }
+.w-ic.kicker { width: 18px; height: 18px; display: inline-block; vertical-align: -3px; }
 
 /* A wide screen gets the field's width too. The field is 16:9, so its height follows the width;
    the cap is the height that still leaves the header and one row of cards on screen, because a
@@ -519,6 +520,9 @@ kbd { font: 11px monospace; padding: 1px 5px; border-radius: 4px; border: 1px so
    The field keeps its own aspect, so the height follows the width. */
 @media (max-width: 620px) {
   .run-stage { aspect-ratio: 4 / 3; border-radius: 12px; }
+  /* the grid engines keep a 960x540 board on a phone, so their frame keeps the board's shape
+     instead of stretching it into the tall field */
+  .run-stage.fixed540 { aspect-ratio: 16 / 9; }
   .run-wrap, .game-head { width: calc(100vw - 8px); margin-left: calc(50% - 50vw + 4px); }
   .run-toolbar { gap: 8px; }
   /* The result card is the one screen every run ends on, and on a phone it was taller than the field: it

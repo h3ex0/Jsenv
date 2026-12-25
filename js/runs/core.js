@@ -15,6 +15,10 @@
      viewport's own width, so the press target is a real size in the hand and the type is readable. Every
      other engine keeps the fixed field it was tuned for. */
   const FLUID = { tap: 1, biz: 1, kiln: 1, mycel: 1 };
+  /* These engines lay their board out as a fixed 9-row, 540-tall grid. Stretched into the tall
+     phone field the bottom quarter of the canvas had no rows at all: it looked like board but no
+     tap on it could ever land, so keep the field at the height the board is drawn for. */
+  const FIXED_540 = { td: 1, siege: 1, dungeon: 1 };
   /** Backing-store scale: the canvas is drawn at screen resolution so sprites and art stay sharp. */
   const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -48,8 +52,9 @@
     this.eng = window.RunEngines[def.engine];
     this.G = window.GAME_GEAR[def.id];
     const fluid = !!FLUID[def.engine];
+    if (FIXED_540[def.engine]) H = 540;
     root.innerHTML = `
-      <div class="run-stage${fluid ? ' fluid' : ''}">
+      <div class="run-stage${fluid ? ' fluid' : ''}${FIXED_540[def.engine] ? ' fixed540' : ''}">
         <canvas width="${W * DPR}" height="${H * DPR}"></canvas>
         <div class="run-overlay"></div>
         <div class="run-hud-btns"><button class="btn tiny speed" data-act="speed" title="Game speed (F)"></button><button class="btn tiny" data-act="pause" title="Pause (P)">⏸ Pause</button></div>
@@ -172,7 +177,7 @@
     this.overlay.className = 'run-overlay show';
     this.overlay.innerHTML = `
       <div class="run-card">
-        <div class="run-kicker">${eng.icon} ${esc(eng.label)}</div>
+        <div class="run-kicker">${d.iconImg ? `<img class="w-ic kicker" src="${d.iconImg}" alt="" onerror="this.replaceWith('${d.icon}')">` : d.icon} ${esc(eng.label)}</div>
         <h2>${esc(d.name)}</h2>
         <p class="run-goal">${esc(eng.goal(d, this.G))}</p>
         <div class="run-controls">${eng.controls.map((c) => `<span>${c}</span>`).join('')}<span><kbd>F</kbd> game speed 1× / 2× / 5×</span></div>
