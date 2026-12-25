@@ -357,6 +357,8 @@
     }
     return '';
   }
+  function arDigits(s) { return String(s).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
+  function arNum(n) { return arDigits(Math.round(n || 0)); }
   var CAT_AR = ['كارت عالي', 'زوج', 'زوجين', 'تلاتة', 'ستريت', 'فلاش', 'فول هاوس', 'كوادر', 'ستريت فلاش'];
   function describeArabic(made) { return HAND_AR[made.cat] || ''; }
   // where a category sits on the ladder: 1 is the best hand, 9 the worst
@@ -376,7 +378,7 @@
     var parts = [];
     if (L.weaker) parts.push('أقوى من ' + L.weaker);
     if (L.stronger) parts.push('وأضعف من ' + L.stronger);
-    return 'إيدك: ' + CAT_AR[cat] + ' — الترتيب ' + L.place + ' من ٩' + (parts.length ? '، ' + parts.join(' ') : '، أعلى تجميعة في اللعبة');
+    return 'إيدك: ' + CAT_AR[cat] + ' — الترتيب ' + arNum(L.place) + ' من ٩' + (parts.length ? '، ' + parts.join(' ') : '، أعلى تجميعة في اللعبة');
   }
 
   /* ---------- after the hand ---------- */
@@ -407,7 +409,7 @@
   return {
     RANK_SHORT: RANK_SHORT, RANK_WORD: RANK_WORD, SUIT_WORD: SUIT_WORD, SUIT_SYM: SUIT_SYM,
     explainContest: explainContest, describeArabic: describeArabic,
-    CAT_AR: CAT_AR, ladder: ladder, rankLine: rankLine,
+    CAT_AR: CAT_AR, ladder: ladder, rankLine: rankLine, arDigits: arDigits, arNum: arNum,
     best5: best5, describe: describe, preflopName: preflopName, chen: chen, chart: chart, tierOf: tierOf, TIER: TIER,
     boardTexture: boardTexture, madeLabel: madeLabel,
     handKey: handKey, positionLabel: positionLabel, cardsText: cardsText, drawInfo: drawInfo, advise: advise, review: review

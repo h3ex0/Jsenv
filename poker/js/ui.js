@@ -346,9 +346,12 @@
   function showCoach(line, verdict, advice) {
     $('#coach-line').innerHTML = G.link(line);
     var det = $('#coach-detail');
+    var more = $('#coach-more');
     if (advice) {
       det.innerHTML = '';
+      var already = $('#coach-line').textContent;
       (advice.lines || []).forEach(function (t) {
+        if (already.indexOf(t) >= 0) return; // do not repeat the line he already sees
         var p = document.createElement('p');
         p.innerHTML = G.link(t);
         det.appendChild(p);
@@ -365,7 +368,16 @@
         det.appendChild(v);
       }
     } else {
-      det.innerHTML = '<p>' + G.link(line) + '</p>';
+      det.innerHTML = '';
+      det.hidden = true;
+    }
+    // no second copy of the same sentence, and no dead "details" control
+    if (!det.innerHTML.trim() || det.textContent.trim() === $('#coach-line').textContent.trim()) {
+      det.innerHTML = '';
+      det.hidden = true;
+      more.hidden = true;
+    } else {
+      more.hidden = false;
     }
   }
 
@@ -529,7 +541,7 @@
       if (winSeat !== null && winSeat !== 0 && full.length === 5 && hero.hole.length === 2) {
         var mineF = C.describe(hero.hole, full);
         var theirsF = C.describe(T.players[winSeat].hole, full);
-        var extra = full.length > T.board.length ? 'الجدول كان هيكمل بـ ' + C.cardsText(full.slice(T.board.length)) + '. ' : '';
+        var extra = full.length > T.board.length ? 'الجدول كان هيكمل بـ ' + C.arDigits(C.cardsText(full.slice(T.board.length))) + '. ' : '';
         var def = function (m) { return C.describeArabic(m).replace(/\.\s*$/, ''); };
         lines.push('لو كنت كملت: ' + extra + 'إيدك كانت هتبقى ' + def(mineF) + '، وإيد ' + T.players[winSeat].name + ' ' + def(theirsF) + '، يعني ' + (mineF.score > theirsF.score ? 'كنت هتكسب الشيب' : mineF.score < theirsF.score ? 'كنت هتخسر برضه' : 'كنتم هتتقاسموا الشيب') + '.');
         lines.push('ده اللي كان ممكن يحصل لو فضلت في الإيد، مش اللي حصل.');
@@ -548,17 +560,17 @@
         buckets.set(key, (buckets.get(key) || 0) + event.amount);
       });
       buckets.forEach(function (total, key) {
-        if (key === 'uncontested') { lines.push(num(total) + ' شيب رجعولك لأن مفيش حد تاني كان مؤهل ينافس عليهم.'); return; }
+        if (key === 'uncontested') { lines.push(C.arNum(total) + ' شيب رجعولك لأن مفيش حد تاني كان مؤهل ينافس عليهم.'); return; }
         var rival = T.players[+key];
         var theirs = C.describe(rival.hole, T.board);
         var decision = mine.score > theirs.score ? 'كسبت' : mine.score < theirs.score ? 'خسرت' : 'تعادلت';
         var winning = mine.score >= theirs.score ? mine : theirs;
         var losing = mine.score >= theirs.score ? theirs : mine;
-        lines.push(decision + ' في جزء من الپوت فيه ' + num(total) + ' شيب. أقوى إيد قصادك كانت عند ' + rival.name + ': ' + C.describeArabic(theirs) + ' ' + C.explainContest(winning, losing));
+        lines.push(decision + ' في جزء من البوت فيه ' + C.arNum(total) + ' شيب. أقوى إيد قصادك كانت عند ' + rival.name + ': ' + C.describeArabic(theirs) + ' ' + C.explainContest(winning, losing));
       });
     }
     if (hero.contributed || hero.won) {
-      lines.push('حطيت ' + num(hero.contributed) + ' شيب ورجعلك ' + num(hero.won) + '، ' + (net > 0 ? 'يعني زدت ' + num(net) + '.' : net < 0 ? 'يعني نقصت ' + num(-net) + '.' : 'فعدد الشيب اللي معاك متغيرش.'));
+      lines.push('حطيت ' + C.arNum(hero.contributed) + ' شيب ورجعلك ' + C.arNum(hero.won) + '، ' + (net > 0 ? 'يعني زدت ' + C.arNum(net) + '.' : net < 0 ? 'يعني نقصت ' + C.arNum(-net) + '.' : 'فعدد الشيب اللي معاك متغيرش.'));
     }
     return lines;
   }
@@ -737,6 +749,7 @@
   $('#coach-main').addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('.term')) return; // the word opens its own card
     var d = $('#coach-detail');
+    if ($('#coach-more').hidden) return; // nothing more to show
     d.hidden = !d.hidden;
     $('#coach-more').textContent = d.hidden ? 'details ›' : 'hide ‹';
   });

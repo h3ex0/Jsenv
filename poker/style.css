@@ -515,3 +515,8 @@ html, body {
   #review-duel .duel-verdict { font-size: 12px; }
   .banner-next { height: 40px; }
 }
+
+/* short phones with the review up: the table keeps its seats clear of the board */
+@media (max-width: 959px) and (max-height: 720px) {
+  #app:has(#banner:not([hidden])) #felt { transform: scale(.86); }
+}
