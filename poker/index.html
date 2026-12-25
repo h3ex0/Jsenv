@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1410">
+<title>بوكر تكساس — مع مدرّب</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="app">
+
+  <header id="top">
+    <a id="hub" href="../index.html" aria-label="رجوع">‹</a>
+    <div id="top-mid"><b id="t-blinds" dir="ltr">10 / 20</b><span id="t-hand">إيد ٠</span></div>
+    <button id="b-chart" type="button" aria-label="داشبورد الأيادي">📋</button>
+    <button id="b-menu" type="button" aria-label="إعدادات">☰</button>
+  </header>
+
+  <main id="felt-wrap">
+    <div id="felt">
+      <div id="board">
+        <div id="pot">الپوت <b id="pot-n">0</b></div>
+        <div id="cards"></div>
+        <div id="street">قبل الفلوب</div>
+      </div>
+      <div id="seats"></div>
+      <div id="hero-hand"></div>
+    </div>
+    <div id="banner" hidden></div>
+  </main>
+
+  <section id="coach" aria-live="polite">
+    <button id="coach-main" type="button">
+      <span id="coach-title">المدرّب</span>
+      <span id="coach-line">استنى التوزيع…</span>
+      <span id="coach-more">تفاصيل ›</span>
+    </button>
+    <div id="coach-detail" hidden></div>
+  </section>
+
+  <section id="actions">
+    <button id="b-fold" class="act fold" type="button">فولد</button>
+    <button id="b-call" class="act call" type="button">شيك</button>
+    <button id="b-raise" class="act raise" type="button">ارفع</button>
+  </section>
+
+  <div id="raise-panel" hidden>
+    <div class="rp-card">
+      <div class="rp-top"><span>هترفع لـ</span><b id="rp-amount">0</b></div>
+      <input id="rp-slider" type="range" min="0" max="100" value="0" step="1">
+      <div class="rp-presets">
+        <button type="button" data-preset="min">أقل رفع</button>
+        <button type="button" data-preset="half">نص الپوت</button>
+        <button type="button" data-preset="pot">الپوت</button>
+        <button type="button" data-preset="allin">كل الشيب</button>
+      </div>
+      <div class="rp-btns">
+        <button type="button" id="rp-cancel" class="ghost">إلغاء</button>
+        <button type="button" id="rp-ok" class="go">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sheet-chart" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head">
+        <h2>الأيادي اللي تستاهل تلعبها</h2>
+        <button type="button" class="x" data-close="sheet-chart">✕</button>
+      </div>
+      <div id="chart-legend"></div>
+      <div id="chart-grid"></div>
+      <div id="chart-note">دوس على أي إيد تشوف ترتيبها وليه.</div>
+    </div>
+  </div>
+
+  <div id="sheet-menu" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head">
+        <h2>الطاولة</h2>
+        <button type="button" class="x" data-close="sheet-menu">✕</button>
+      </div>
+      <div class="menu-row"><span>عدد اللاعبين</span>
+        <div class="seg"><button type="button" data-seats="6">٦</button><button type="button" data-seats="9">٩</button></div>
+      </div>
+      <div class="menu-row"><span>الشيب اللي معاك</span><b id="m-chips">0</b></div>
+      <div class="menu-row"><span>إيدين لعبتها</span><b id="m-hands">0</b></div>
+      <button type="button" id="m-help" class="wide">شرح سريع للعبة</button>
+      <button type="button" id="m-reset" class="wide ghost">ابدأ من الأول</button>
+      <p class="fine">شيب اللعبة بس — مفيش فلوس حقيقية ولا شراء ولا سحب. لو خلصوا، بتاخد شيب جديدة ببلاش.</p>
+    </div>
+  </div>
+
+  <div id="sheet-help" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head">
+        <h2>إزاي تلعب</h2>
+        <button type="button" class="x" data-close="sheet-help">✕</button>
+      </div>
+      <div class="help">
+        <p><b>الكروت اللي بتاخدها:</b> كرتين مستورين، وبعدين ينزل على الطاولة ٥ كروت على ٣ مراحل. أحسن ٥ كروت تجمعها من السبعة هي إيدك.</p>
+        <p><b>الترتيب من الأقوى للأضعف:</b> ستريت فلاش، كوادر، فول هاوس، فلاش، ستريت، تريبس، تو بار، بوكيت، كارت عالي.</p>
+        <p><b>الأدوار:</b> فولد (تسيب الإيد)، شيك (تكمل من غير فلوس)، كول (تدفع زي اللي قبلك)، رفع (تزود الرهان).</p>
+        <p><b>البلندز:</b> أول اتنين بيدفعوا غصب عنهم عشان يبقى في فلوس على الطاولة. بتلف كل إيد.</p>
+        <p><b>الپوت أودز:</b> لو عليك تدفع ٥٠ والپوت فيه ٢٠٠، أنت محتاج تكسب ٢٠٪ من المرات بس عشان القرار يكون صح. المدرّب بيحسبها لك تحت.</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="sheet-bust" class="sheet" hidden>
+    <div class="sheet-in center">
+      <h2>خلص الشيب</h2>
+      <p class="fine">مفيش مشكلة، دي شيب لعبة. خد شيب جديدة وكمل.</p>
+      <button type="button" id="b-rebuy" class="wide go">هات ٢٠٠٠ شيب</button>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/engine.js?v=1"></script>
+<script src="js/coach.js?v=1"></script>
+<script src="js/ai.js?v=1"></script>
+<script src="js/ui.js?v=1"></script>
+</body>
+</html>

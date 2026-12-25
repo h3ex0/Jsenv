@@ -338,5 +338,8 @@ window.STANDALONE = [
   { id: 'deepshift', name: 'Deep Shift', icon: '⛏️', iconImg: 'deepshift/assets/icons/mine@64.png',
     genre: 'Mining', cat: 'Action', hue: 35, cur: 'Coins', curIcon: '🪙',
     lore: 'Drive the rig down through the rock. Cut ore out of the seam, send the cart up, and spend the coins on a deeper mine.',
-    page: 'deepshift/index.html', tag: '⛏️ Full game', style: 'Real-time', saves: 'Auto' }
+    page: 'deepshift/index.html', tag: '⛏️ Full game', style: 'Real-time', saves: 'Auto' },
+  { id: 'poker', name: "Texas Hold'em", icon: '♠️', genre: 'Cards', cat: 'Action', hue: 150, cur: 'Chips', curIcon: '🪙',
+    lore: 'No-limit Hold\'em with a coach that never leaves the screen: what your hand is, what the pot is charging, and what the sensible move is. Play chips only.',
+    page: 'poker/index.html', tag: '♠️ Full game', style: 'Turn-based', saves: 'Auto' }
 ];

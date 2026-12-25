@@ -1,0 +1,97 @@
+/* The bots. Each seat has a temperament, and every decision comes from the same
+   two numbers a player would use: how often this hand wins, and what the pot is
+   charging to stay in. */
+(function (root, factory) {
+  var api = factory(root.PokerEngine || (typeof require === 'function' ? require('./engine.js') : null),
+                    root.PokerCoach || (typeof require === 'function' ? require('./coach.js') : null));
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.PokerAI = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (E, C) {
+  'use strict';
+
+  var STYLES = [
+    { id: 'tight', name: 'حريص', open: 7, aggr: 0.32, bluff: 0.04, callBias: -0.03 },
+    { id: 'solid', name: 'متوازن', open: 6, aggr: 0.45, bluff: 0.08, callBias: 0 },
+    { id: 'loose', name: 'مغامر', open: 5, aggr: 0.55, bluff: 0.14, callBias: 0.04 },
+    { id: 'aggro', name: 'شرس', open: 5, aggr: 0.7, bluff: 0.2, callBias: 0.02 }
+  ];
+
+  function pick(seat, seatCount) {
+    // deterministic per seat so a table keeps its characters
+    return STYLES[(seat * 7 + seatCount) % STYLES.length];
+  }
+
+  function decide(table, seat, rng) {
+    rng = rng || Math.random;
+    var p = table.players[seat];
+    var legal = table.legal(seat);
+    var style = p.style || pick(seat, table.seatCount);
+    var liveOpponents = table.players.filter(function (q) {
+      return q.seat !== seat && !q.folded && !q.allIn;
+    }).length;
+    var opps = Math.max(1, table.live().length - 1);
+    var pot = table.pot;
+    var toCall = legal.toCall;
+
+    var eq;
+    if (table.street === 'preflop') {
+      var hi = Math.max(E.rankOf(p.hole[0]), E.rankOf(p.hole[1]));
+      var lo = Math.min(E.rankOf(p.hole[0]), E.rankOf(p.hole[1]));
+      var suited = E.suitOf(p.hole[0]) === E.suitOf(p.hole[1]);
+      var s = C.chen(hi, lo, suited);
+      eq = Math.min(0.85, s / 22);
+      var raised = table.currentBet > table.bb;
+      var need = style.open + (raised ? 2 : 0);
+      var noise = (rng() - 0.5) * 0.06;
+      if (s >= need + 2 && rng() < 0.55 + style.aggr * 0.4) {
+        return raiseTo(table, seat, legal, pot * (0.9 + rng() * 0.4) + toCall * 2);
+      }
+      if (s >= need || (s >= need - 2 && toCall <= table.bb && rng() < 0.5)) {
+        if (toCall === 0) return { action: 'check' };
+        return { action: 'call' };
+      }
+      if (toCall === 0) return { action: 'check' };
+      if (toCall <= table.bb && rng() < 0.18) return { action: 'call' };
+      return { action: 'fold' };
+    }
+
+    eq = E.equity(p.hole, table.board, opps, 130, rng);
+    var potOdds = toCall > 0 ? toCall / (pot + toCall) : 0;
+    var edge = eq - potOdds + style.callBias;
+
+    // nobody can call anyway: just keep going
+    if (liveOpponents === 0) return toCall > 0 ? { action: 'call' } : { action: 'check' };
+
+    if (toCall === 0) {
+      if (eq > 0.55 || (rng() < style.bluff && table.board.length >= 3)) {
+        var size = pot * (0.45 + style.aggr * 0.35);
+        return raiseTo(table, seat, legal, size);
+      }
+      return { action: 'check' };
+    }
+
+    if (edge > 0.22 && rng() < 0.45 + style.aggr * 0.45) {
+      return raiseTo(table, seat, legal, pot * (0.6 + rng() * 0.5) + toCall);
+    }
+    if (edge > 0.02) return { action: 'call' };
+    if (edge > -0.04 && rng() < 0.3) return { action: 'call' };
+    if (rng() < style.bluff * 0.5 && table.board.length === 5) return { action: 'call' };
+    return { action: 'fold' };
+  }
+
+  function raiseTo(table, seat, legal, add) {
+    var p = table.players[seat];
+    if (!legal.canRaise) return legal.toCall > 0 ? { action: 'call' } : { action: 'check' };
+    var target = Math.round(table.currentBet + Math.max(table.minRaise, add));
+    if (target >= legal.maxRaiseTo) {
+      // only shove with something real
+      return legal.maxRaiseTo > table.currentBet * 3 && Math.random() < 0.25
+        ? { action: 'raise', amount: legal.maxRaiseTo }
+        : (legal.toCall > 0 ? { action: 'call' } : { action: 'check' });
+    }
+    if (target < legal.minRaiseTo) target = legal.minRaiseTo;
+    return { action: 'raise', amount: target };
+  }
+
+  return { STYLES: STYLES, pick: pick, decide: decide };
+});

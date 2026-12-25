@@ -1,0 +1,576 @@
+/* The screen: seats, cards, buttons, and the coach that never leaves. */
+(function () {
+  'use strict';
+  var E = window.PokerEngine, C = window.PokerCoach, AI = window.PokerAI;
+  var $ = function (s) { return document.querySelector(s); };
+
+  var SPEED = /[?&]fast=1/.test(location.search) ? 0.12 : 1;
+  var SAVE_KEY = 'poker.coach.save.v1';
+  var START_CHIPS = 2000;
+  var BB = 20, SB = 10;
+
+  var S = { chips: START_CHIPS, hands: 0, seats: 6 };
+  try {
+    var raw = localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      var p = JSON.parse(raw);
+      if (typeof p.chips === 'number') S.chips = p.chips;
+      if (typeof p.hands === 'number') S.hands = p.hands;
+      if (p.seats === 6 || p.seats === 9) S.seats = p.seats;
+    }
+  } catch (e) {}
+
+  function save() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
+  }
+
+  var T = null;
+  var timers = [];
+  var lastAdvice = null;
+  var decisions = [];
+  var handOverTimer = null;
+
+  function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
+  function clearTimers() { timers.forEach(clearTimeout); timers = []; clearTimeout(handOverTimer); }
+
+  /* ---------- seat places on the felt ---------- */
+  var PLACES = {
+    6: [
+      { x: 50, y: 88 }, // hero
+      { x: 15, y: 72 }, { x: 10, y: 30 }, { x: 50, y: 11 }, { x: 90, y: 30 }, { x: 85, y: 72 }
+    ],
+    9: [
+      { x: 50, y: 90 },
+      { x: 21, y: 16 }, { x: 43, y: 14 }, { x: 57, y: 14 }, { x: 79, y: 16 },
+      { x: 10, y: 38 }, { x: 90, y: 38 }, { x: 10, y: 68 }, { x: 90, y: 68 }
+    ]
+  };
+
+  function placeOf(seat) { return PLACES[T.seatCount][seat]; }
+
+  /* ---------- money ---------- */
+  function num(n) { return (n || 0).toLocaleString('en-US'); }
+
+  /* ---------- table lifecycle ---------- */
+  function buildTable() {
+    T = new E.Table({ seats: S.seats, sb: SB, bb: BB, startStack: START_CHIPS, rng: Math.random });
+    T.players[0].name = 'أنت';
+    for (var i = 1; i < S.seats; i++) T.players[i].style = AI.pick(i, S.seats);
+    T.players[0].stack = S.chips;
+  }
+
+  function newHand() {
+    clearTimers();
+    hideBanner();
+    if (S.chips < BB) { showBust(); return; }
+    T.players[0].stack = S.chips;
+    // the bots top up when they bust, the same way the player can
+    for (var i = 1; i < T.seatCount; i++) if (T.players[i].stack < BB) T.players[i].stack = START_CHIPS;
+    T.startHand();
+    S.hands++;
+    save();
+    decisions = [];
+    lastAdvice = null;
+    render();
+    step();
+  }
+
+  function step() {
+    render();
+    if (T.over) { onHandOver(); return; }
+    if (T.actor === 0) { heroTurn(); return; }
+    idleCoach();
+    var seat = T.actor;
+    later(function () {
+      if (!T || T.over || T.actor !== seat) return;
+      var d;
+      try { d = AI.decide(T, seat); } catch (e) { d = { action: 'fold' }; }
+      try { T.act(seat, d.action, d.amount); }
+      catch (e) {
+        var legal = T.legal(seat);
+        T.act(seat, legal.canCheck ? 'check' : 'fold');
+      }
+      step();
+    }, (480 + Math.random() * 420) * SPEED);
+  }
+
+  function heroTurn() {
+    render();
+    var legal = T.legal(0);
+    var ctx = {
+      hole: T.players[0].hole, board: T.board, street: T.street, pot: T.pot,
+      toCall: legal.toCall, stack: T.players[0].stack,
+      opponents: Math.max(1, T.live().length - 1), position: positionOf(0),
+      bigBlind: BB, raisedBefore: T.street === 'preflop' && T.currentBet > BB
+    };
+    var a = C.advise(ctx);
+    lastAdvice = a;
+    showCoach(a.lines.join(' '), a.verdict, a);
+  }
+
+  function positionOf(seat) {
+    var n = T.seatCount, d = (seat - T.button + n) % n;
+    if (d === 0) return 'late';
+    if (d === 1 || d === 2) return 'blinds';
+    if (d === n - 1 || d === n - 2) return 'early';
+    return 'middle';
+  }
+
+  function heroAct(action, amount) {
+    if (!T || T.over || T.actor !== 0) return;
+    var before = { action: action, amount: amount, advice: lastAdvice ? lastAdvice.action : null };
+    try { T.act(0, action, amount); }
+    catch (e) { return; }
+    decisions.push(before);
+    document.querySelector('#raise-panel').hidden = true;
+    render();
+    step();
+  }
+
+  /* ---------- drawing ---------- */
+  function cardEl(c, cls) {
+    var d = document.createElement('div');
+    d.className = 'card' + (cls ? ' ' + cls : '');
+    if (c === null || c === undefined) { d.classList.add('slot'); return d; }
+    var r = E.rankOf(c), s = E.suitOf(c);
+    if (s === 1 || s === 2) d.classList.add('red');
+    var a = document.createElement('span');
+    a.textContent = C.RANK_SHORT[r];
+    var b = document.createElement('span');
+    b.className = 's';
+    b.textContent = C.SUIT_SYM[s];
+    d.appendChild(a); d.appendChild(b);
+    return d;
+  }
+
+  function render() {
+    if (!T) return;
+    renderBoard();
+    renderSeats();
+    renderHero();
+    renderActions();
+  }
+
+  function renderBoard() {
+    var box = $('#cards');
+    box.innerHTML = '';
+    var streetLabel = { preflop: 'قبل الفلوب', flop: 'الفلوب', turn: 'التيرن', river: 'الريفر' }[T.street] || '';
+    for (var i = 0; i < 5; i++) {
+      if (T.board[i] !== undefined) box.appendChild(cardEl(T.board[i]));
+      else box.appendChild(cardEl(null));
+    }
+    $('#pot-n').textContent = num(T.pot);
+    $('#street').textContent = streetLabel;
+    $('#t-hand').textContent = 'إيد ' + S.hands;
+    $('#t-blinds').textContent = num(SB) + ' / ' + num(BB);
+  }
+
+  function renderSeats() {
+    var box = $('#seats');
+    box.innerHTML = '';
+    for (var i = 1; i < T.seatCount; i++) {
+      var p = T.players[i];
+      var place = placeOf(i);
+      var el = document.createElement('div');
+      el.className = 'seat' + (T.seatCount === 9 ? ' tight' : '') + (p.folded ? ' folded' : '') + (T.actor === i && !T.over ? ' turn' : '');
+      el.style.left = place.x + '%';
+      el.style.top = place.y + '%';
+
+      var av = document.createElement('div');
+      av.className = 'av';
+      av.textContent = p.name.charAt(0);
+      if (T.button === i) {
+        var db = document.createElement('i');
+        db.className = 'dbtn';
+        db.textContent = 'D';
+        av.appendChild(db);
+      }
+      el.appendChild(av);
+
+      var nm = document.createElement('div');
+      nm.className = 'nm';
+      nm.textContent = p.name;
+      el.appendChild(nm);
+
+      var st = document.createElement('div');
+      st.className = 'st';
+      st.textContent = num(p.stack);
+      el.appendChild(st);
+
+      if (!p.folded && p.hole.length) {
+        var mc = document.createElement('div');
+        mc.className = 'mini-cards';
+        var show = T.over && T.results && T.results.scores && T.results.scores[i] !== undefined;
+        p.hole.forEach(function (c) {
+          mc.appendChild(show ? cardEl(c, 'mini') : cardEl(null, 'mini back'));
+        });
+        el.appendChild(mc);
+      }
+
+      if (p.lastAction && !T.over) {
+        var badge = document.createElement('div');
+        badge.className = 'pact' + (p.lastAction === 'fold' ? ' fold' : '');
+        badge.textContent = actionLabel(p.lastAction);
+        el.appendChild(badge);
+      }
+      if (p.bet > 0) {
+        var bet = document.createElement('div');
+        bet.className = 'bet';
+        bet.textContent = num(p.bet);
+        el.appendChild(bet);
+      }
+      box.appendChild(el);
+    }
+  }
+
+  function actionLabel(a) {
+    return { fold: 'فولد', check: 'شيك', call: 'كول', raise: 'رفع', bet: 'رهان', allin: 'كل الشيب', sb: 'بلند صغير', bb: 'بلند كبير' }[a] || a;
+  }
+
+  function renderHero() {
+    var box = $('#hero-hand');
+    box.innerHTML = '';
+    var p = T.players[0];
+    if (!p.hole.length) return;
+    var row = document.createElement('div');
+    row.className = 'hero-cards';
+    var best = null;
+    if (T.over && T.results && T.results.scores && T.results.scores[0] !== undefined) {
+      best = C.best5(p.hole.concat(T.board)) || [];
+    }
+    p.hole.forEach(function (c) {
+      var el = cardEl(c, 'hero' + (p.folded ? ' dim' : ''));
+      if (best && best.indexOf(c) >= 0) el.classList.add('win');
+      row.appendChild(el);
+    });
+    box.appendChild(row);
+
+    var tag = document.createElement('div');
+    tag.className = 'hero-tag';
+    var nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = 'أنت';
+    tag.appendChild(nm);
+    var st = document.createElement('b');
+    st.textContent = num(p.stack);
+    tag.appendChild(st);
+    if (T.button === 0) {
+      var db = document.createElement('i');
+      db.className = 'dbtn';
+      db.textContent = 'D';
+      tag.appendChild(db);
+    }
+    if (p.lastAction && !T.over) {
+      var b = document.createElement('span');
+      b.className = 'pact';
+      b.textContent = actionLabel(p.lastAction);
+      tag.appendChild(b);
+    }
+    box.appendChild(tag);
+  }
+
+  function renderActions() {
+    var mine = T && !T.over && T.actor === 0;
+    var legal = mine ? T.legal(0) : null;
+    var fold = $('#b-fold'), call = $('#b-call'), raise = $('#b-raise');
+
+    fold.disabled = !mine;
+    call.disabled = !mine;
+    raise.disabled = !mine || !legal.canRaise;
+
+    if (!mine) {
+      call.innerHTML = 'شيك';
+      raise.innerHTML = 'ارفع';
+      return;
+    }
+    if (legal.toCall > 0) {
+      call.innerHTML = (legal.isAllInCall ? 'كل الشيب ' : 'كول ') + '<small>' + num(legal.toCall) + '</small>';
+    } else {
+      call.innerHTML = 'شيك<small>ببلاش</small>';
+    }
+    raise.innerHTML = (legal.maxRaiseTo === legal.minRaiseTo ? 'كل الشيب' : 'ارفع') +
+      '<small>لـ ' + num(legal.minRaiseTo) + '</small>';
+  }
+
+  /* ---------- coach strip ---------- */
+  function showCoach(line, verdict, advice) {
+    $('#coach-line').textContent = line;
+    var det = $('#coach-detail');
+    if (advice) {
+      det.innerHTML = '';
+      (advice.lines || []).forEach(function (t) {
+        var p = document.createElement('p');
+        p.textContent = t;
+        det.appendChild(p);
+      });
+      (advice.detail || []).forEach(function (t) {
+        var p = document.createElement('p');
+        p.textContent = t;
+        det.appendChild(p);
+      });
+      if (verdict) {
+        var v = document.createElement('p');
+        v.className = 'verdict';
+        v.textContent = verdict;
+        det.appendChild(v);
+      }
+    } else {
+      det.innerHTML = '<p>' + line + '</p>';
+    }
+  }
+
+  function idleCoach() {
+    if (!T || T.over) return;
+    var p = T.players[0];
+    if (!p.hole.length) return;
+    var txt;
+    if (T.board.length < 3) {
+      var hi = Math.max(E.rankOf(p.hole[0]), E.rankOf(p.hole[1]));
+      var lo = Math.min(E.rankOf(p.hole[0]), E.rankOf(p.hole[1]));
+      var suited = E.suitOf(p.hole[0]) === E.suitOf(p.hole[1]);
+      var ch = C.chen(hi, lo, suited);
+      var word = { raise: 'إيد قوية', call: 'إيد تنفع', marginal: 'إيد متوسطة', fold: 'إيد ضعيفة' }[C.tierOf(ch)];
+      txt = 'إيدك ' + C.cardsText(p.hole) + ' — ' + word + '. الپوت ' + num(T.pot) + '.';
+    } else {
+      var d = C.describe(p.hole, T.board);
+      txt = 'إيدك دلوقتي: ' + d.name + ' — ' + d.detail + '. بتغلب ' + d.beats + '. الپوت ' + num(T.pot) + '.';
+    }
+    var legal = T.actor === 0 ? T.legal(0) : null;
+    if (legal && legal.toCall > 0) {
+      txt += ' عليك ' + num(legal.toCall) + '.';
+    }
+    showCoach(txt, '', null);
+  }
+
+  /* ---------- hand over ---------- */
+  function onHandOver() {
+    render();
+    var hero = T.players[0];
+    S.chips = hero.stack;
+    save();
+    var won = hero.won || 0;
+    var lost = hero.contributed || 0;
+    var info = { hero: hero, board: T.board, won: won, lost: lost, byFold: T.results.byFold };
+    if (!T.results.byFold) {
+      var others = T.results.hands.filter(function (h) { return h.seat !== 0; });
+      others.sort(function (a, b) { return b.score - a.score; });
+      if (others.length) info.opponentHole = others[0].hole;
+    }
+    info.tip = tipForHand(won, lost);
+    var text = C.review(info);
+    var head = won > 0 ? '<b>كسبت ' + num(won) + '</b>' : '<b>خسرت ' + num(lost) + '</b>';
+    showBanner(head + ' — ' + text, true);
+    showCoach(text, '', null);
+    if (S.chips < BB) {
+      handOverTimer = setTimeout(showBust, 1800 * SPEED);
+      return;
+    }
+    handOverTimer = setTimeout(function () { newHand(); }, 5200 * SPEED);
+  }
+
+  // One gentle line, and only when it helps. Never a score of his mistakes.
+  function tipForHand(won, lost) {
+    var last = decisions[decisions.length - 1];
+    if (!last || !last.advice) return '';
+    if (last.advice === 'fold' && last.action === 'call' && lost > 0) {
+      return 'المدرّب كان شايف الفولد أحسن هنا — مش مشكلة، دي احتمالات.';
+    }
+    if (last.advice === 'raise' && last.action !== 'raise' && won > 0) {
+      return 'إيدك كانت تستاهل رفعة، وخدت الپوت برضه.';
+    }
+    return '';
+  }
+
+  function showBanner(html, sticky) {
+    var b = $('#banner');
+    b.innerHTML = html;
+    b.hidden = false;
+    if (!sticky) b.dataset.soft = '1';
+  }
+  function hideBanner() { $('#banner').hidden = true; }
+
+  function showBust() {
+    $('#sheet-bust').hidden = false;
+    $('#m-chips').textContent = num(S.chips);
+  }
+
+  /* exported for the second half of this file */
+  window.__poker = {
+    get T() { return T; }, S: S, save: save, newHand: newHand, buildTable: buildTable,
+    heroAct: heroAct, render: render, idleCoach: idleCoach, showCoach: showCoach,
+    clearTimers: clearTimers, later: later, num: num, placeOf: placeOf,
+    setTable: function (t) { T = t; }, cardEl: cardEl, positionOf: positionOf,
+    BB: BB, START_CHIPS: START_CHIPS,
+    adviceAmount: function () { return lastAdvice && lastAdvice.action === 'raise' ? lastAdvice.amount : 0; }
+  };
+})();
+
+/* ---------- buttons, sheets, the hand chart ---------- */
+(function () {
+  'use strict';
+  var P = window.__poker;
+  var E = window.PokerEngine, C = window.PokerCoach;
+  var $ = function (s) { return document.querySelector(s); };
+
+  function openSheet(id) { $('#' + id).hidden = false; }
+  function closeSheet(id) { $('#' + id).hidden = true; }
+  function closeAll() {
+    ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-bust'].forEach(function (id) { closeSheet(id); });
+  }
+
+  /* actions */
+  $('#b-fold').addEventListener('click', function () { P.heroAct('fold'); });
+  $('#b-call').addEventListener('click', function () {
+    var T = P.T; if (!T || T.over || T.actor !== 0) return;
+    var legal = T.legal(0);
+    P.heroAct(legal.canCheck ? 'check' : 'call');
+  });
+  $('#b-raise').addEventListener('click', function () {
+    var T = P.T; if (!T || T.over || T.actor !== 0) return;
+    openRaise();
+  });
+
+  /* raise panel */
+  function openRaise() {
+    var T = P.T, legal = T.legal(0);
+    if (!legal.canRaise) return;
+    var sl = $('#rp-slider');
+    sl.min = legal.minRaiseTo;
+    sl.max = legal.maxRaiseTo;
+    var advice = P.adviceAmount ? P.adviceAmount() : 0;
+    sl.value = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, advice || legal.minRaiseTo));
+    sl.step = 1;
+    $('#rp-amount').textContent = P.num(legal.minRaiseTo);
+    $('#raise-panel').hidden = false;
+  }
+  function closeRaise() { $('#raise-panel').hidden = true; }
+
+  $('#rp-slider').addEventListener('input', function () {
+    $('#rp-amount').textContent = P.num(+this.value);
+  });
+  $('#rp-cancel').addEventListener('click', closeRaise);
+  $('#rp-ok').addEventListener('click', function () {
+    var v = +$('#rp-slider').value;
+    closeRaise();
+    P.heroAct('raise', v);
+  });
+  document.querySelectorAll('.rp-presets button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var T = P.T, legal = T.legal(0);
+      var target = legal.minRaiseTo;
+      var preset = b.dataset.preset;
+      if (preset === 'half') target = T.currentBet + Math.round(T.pot / 2);
+      if (preset === 'pot') target = T.currentBet + T.pot;
+      if (preset === 'allin') target = legal.maxRaiseTo;
+      target = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, target));
+      $('#rp-slider').value = target;
+      $('#rp-amount').textContent = P.num(target);
+    });
+  });
+
+  /* coach expand */
+  $('#coach-main').addEventListener('click', function () {
+    var d = $('#coach-detail');
+    d.hidden = !d.hidden;
+    $('#coach-more').textContent = d.hidden ? 'تفاصيل ›' : 'إخفاء ‹';
+  });
+
+  /* banner: tap to deal the next hand now */
+  $('#banner').addEventListener('click', function () {
+    if (!P.T || !P.T.over) return;
+    P.clearTimers();
+    P.newHand();
+  });
+
+  /* sheets */
+  $('#b-chart').addEventListener('click', function () { buildChart(); openSheet('sheet-chart'); });
+  $('#b-menu').addEventListener('click', function () {
+    $('#m-chips').textContent = P.num(P.S.chips);
+    $('#m-hands').textContent = P.num(P.S.hands);
+    document.querySelectorAll('.seg button').forEach(function (b) {
+      b.classList.toggle('on', +b.dataset.seats === P.S.seats);
+    });
+    openSheet('sheet-menu');
+  });
+  $('#m-help').addEventListener('click', function () { closeSheet('sheet-menu'); openSheet('sheet-help'); });
+  $('#m-reset').addEventListener('click', function () {
+    P.S.chips = P.START_CHIPS; P.S.hands = 0; P.save();
+    closeSheet('sheet-menu');
+    P.buildTable(); P.newHand();
+  });
+  document.querySelectorAll('[data-close]').forEach(function (b) {
+    b.addEventListener('click', function () { closeSheet(b.dataset.close); });
+  });
+  document.querySelectorAll('.seg button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var seats = +b.dataset.seats;
+      if (seats === P.S.seats) return;
+      P.S.seats = seats; P.save();
+      closeSheet('sheet-menu');
+      P.clearTimers();
+      P.buildTable(); P.newHand();
+    });
+  });
+  $('#b-rebuy').addEventListener('click', function () {
+    P.S.chips = P.START_CHIPS; P.save();
+    closeSheet('sheet-bust');
+    P.buildTable(); P.newHand();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeAll(); closeRaise(); }
+  });
+
+  /* the starting-hand dashboard */
+  var chartData = null, chartByKey = null;
+  function buildChart() {
+    if (chartData) return;
+    chartData = C.chart();
+    chartByKey = {};
+    chartData.forEach(function (h) { chartByKey[h.key] = h; });
+
+    var legend = $('#chart-legend');
+    legend.innerHTML = '';
+    [['raise', 'قوية — ارفع'], ['call', 'تنفع — كول'], ['marginal', 'رخيصة بس'], ['fold', 'فولد']].forEach(function (pair) {
+      var s = document.createElement('span');
+      s.innerHTML = '<i style="background:' + colorOf(pair[0]) + '"></i>' + pair[1];
+      legend.appendChild(s);
+    });
+
+    var grid = $('#chart-grid');
+    grid.innerHTML = '';
+    var order = [12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0];
+    order.forEach(function (rv) {
+      order.forEach(function (cv) {
+        var hi = Math.max(rv, cv), lo = Math.min(rv, cv);
+        var suited = rv !== cv && cv < rv;
+        var key = C.handKey(hi, lo, suited);
+        var h = chartByKey[key];
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = h ? h.tier : 'fold';
+        b.textContent = rv === cv ? C.RANK_SHORT[hi] + C.RANK_SHORT[lo]
+          : C.RANK_SHORT[hi] + C.RANK_SHORT[lo] + (suited ? 's' : 'o');
+        b.addEventListener('click', function () {
+          grid.querySelectorAll('.picked').forEach(function (x) { x.classList.remove('picked'); });
+          b.classList.add('picked');
+          var t = C.TIER_AR[h.tier];
+          $('#chart-note').textContent = key + ' — ترتيبها ' + h.rank + ' من ١٦٩. ' + t.label + '.';
+        });
+        grid.appendChild(b);
+      });
+    });
+  }
+  function colorOf(tier) {
+    return { raise: '#59b47a', call: '#d8c268', marginal: '#7b8f5f', fold: '#2b3a33' }[tier];
+  }
+
+  /* boot */
+  P.buildTable();
+  P.newHand();
+  var seenHelp = false;
+  try { seenHelp = localStorage.getItem('poker.coach.help') === '1'; } catch (e) {}
+  if (!seenHelp) {
+    openSheet('sheet-help');
+    try { localStorage.setItem('poker.coach.help', '1'); } catch (e) {}
+  }
+})();
