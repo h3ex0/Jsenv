@@ -780,8 +780,8 @@
     var mine = C.describe(hero.hole, T.board);
     var theirs = C.describe(T.players[seat].hole, T.board);
     return {
-      mine: C.CAT_AR[mine.cat], mineName: mine.name,
-      theirs: C.CAT_AR[theirs.cat], theirsName: theirs.name,
+      mine: C.handNameAr(mine, hero.hole, T.board), mineName: mine.name,
+      theirs: C.handNameAr(theirs, T.players[seat].hole, T.board), theirsName: theirs.name,
       rival: T.players[seat].name,
       win: mine.score > theirs.score ? 'mine' : mine.score < theirs.score ? 'theirs' : 'tie',
       verdict: mine.score > theirs.score ? 'إيدك أعلى، فالشيب ليك' : mine.score < theirs.score ? 'إيده أعلى، فالشيب ليه' : 'الاتنين نفس القوة، فالشيب اتقسم'
