@@ -78,6 +78,7 @@
     save();
     decisions = [];
     lastAdvice = null;
+    lastBot = null;
     render();
     step();
   }
@@ -109,7 +110,18 @@
   function heroTurn() {
     render();
     var legal = T.legal(0);
+    var hero = T.players[0];
+    var cap = hero.contributed + legal.toCall;
+    var eligiblePot = T.players.reduce(function (sum, p) { return sum + Math.min(p.contributed, cap); }, 0);
+    var raiser = null;
+    for (var i = T.events.length - 1; i >= 0; i--) {
+      var ev = T.events[i];
+      if (ev.type === 'roundEnd') break;
+      if (ev.type === 'action' && ev.to) { if (ev.seat !== 0) raiser = T.players[ev.seat].name; break; }
+    }
     var ctx = {
+      callPot: eligiblePot, raiser: raiser, currentBet: T.currentBet,
+      canRaise: legal.canRaise, minRaiseTo: legal.minRaiseTo, maxRaiseTo: legal.maxRaiseTo,
       hole: T.players[0].hole, board: T.board, street: T.street, pot: T.pot,
       toCall: legal.toCall, stack: T.players[0].stack,
       opponents: Math.max(1, T.live().length - 1), position: positionOf(0),
@@ -351,7 +363,8 @@
       txt = 'You hold ' + C.cardsText(p.hole) + ' - ' + word + '. Pot ' + num(T.pot) + '.';
     } else {
       var d = C.describe(p.hole, T.board);
-      txt = 'You have ' + d.name + ' - ' + d.detail + '. Beats ' + d.beats + '. Pot ' + num(T.pot) + '.';
+      var beats = d.cat > 0 ? ' It beats ' + d.beats.charAt(0).toLowerCase() + d.beats.slice(1) + '.' : '';
+      txt = 'You have ' + d.name + ' - ' + d.detail + '.' + beats + ' Pot ' + num(T.pot) + '.';
     }
     var legal = T.actor === 0 ? T.legal(0) : null;
     if (legal && legal.toCall > 0) {
@@ -371,13 +384,10 @@
     var a = lastBot.action;
     if (a === 'fold') return name + ' folded - that hand is out.';
     if (a === 'check') return name + ' checked, so no bet from ' + name + '.';
-    if (a === 'call') return name + ' called ' + num(lastBot.amount) + ' - staying in, which can be a draw or a medium hand.';
+    if (a === 'call') return name + ' called ' + num(lastBot.amount) + ' to stay in.';
     if (a === 'allin' || a === 'raise' || a === 'bet') {
       var to = lastBot.to || lastBot.amount;
-      var extra = T.actor === 0 ? Math.max(0, T.currentBet - T.players[0].bet) : 0;
-      var need = extra > 0 ? Math.round((extra / (T.pot + extra)) * 100) : 0;
-      return name + (a === 'allin' ? ' is all in for ' : ' raised to ') + num(to) +
-        '. A raise means they like their hand - ' + (need > 0 ? 'you need ' + need + '% to call.' : 'be careful.');
+      return name + (a === 'allin' ? ' went all in for ' : a === 'bet' ? ' bet ' : ' raised to ') + num(to) + '.';
     }
     return '';
   }
@@ -399,24 +409,24 @@
     info.tip = tipForHand(won, lost);
     recordHand(info, won, lost);
     var text = C.review(info) + whyLine(info);
-    var head = won > 0 ? '<b>Won ' + num(won) + '</b>' : '<b>Lost ' + num(lost) + '</b>';
-    showBanner(head + ' — ' + text, true);
+    var net = won - lost;
+    var head = '<b>' + (net > 0 ? '+' : '') + num(net) + ' chips net</b>';
+    showBanner(head + ' · ' + G.link(text), true);
     showCoach(text, '', null);
-    if (S.chips < BB) {
-      handOverTimer = setTimeout(showBust, 1800 * SPEED);
-      return;
-    }
     S.since = (S.since || 0) + 1;
-    if (S.since >= 20) { S.since = 0; save(); showSession(); }
+    var summaryDue = S.since >= 20 && S.history.length >= 20;
+    if (summaryDue) S.since = 0;
+    save();
     var next = document.createElement('button');
     next.type = 'button';
     next.className = 'banner-next';
-    next.textContent = 'Next hand ›';
+    next.textContent = S.chips < BB ? 'Continue to free chips' : 'Next hand ›';
     next.addEventListener('click', function (ev) {
       ev.stopPropagation();
       if (!T || !T.over) return;
       clearTimers();
-      newHand();
+      if (summaryDue) { summaryDue = false; showSession(); }
+      else newHand();
     });
     $('#banner').appendChild(next);
   }
@@ -424,19 +434,13 @@
   // One plain sentence on why the pot went where it went.
   function whyLine(info) {
     if (!T.results) return '';
-    var heroSeat = 0;
-    var winners = (T.results.winners || []).filter(function (w) { return w.amount > 0; });
-    if (!winners.length) return '';
-    var heroWon = winners.some(function (w) { return w.seat === heroSeat; });
-    if (info.byFold) return '';
-    if (!info.opponentHole) return '';
-    var mine = C.describe(T.players[heroSeat].hole, T.board);
+    if (info.byFold || info.hero.folded || !info.opponentHole) return '';
+    if (T.results.pots.length > 1) return ' With different all-in amounts, each pot goes to the best hand eligible for it.';
+    var mine = C.describe(info.hero.hole, T.board);
     var theirs = C.describe(info.opponentHole, T.board);
-    if (heroWon) return ' Your ' + mine.name.toLowerCase() + ' beat their ' + theirs.name.toLowerCase() + '.';
-    if (mine.cat === theirs.cat) {
-      return ' You both made ' + mine.name.split(',')[0].toLowerCase() + ', so it came down to the highest cards - theirs were higher.';
-    }
-    return ' Their ' + theirs.name.toLowerCase() + ' beats your ' + mine.name.toLowerCase() + '.';
+    if (mine.score === theirs.score) return ' The best five cards tied, so the pot was split.';
+    if (mine.cat === theirs.cat) return ' Same hand category. The higher cards within that category decided the winner.';
+    return ' ' + (mine.score > theirs.score ? mine.name + ' beats ' + theirs.name : theirs.name + ' beats ' + mine.name) + '.';
   }
 
   function recordHand(info, won, lost) {
@@ -447,7 +451,7 @@
       hole: C.cardsText(hero.hole),
       board: T.board.length ? C.cardsText(T.board) : '',
       made: mine.name,
-      net: won > 0 ? won : -lost,
+      net: won - lost,
       won: won > 0,
       byFold: !!T.results.byFold,
       acts: decisions.map(function (d) { return d.action; }).join(' / ')
@@ -480,7 +484,7 @@
 
   function showSession() {
     var h = S.history.slice(0, 20);
-    if (h.length < 5) return; // never a summary of a handful of hands
+    if (h.length !== 20) return;
     var won = h.filter(function (r) { return r.won; }).length;
     var net = h.reduce(function (a, r) { return a + r.net; }, 0);
     var best = h.slice().sort(function (a, b) { return b.net - a.net; })[0];
@@ -569,8 +573,8 @@
     var advice = P.adviceAmount ? P.adviceAmount() : 0;
     sl.value = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, advice || legal.minRaiseTo));
     sl.step = 1;
-    $('#rp-amount').textContent = P.num(legal.minRaiseTo);
-    $('#rp-hint').textContent = raiseHint(legal.minRaiseTo);
+    $('#rp-amount').textContent = P.num(+sl.value);
+    $('#rp-hint').textContent = raiseHint(+sl.value);
     $('#raise-panel').hidden = false;
   }
   function closeRaise() { $('#raise-panel').hidden = true; }
@@ -579,10 +583,8 @@
   function raiseHint(v) {
     var T = P.T;
     if (!T) return '—';
-    var potAfter = T.pot + (v - T.players[0].bet);
-    var pct = T.pot > 0 ? Math.round(((v - T.currentBet) / T.pot) * 100) : 0;
-    var left = T.players[0].stack - (v - T.players[0].bet);
-    return pct + '% of the pot · leaves you ' + P.num(Math.max(0, left)) + ' chips';
+    var pay = v - T.players[0].bet;
+    return 'Adds ' + P.num(pay) + ' chips now. Leaves ' + P.num(T.players[0].stack - pay) + ' in your stack.';
   }
 
   $('#rp-slider').addEventListener('input', function () {
@@ -616,13 +618,6 @@
     var d = $('#coach-detail');
     d.hidden = !d.hidden;
     $('#coach-more').textContent = d.hidden ? 'details ›' : 'hide ‹';
-  });
-
-  /* banner: tap to deal the next hand now */
-  $('#banner').addEventListener('click', function () {
-    if (!P.T || !P.T.over) return;
-    P.clearTimers();
-    P.newHand();
   });
 
   /* sheets */
@@ -711,11 +706,11 @@
     { key: 'Four of a kind', ar: 'كوادر', cards: 'Qs Qh Qd Qc 7s',
       why: 'أربع كروت بنفس الرقم. مفيش حاجة تغلبها غير الستريت فلاش.' },
     { key: 'Full house', ar: 'فول هاوس', cards: 'Js Jh Jd 8c 8s',
-      why: 'تلاتة من رقم واتنين من رقم تاني. بتغلب الفلاش لأن التلاتة صعب تتجمع أكتر.' },
+      why: 'تلاتة من رقم واتنين من رقم تاني. ترتيبها أعلى من الفلاش.' },
     { key: 'Flush', ar: 'فلاش', cards: 'Ad Jd 8d 5d 2d',
       why: 'خمس كروت بنفس اللون. بتغلب الستريت، ولو اتنين عندهم فلاش الأعلى كارت بيكسب.' },
     { key: 'Straight', ar: 'ستريت', cards: '9c 8d 7s 6h 5c',
-      why: 'خمس كروت ورا بعض بلونين مختلفين. بتغلب التريبس.' },
+      why: 'خمس كروت ورا بعض، ومش كلهم من نفس النوع. بتغلب التريبس.' },
     { key: 'Three of a kind', ar: 'تريبس', cards: '7s 7h 7d Kc 4s',
       why: 'تلات كروت بنفس الرقم. بتغلب التو بار.' },
     { key: 'Two pair', ar: 'تو بار', cards: 'As Ah 9c 9d 3s',
@@ -758,30 +753,33 @@
       list.appendChild(row);
     });
 
-    // the kicker example, drawn: same pair of aces, one kicker wins it
+    // Same board for both players. Each has kings; the ace kicker wins.
     var k = $('#kicker-block');
-    k.innerHTML = '<h3>ليه الكيكر بيفرق؟</h3>' +
-      '<p>الاتنين معاهم زوج آس. اللي بيفرق الكارت الخامس اللي بيحكم.</p>';
+    k.innerHTML = '<h3 dir="rtl">ليه الكيكر بيفرق؟</h3><p dir="rtl">دي الكروت المشتركة للاتنين:</p>';
+    var shared = document.createElement('div');
+    shared.className = 'combo-cards';
+    'Ks Qd 9c 4h 2s'.split(' ').forEach(function(c) { shared.appendChild(comboCard(c)); });
+    k.appendChild(shared);
     var duel = document.createElement('div');
     duel.className = 'kicker-duel';
-    [['A♠ A♦ + K♣', 'As Ad Kc 9h 4s', 'بيكسب', true],
-     ['A♥ A♣ + 7♦', 'Ah Ac 7d 9h 4s', 'بيخسر', false]].forEach(function (side) {
+    [['Kh As', 'Player 1 · Ace kicker', true], ['Kd Js', 'Player 2 · Queen kicker', false]].forEach(function (side) {
       var box = document.createElement('div');
-      box.className = 'kicker-side' + (side[3] ? ' win' : '');
+      box.className = 'kicker-side' + (side[2] ? ' win' : '');
       var cs = document.createElement('div');
       cs.className = 'combo-cards';
-      side[1].split(' ').forEach(function (c) { cs.appendChild(comboCard(c)); });
+      side[0].split(' ').forEach(function (c) { cs.appendChild(comboCard(c)); });
       box.appendChild(cs);
       var cap = document.createElement('div');
       cap.className = 'kicker-cap';
-      cap.innerHTML = '<b dir="ltr">' + side[0] + '</b><span>' + side[2] + ' — على الطاولة 9♥ 4♠</span>';
+      cap.textContent = side[1];
       box.appendChild(cap);
       duel.appendChild(box);
     });
     k.appendChild(duel);
     var note = document.createElement('p');
     note.className = 'kicker-note';
-    note.textContent = 'الكيكر هنا هو الكارت الخامس: K عند الأول و7 عند التاني، فالأول يكسب الپوت كله.';
+    note.dir = 'rtl';
+    note.textContent = 'الاتنين معاهم زوج كينج. الأول معاه آس والتاني أعلى كارت زيادة عنده هو الكوين اللي على الطاولة، فالأول يكسب. لو الاتنين معاهم زوج آس والطاولة فيها كينج، الكينج مشترك ومش بيدي حد ميزة لوحده.';
     k.appendChild(note);
   }
 

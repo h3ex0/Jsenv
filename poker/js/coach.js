@@ -28,11 +28,11 @@
   }
 
   var BEATS = [
-    'Nothing - it is the weakest hand at the table',
+    'Nothing below it: this is the weakest hand at the table',
     'High card only',
     'One pair',
     'Two pair',
-    'Three of a kind and a full house',
+    'Three of a kind and lower categories',
     'A straight or three of a kind',
     'A flush or a straight',
     'Anything but a straight flush',
@@ -59,6 +59,40 @@
     return RANK_WORD[hi] + '-' + RANK_WORD[lo] + (suited ? ' suited' : ' offsuit');
   }
 
+  // What the board itself is telling him: draws that are live, or a dry flop.
+  function boardTexture(board) {
+    if (!board || board.length < 3) return '';
+    var suits = [0, 0, 0, 0], ranks = {};
+    board.forEach(function (c) {
+      suits[E.suitOf(c)]++;
+      var r = E.rankOf(c);
+      ranks[r] = (ranks[r] || 0) + 1;
+    });
+    var parts = [];
+    var suitMax = Math.max.apply(null, suits);
+    if (suitMax >= 3) parts.push(suitMax + ' cards share a suit, so a flush is possible');
+    else if (suitMax === 2 && board.length < 5) parts.push('two cards share a suit, so a flush draw is possible');
+    var paired = Object.keys(ranks).some(function (r) { return ranks[r] >= 2; });
+    if (paired) parts.push('the board is paired');
+    var rs = board.map(function (c) { return E.rankOf(c); }).sort(function (a, b) { return a - b; });
+    if (rs[rs.length - 1] - rs[0] <= 4 && !paired) parts.push('the cards are close together, so straights are live');
+    if (!parts.length) parts.push('no obvious pattern in the shared cards');
+    return parts.join(', ');
+  }
+
+  // "top pair", "second pair", "overpair" - the words players actually use
+  function madeLabel(hole, board) {
+    if (!board || board.length < 3) return '';
+    var boardRanks = board.map(function (c) { return E.rankOf(c); }).sort(function (a, b) { return b - a; });
+    var holeRanks = hole.map(function (c) { return E.rankOf(c); });
+    if (holeRanks[0] === holeRanks[1]) {
+      return holeRanks[0] > boardRanks[0] ? 'an overpair' : 'an underpair';
+    }
+    if (holeRanks.indexOf(boardRanks[0]) >= 0) return 'top pair';
+    if (boardRanks[1] !== undefined && holeRanks.indexOf(boardRanks[1]) >= 0) return 'second pair';
+    return '';
+  }
+
   function describe(hole, board) {
     var all = hole.concat(board);
     if (all.length < 5) return { name: preflopName(hole), detail: 'no flop was dealt', beats: '', loses: '' };
@@ -76,7 +110,7 @@
 
     switch (cat) {
       case 8:
-        out.name = 'Straight flush, ' + RANK_WORD[ranks[0]] + ' high';
+        out.name = 'Straight flush, ' + RANK_WORD[E.tieOf(score)[0]] + ' high';
         out.detail = 'five in a row, all ' + SUIT_WORD[flushSuit];
         break;
       case 7:
@@ -92,7 +126,7 @@
         out.detail = 'five ' + SUIT_WORD[flushSuit] + ', ' + RANK_WORD[ranks[0]] + ' high';
         break;
       case 4:
-        out.name = 'Straight, ' + RANK_WORD[ranks[0]] + ' high';
+        out.name = 'Straight, ' + RANK_WORD[E.tieOf(score)[0]] + ' high';
         out.detail = 'five in a row';
         break;
       case 3:
@@ -224,7 +258,10 @@
     var opps = Math.max(1, ctx.opponents || 1);
     var pot = ctx.pot || 0, toCall = ctx.toCall || 0;
     var lines = [], detail = [];
-    var action = 'check', amount = 0, eq = 0, potOdds = 0;
+    var action = 'check', amount = 0, eq = 0;
+    var callPot = ctx.callPot == null ? pot : ctx.callPot;
+    var potOdds = toCall > 0 ? toCall / (callPot + toCall) : 0;
+    var price = toCall > 0 ? toCall + ' chips to call. Pot odds: ' + Math.round(potOdds * 100) + '% break-even share of the pot you can win.' : '';
 
     if (ctx.street === 'preflop') {
       var hi = Math.max(E.rankOf(hole[0]), E.rankOf(hole[1]));
@@ -233,16 +270,19 @@
       var s = chen(hi, lo, suited);
       var pos = ctx.position || 'middle';
       var openFrom = pos === 'late' ? 5 : pos === 'middle' ? 6 : pos === 'blinds' ? 6 : 7;
-      var facingRaise = ctx.raisedBefore || false;
+      var facingRaise = ctx.raisedBefore && toCall > 0;
       var pair = hi === lo;
 
       lines.push('You hold ' + cardsText(hole) + ' - ' + (pair ? 'a pocket pair.' : suited ? 'suited, so a flush is likelier.' : 'offsuit.'));
-      lines.push('Chen score ' + s + ' of 20: ' + TIER[tierOf(s)].label.toLowerCase() + '.');
+      detail.push('Starting-hand score: ' + s + ' of 20. This is a rough guide, not a rule.');
 
       if (facingRaise) {
-        if (s >= 10) { action = 'raise'; lines.push('Strong enough to re-raise a raise.'); }
-        else if (s >= 8) { action = 'call'; lines.push('Good enough to call the raise, but do not raise back.'); }
-        else { action = 'fold'; lines.push('Too expensive for this hand - fold.'); }
+        lines.push((ctx.raiser ? ctx.raiser : 'An opponent') + ' raised to ' + ctx.currentBet + '. ' + price);
+        var expensive = toCall >= ctx.stack * 0.25 || ctx.currentBet >= ctx.bigBlind * 8;
+        if (s >= 12 && !expensive && ctx.canRaise !== false) { action = 'raise'; amount = ctx.minRaiseTo; }
+        else if (s >= (expensive ? 14 : 8)) { action = 'call'; }
+        else { action = 'fold'; }
+        detail.push('A raise puts more chips at risk. A large raise calls for a stronger starting hand; the raiser may still be bluffing.');
       } else if (s >= openFrom) {
         action = 'raise'; amount = Math.round(ctx.bigBlind * (s >= 11 ? 3 : 2.5));
         lines.push('Strong hand from ' + positionLabel(pos) + ' - raise to ' + amount + ' instead of just calling.');
@@ -262,9 +302,7 @@
       var draw = drawInfo(hole, board);
       lines.push('You have ' + d.name + ' - ' + d.detail + '.');
       if (toCall > 0) {
-        potOdds = toCall / (pot + toCall);
-        lines.push('Pot ' + pot + ', ' + toCall + ' to call: you need ' + Math.round(potOdds * 100)
-          + '% to break even. Your real chance is ' + Math.round(eq * 100) + '%.');
+        lines.push(price + ' Estimated equity against random hands: ' + Math.round(eq * 100) + '%.');
         if (eq > 0.72) { action = 'raise'; amount = Math.round(pot * 0.7); }
         else if (eq >= potOdds + 0.06) { action = 'call'; }
         else { action = 'fold'; }
@@ -272,12 +310,19 @@
         if (eq > 0.62) { action = 'raise'; amount = Math.round(pot * 0.6); }
         else { action = 'check'; }
       }
-      detail.push('Beats: ' + d.beats + '.');
+      if (d.cat === 0) detail.push('High card can still beat a lower high-card hand.');
       detail.push('Loses to: ' + d.loses + '.');
+      var tex = boardTexture(board);
+      if (tex) (board.length === 3 ? lines : detail).push('The board: ' + tex + '.');
+      var label = madeLabel(hole, board);
+      if (label && d.cat === 1) lines.push('That is ' + label + '.');
       if (draw) detail.push(draw.text);
       detail.push('Equity from 260 random run-outs against ' + opps + ' opponent' + (opps > 1 ? 's' : '') + '.');
     }
 
+    if (action === 'call' && !toCall) action = 'check';
+    if (action === 'raise' && ctx.canRaise === false) action = toCall ? (eq >= potOdds ? 'call' : 'fold') : 'check';
+    if (action === 'raise' && ctx.minRaiseTo != null) amount = Math.max(ctx.minRaiseTo, Math.min(ctx.maxRaiseTo, amount || ctx.minRaiseTo));
     var verdict = {
       fold: 'Verdict: fold - this hand does not justify the chips.',
       call: 'Verdict: call ' + (toCall || '') + ' - the numbers are on your side.',
@@ -285,6 +330,7 @@
       raise: 'Verdict: raise' + (amount ? ' to ' + amount : '') + ' - make them pay to stay.'
     }[action];
 
+    if (ctx.street === 'preflop' && ctx.raisedBefore && toCall) lines.push('Coach tip: ' + action + (action === 'raise' ? ' to ' + amount : '') + '.');
     return { action: action, amount: amount, equity: eq, potOdds: potOdds, lines: lines, detail: detail, verdict: verdict };
   }
 
@@ -295,11 +341,15 @@
     var mine = describe(hero.hole, info.board);
     if (info.board && info.board.length >= 5) {
       bits.push('You held ' + cardsText(hero.hole) + '; your best five was ' + mine.name + '.');
+    } else if (info.board && info.board.length >= 3) {
+      bits.push('You held ' + cardsText(hero.hole) + '; your best five was ' + mine.name + ' when the hand ended.');
     } else {
       bits.push('You held ' + cardsText(hero.hole) + ' (' + mine.name + '), and the hand ended before the flop.');
     }
-    if (info.byFold) {
-      bits.push(info.won > 0 ? 'Everyone folded and the pot was yours.' : 'You folded and nobody paid you.');
+    if (hero.folded) {
+      bits.push('You folded and gave up your claim to the pot.');
+    } else if (info.byFold) {
+      bits.push('Everyone else folded, so you took the pot without showing your cards.');
     } else if (info.opponentHole) {
       var vs = 'You were up against ' + cardsText(info.opponentHole);
       if (info.board && info.board.length >= 5) vs += ', best five ' + describe(info.opponentHole, info.board).name;
@@ -312,6 +362,7 @@
   return {
     RANK_SHORT: RANK_SHORT, RANK_WORD: RANK_WORD, SUIT_WORD: SUIT_WORD, SUIT_SYM: SUIT_SYM,
     best5: best5, describe: describe, preflopName: preflopName, chen: chen, chart: chart, tierOf: tierOf, TIER: TIER,
+    boardTexture: boardTexture, madeLabel: madeLabel,
     handKey: handKey, positionLabel: positionLabel, cardsText: cardsText, drawInfo: drawInfo, advise: advise, review: review
   };
 });
