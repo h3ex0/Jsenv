@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="app">
@@ -74,6 +74,13 @@
         <button type="button" data-tab="hands">My hands</button>
       </div>
       <div id="tab-chart">
+        <div id="chart-help">
+          <b>إيه الجدول ده؟</b>
+          <p>ده كل الإيدين اللي ممكن تبدأ بيها في تكساس هولدم: 13 زوج + 78 من نفس اللون + 78 من لونين = 169 خانة. كل خانة إيد واحدة.</p>
+          <p><b>إزاي تقرا الخانة:</b> الحرف الأول أعلى كارت، والتاني أقل كارت. حرف <b>s</b> معناه الكرتين من نفس اللون، وحرف <b>o</b> معناه من لونين مختلفين. الخانات اللي فوق الخط الأبيض (زي AKs) نفس اللون، واللي تحته (زي AKo) لونين.</p>
+          <p><b>الألوان:</b> أخضر = إيد قوية ارفعها. أصفر = تنفع كول. زيتوني = لو رخيصة ووضعك متأخر. رمادي = فولد.</p>
+          <p class="dimline">دوس على أي خانة يطلعلك ترتيبها من 169 وليه.</p>
+        </div>
         <div id="chart-legend"></div>
         <div id="chart-grid"></div>
         <div id="chart-note">Tap any hand to see where it ranks and why.</div>
@@ -118,6 +125,26 @@
     </div>
   </div>
 
+  <div id="sheet-start" class="sheet" hidden>
+    <div class="sheet-in center">
+      <h2>Texas Hold'em</h2>
+      <p class="fine">Play chips only. The coach sits with you the whole time and explains every term - tap any word you do not know.</p>
+      <p class="fine">Nothing starts on its own: every hand waits for you.</p>
+      <button type="button" id="b-start" class="wide go">Start playing</button>
+      <button type="button" id="b-start-help" class="wide ghost">How to play</button>
+    </div>
+  </div>
+
+  <div id="term-pop" class="sheet" hidden>
+    <div class="sheet-in small">
+      <div class="sheet-head">
+        <h2 id="term-title">Term</h2>
+        <button type="button" class="x" data-close="term-pop">✕</button>
+      </div>
+      <p id="term-body" dir="rtl"></p>
+    </div>
+  </div>
+
   <div id="sheet-bust" class="sheet" hidden>
     <div class="sheet-in center">
       <h2>Out of chips</h2>
@@ -128,9 +155,10 @@
 
 </div>
 
-<script src="js/engine.js?v=2"></script>
-<script src="js/coach.js?v=2"></script>
-<script src="js/ai.js?v=2"></script>
-<script src="js/ui.js?v=2"></script>
+<script src="js/glossary.js?v=3"></script>
+<script src="js/engine.js?v=3"></script>
+<script src="js/coach.js?v=3"></script>
+<script src="js/ai.js?v=3"></script>
+<script src="js/ui.js?v=3"></script>
 </body>
 </html>

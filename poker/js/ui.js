@@ -1,7 +1,7 @@
 /* The screen: seats, cards, buttons, and the coach that never leaves. */
 (function () {
   'use strict';
-  var E = window.PokerEngine, C = window.PokerCoach, AI = window.PokerAI;
+  var E = window.PokerEngine, C = window.PokerCoach, AI = window.PokerAI, G = window.PokerGlossary;
   var $ = function (s) { return document.querySelector(s); };
 
   var SPEED = /[?&]fast=1/.test(location.search) ? 0.12 : 1;
@@ -63,6 +63,8 @@
   function newHand() {
     clearTimers();
     hideBanner();
+    $('#coach-detail').hidden = true;
+    $('#coach-more').textContent = 'details ›';
     if (S.chips < BB) { showBust(); return; }
     T.players[0].stack = S.chips;
     // the bots top up when they bust, the same way the player can
@@ -250,7 +252,7 @@
     tag.className = 'hero-tag';
     var nm = document.createElement('span');
     nm.className = 'nm';
-    nm.textContent = 'أنت';
+    nm.textContent = 'You';
     tag.appendChild(nm);
     var st = document.createElement('b');
     st.textContent = num(p.stack);
@@ -295,18 +297,18 @@
 
   /* ---------- coach strip ---------- */
   function showCoach(line, verdict, advice) {
-    $('#coach-line').textContent = line;
+    $('#coach-line').innerHTML = G.link(line);
     var det = $('#coach-detail');
     if (advice) {
       det.innerHTML = '';
       (advice.lines || []).forEach(function (t) {
         var p = document.createElement('p');
-        p.textContent = t;
+        p.innerHTML = G.link(t);
         det.appendChild(p);
       });
       (advice.detail || []).forEach(function (t) {
         var p = document.createElement('p');
-        p.textContent = t;
+        p.innerHTML = G.link(t);
         det.appendChild(p);
       });
       if (verdict) {
@@ -316,7 +318,7 @@
         det.appendChild(v);
       }
     } else {
-      det.innerHTML = '<p>' + line + '</p>';
+      det.innerHTML = '<p>' + G.link(line) + '</p>';
     }
   }
 
@@ -367,7 +369,17 @@
       handOverTimer = setTimeout(showBust, 1800 * SPEED);
       return;
     }
-    handOverTimer = setTimeout(function () { newHand(); }, 5200 * SPEED);
+    var next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'banner-next';
+    next.textContent = 'Next hand ›';
+    next.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      if (!T || !T.over) return;
+      clearTimers();
+      newHand();
+    });
+    $('#banner').appendChild(next);
   }
 
   function recordHand(info, won, lost) {
@@ -432,10 +444,18 @@
 (function () {
   'use strict';
   var P = window.__poker;
-  var E = window.PokerEngine, C = window.PokerCoach;
+  var E = window.PokerEngine, C = window.PokerCoach, G = window.PokerGlossary;
   var $ = function (s) { return document.querySelector(s); };
 
-  function openSheet(id) { $('#' + id).hidden = false; }
+  function openSheet(id) {
+    // one sheet at a time, except the small term card which rides on top of the table
+    if (id !== 'term-pop') {
+      ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-start', 'sheet-bust'].forEach(function (o) {
+        if (o !== id) $('#' + o).hidden = true;
+      });
+    }
+    $('#' + id).hidden = false;
+  }
   function closeSheet(id) { $('#' + id).hidden = true; }
   function closeAll() {
     ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-bust'].forEach(function (id) { closeSheet(id); });
@@ -492,7 +512,8 @@
   });
 
   /* coach expand */
-  $('#coach-main').addEventListener('click', function () {
+  $('#coach-main').addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('.term')) return; // the word opens its own card
     var d = $('#coach-detail');
     d.hidden = !d.hidden;
     $('#coach-more').textContent = d.hidden ? 'details ›' : 'hide ‹';
@@ -568,7 +589,8 @@
     }
     var won = h.filter(function (r) { return r.won; }).length;
     var net = h.reduce(function (a, r) { return a + r.net; }, 0);
-    sum.textContent = h.length + ' hands, ' + won + ' won, net ' + (net >= 0 ? '+' : '') + P.num(net) + ' chips.';
+    sum.textContent = h.length + (h.length === 1 ? ' hand, ' : ' hands, ') + won + ' won, net '
+      + (net >= 0 ? '+' : '') + P.num(net) + ' chips.';
     list.innerHTML = h.map(function (r) {
       return '<div class="hrow ' + (r.won ? 'up' : 'down') + '">' +
         '<div class="hcards"><b>' + r.hole + '</b><span>' + (r.board ? r.board : 'no flop') + '</span></div>' +
@@ -612,7 +634,7 @@
           grid.querySelectorAll('.picked').forEach(function (x) { x.classList.remove('picked'); });
           b.classList.add('picked');
           var t = C.TIER[h.tier];
-          $('#chart-note').textContent = key + ' - ranked ' + h.rank + ' of 169. ' + t.label + ': ' + t.why + '.';
+          $('#chart-note').innerHTML = '<b dir="ltr">' + key + '</b> — رقم ' + h.rank + ' من 169. ' + t.ar;
         });
         grid.appendChild(b);
       });
@@ -622,13 +644,27 @@
     return { raise: '#59b47a', call: '#d8c268', marginal: '#7b8f5f', fold: '#2b3a33' }[tier];
   }
 
-  /* boot */
+  /* every term is a tap target */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('.term') : null;
+    if (!el) return;
+    e.stopPropagation();
+    e.preventDefault();
+    var text = G.explain(el.dataset.t);
+    if (!text) return;
+    $('#term-title').textContent = el.textContent;
+    $('#term-body').textContent = text;
+    openSheet('term-pop');
+  });
+
+  /* boot: nothing is dealt until he taps */
   P.buildTable();
-  P.newHand();
-  var seenHelp = false;
-  try { seenHelp = localStorage.getItem('poker.coach.help') === '1'; } catch (e) {}
-  if (!seenHelp) {
-    openSheet('sheet-help');
-    try { localStorage.setItem('poker.coach.help', '1'); } catch (e) {}
-  }
+  P.render();
+  openSheet('sheet-start');
+  $('#b-start').addEventListener('click', function () {
+    closeSheet('sheet-start');
+    P.newHand();
+  });
+  $('#b-start-help').addEventListener('click', function () { openSheet('sheet-help'); });
+  try { localStorage.setItem('poker.coach.help', '1'); } catch (e) {}
 })();

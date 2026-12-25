@@ -353,3 +353,27 @@ html, body {
 .hrow.up .hnet { color: var(--good); }
 .hrow.down .hnet { color: #e08080; }
 #b-chart { width: auto; padding: 0 9px; font: 600 11px inherit; }
+
+/* tappable terms and their explanation */
+.term {
+  border-bottom: 1px dashed #6f9a80;
+  color: #bfe3cd;
+  cursor: pointer;
+}
+#term-pop .sheet-in.small { max-width: 520px; }
+#term-body { font-size: 15px; line-height: 1.9; color: #e2f0e7; text-align: right; }
+#term-title { font-size: 15px; }
+.banner-next {
+  display: block; width: 100%; margin-top: 8px; height: 40px;
+  border-radius: 9px; border: 1px solid #b8862a;
+  background: linear-gradient(180deg, #f0bd52, #d29b2b); color: #1a1405;
+  font: 700 14px inherit; cursor: pointer;
+}
+#chart-help {
+  background: #0f1e17; border: 1px solid #24402f; border-radius: 10px;
+  padding: 9px 11px; margin-bottom: 10px; font-size: 12px; line-height: 1.75;
+  color: #d3e6da; text-align: right;
+}
+#chart-help b { color: var(--gold); }
+#chart-help p { margin-top: 5px; }
+#chart-help .dimline { color: #7f958a; font-size: 11px; }

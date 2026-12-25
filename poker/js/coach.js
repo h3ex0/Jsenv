@@ -50,9 +50,18 @@
     'Nothing'
   ];
 
+  function preflopName(hole) {
+    if (!hole || hole.length < 2) return 'No hand';
+    var hi = Math.max(E.rankOf(hole[0]), E.rankOf(hole[1]));
+    var lo = Math.min(E.rankOf(hole[0]), E.rankOf(hole[1]));
+    if (hi === lo) return 'Pocket ' + RANK_PLURAL[hi];
+    var suited = E.suitOf(hole[0]) === E.suitOf(hole[1]);
+    return RANK_WORD[hi] + '-' + RANK_WORD[lo] + (suited ? ' suited' : ' offsuit');
+  }
+
   function describe(hole, board) {
     var all = hole.concat(board);
-    if (all.length < 5) return { name: 'Starting hand', detail: 'no flop yet', beats: '', loses: '' };
+    if (all.length < 5) return { name: preflopName(hole), detail: 'no flop was dealt', beats: '', loses: '' };
     var five = best5(all);
     var score = E.eval7(five);
     var cat = E.catOf(score);
@@ -154,10 +163,14 @@
   }
 
   var TIER = {
-    raise: { label: 'Premium - raise it', short: 'RAISE', why: 'strong enough to put money in first' },
-    call: { label: 'Playable - call it', short: 'CALL', why: 'worth seeing a flop if the price is right' },
-    marginal: { label: 'Cheap only - late position', short: 'CHEAP', why: 'only worth it when it costs little and you act late' },
-    fold: { label: 'Fold it', short: 'FOLD', why: 'loses money in the long run' }
+    raise: { label: 'Premium - raise it', short: 'RAISE', why: 'strong enough to put money in first',
+             ar: 'إيد قوية: ارفعها، وده معناه إنك تحط فلوس فيها الأول.' },
+    call: { label: 'Playable - call it', short: 'CALL', why: 'worth seeing a flop if the price is right',
+             ar: 'إيد تنفع: كول لو السعر رخيص، بس متزودش بنفسك.' },
+    marginal: { label: 'Cheap only - late position', short: 'CHEAP', why: 'only worth it when it costs little and you act late',
+             ar: 'رخيصة بس: تنفع لو التكلفة قليلة وانت بتتكلم في الآخر.' },
+    fold: { label: 'Fold it', short: 'FOLD', why: 'loses money in the long run',
+             ar: 'فولد: الإيد دي بتخسر فلوس على المدى الطويل.' }
   };
 
   function positionLabel(p) {
@@ -280,11 +293,17 @@
     var bits = [];
     var hero = info.hero;
     var mine = describe(hero.hole, info.board);
-    bits.push('You held ' + cardsText(hero.hole) + '; your best five was ' + mine.name + '.');
+    if (info.board && info.board.length >= 5) {
+      bits.push('You held ' + cardsText(hero.hole) + '; your best five was ' + mine.name + '.');
+    } else {
+      bits.push('You held ' + cardsText(hero.hole) + ' (' + mine.name + '), and the hand ended before the flop.');
+    }
     if (info.byFold) {
       bits.push(info.won > 0 ? 'Everyone folded and the pot was yours.' : 'You folded and nobody paid you.');
     } else if (info.opponentHole) {
-      bits.push('You were up against ' + cardsText(info.opponentHole) + ', best five ' + describe(info.opponentHole, info.board).name + '.');
+      var vs = 'You were up against ' + cardsText(info.opponentHole);
+      if (info.board && info.board.length >= 5) vs += ', best five ' + describe(info.opponentHole, info.board).name;
+      bits.push(vs + '.');
     }
     if (info.tip) bits.push(info.tip);
     return bits.join(' ');
@@ -292,7 +311,7 @@
 
   return {
     RANK_SHORT: RANK_SHORT, RANK_WORD: RANK_WORD, SUIT_WORD: SUIT_WORD, SUIT_SYM: SUIT_SYM,
-    best5: best5, describe: describe, chen: chen, chart: chart, tierOf: tierOf, TIER: TIER,
+    best5: best5, describe: describe, preflopName: preflopName, chen: chen, chart: chart, tierOf: tierOf, TIER: TIER,
     handKey: handKey, positionLabel: positionLabel, cardsText: cardsText, drawInfo: drawInfo, advise: advise, review: review
   };
 });
