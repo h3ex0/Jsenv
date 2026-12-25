@@ -146,7 +146,7 @@
     while (el.children.length > 2) el.firstChild.remove();
     $('#hero-play').href = '#/g/' + d.id;
     $('#hero-play').textContent = (E.st(d.id).total > 0 ? '▶ Continue ' : '▶ Play ') + d.name;
-    $('#hero-name').textContent = d.icon + ' ' + d.genre;
+    $('#hero-name').textContent = (d.icon && d.icon.charAt(0) === '<' ? '' : d.icon + ' ') + d.genre;
     document.body.style.setProperty('--h', d.hue);
     clearTimeout(heroTimer); heroTimer = setTimeout(() => { if (!current) heroRotate(false); }, 7000);
   }
@@ -586,7 +586,7 @@
   function itemCard(id, it, slot, opts) {
     const G = C.gear(id), R = it ? C.RARITY[it.rarity] : null;
     const fb = slot === 'weapon' ? G[2] : slot === 'armor' ? G[4] : G[6];
-    const art = `<div class="item-art" style="--rc:${R ? R.color : '#475569'}"><img src="assets/sprites/${id}/${slot}.webp" alt="" data-fb="${fb}" ${it ? '' : 'class="empty"'}></div>`;
+    const art = `<div class="item-art" style="--rc:${R ? R.color : '#475569'}"><img src="assets/sprites/${id}/${slot}.webp" alt="" data-fb="${fb}" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='assets/sprites/${id}/u2.webp';}else{this.replaceWith('${fb}');}" ${it ? '' : 'class="empty"'}></div>`;
     if (!it) return `<div class="slot">${art}<div><b class="muted">${SLOT_LABEL[slot]}</b><div class="muted small">Empty. Forge to equip.</div></div></div>`;
     const lines = C.itemLines(it).map((l) => `<span>${l}</span>`).join('');
     const enh = opts && opts.enhance ? (it.enh >= C.MAX_ENH ? '<span class="muted small">MAX</span>' : `<button class="btn tiny" data-enh="${slot}" ${C.cs(id).mats < C.enhanceCost(it) ? 'disabled' : ''}>Enhance ${C.gear(id)[8]} ${C.enhanceCost(it)}</button>`) : '';
