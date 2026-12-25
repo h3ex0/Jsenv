@@ -377,3 +377,32 @@ html, body {
 #chart-help b { color: var(--gold); }
 #chart-help p { margin-top: 5px; }
 #chart-help .dimline { color: #7f958a; font-size: 11px; }
+
+/* the hand-combination tab */
+#combos-intro { font-size: 12px; line-height: 1.7; color: #d3e6da; text-align: right; margin-bottom: 8px; }
+.combo {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px; border-radius: 9px; margin-bottom: 6px;
+  background: #0f1e17; border: 1px solid #1e3129;
+}
+.combo-rank { width: 16px; text-align: center; font: 700 11px inherit; color: var(--gold); flex: none; }
+.combo-cards { display: flex; gap: 2px; flex: none; direction: ltr; }
+.card.sm { width: 26px; height: 36px; font-size: 12px; border-radius: 4px; }
+.card.sm .s { font-size: 11px; }
+.combo-txt { flex: 1; min-width: 0; text-align: right; }
+.combo-txt b { display: block; font-size: 13px; color: var(--ink); }
+.combo-txt i { display: block; font-size: 10px; color: var(--gold); font-style: normal; }
+.combo-txt span { display: block; font-size: 11px; line-height: 1.55; color: #9fb8aa; margin-top: 2px; }
+#kicker-block { margin-top: 12px; padding-top: 10px; border-top: 1px solid #1e3129; text-align: right; }
+#kicker-block h3 { font-size: 14px; color: var(--gold); margin-bottom: 4px; }
+#kicker-block p { font-size: 12px; line-height: 1.7; color: #cfe0d5; margin-bottom: 8px; }
+.kicker-duel { display: flex; gap: 8px; }
+.kicker-side {
+  flex: 1; background: #0f1e17; border: 1px solid #1e3129; border-radius: 9px;
+  padding: 7px; display: flex; flex-direction: column; gap: 5px; align-items: center;
+}
+.kicker-side.win { border-color: #59b47a; box-shadow: 0 0 0 1px rgba(89,180,122,.35); }
+.kicker-cap { font-size: 10px; color: var(--dim); text-align: center; }
+.kicker-cap b { display: block; color: var(--ink); font-size: 10px; }
+.kicker-side.win .kicker-cap span { color: var(--good); font-weight: 700; }
+.kicker-note { font-size: 11px; color: #9fb8aa; margin-top: 8px; line-height: 1.6; }

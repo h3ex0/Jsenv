@@ -573,7 +573,9 @@
     });
     $('#tab-chart').hidden = name !== 'chart';
     $('#tab-hands').hidden = name !== 'hands';
+    $('#tab-combos').hidden = name !== 'combos';
     if (name === 'hands') renderHands();
+    if (name === 'combos') renderCombos();
   }
   document.querySelectorAll('.tabs button').forEach(function (b) {
     b.addEventListener('click', function () { showTab(b.dataset.tab); });
@@ -598,6 +600,90 @@
         '<div class="hnet">' + (r.net >= 0 ? '+' : '') + P.num(r.net) + '</div>' +
         '</div>';
     }).join('');
+  }
+
+
+  /* every hand, drawn with real cards, strongest first */
+  var COMBOS = [
+    { key: 'Royal flush', ar: 'رويال فلاش', cards: 'As Ks Qs Js Ts',
+      why: 'أقوى إيد ممكنة في البوكر: خمس كروت ورا بعض بنفس اللون من الآس لتحت. مفيش حاجة تغلبها.' },
+    { key: 'Straight flush', ar: 'ستريت فلاش', cards: '9h 8h 7h 6h 5h',
+      why: 'خمس كروت ورا بعض وبنفس اللون. بتغلب الكوادر، ومفيش أعلى منها غير الرويال.' },
+    { key: 'Four of a kind', ar: 'كوادر', cards: 'Qs Qh Qd Qc 7s',
+      why: 'أربع كروت بنفس الرقم. مفيش حاجة تغلبها غير الستريت فلاش.' },
+    { key: 'Full house', ar: 'فول هاوس', cards: 'Js Jh Jd 8c 8s',
+      why: 'تلاتة من رقم واتنين من رقم تاني. بتغلب الفلاش لأن التلاتة صعب تتجمع أكتر.' },
+    { key: 'Flush', ar: 'فلاش', cards: 'Ad Jd 8d 5d 2d',
+      why: 'خمس كروت بنفس اللون. بتغلب الستريت، ولو اتنين عندهم فلاش الأعلى كارت بيكسب.' },
+    { key: 'Straight', ar: 'ستريت', cards: '9c 8d 7s 6h 5c',
+      why: 'خمس كروت ورا بعض بلونين مختلفين. بتغلب التريبس.' },
+    { key: 'Three of a kind', ar: 'تريبس', cards: '7s 7h 7d Kc 4s',
+      why: 'تلات كروت بنفس الرقم. بتغلب التو بار.' },
+    { key: 'Two pair', ar: 'تو بار', cards: 'As Ah 9c 9d 3s',
+      why: 'زوجين مختلفين. بتغلب الزوج الواحد.' },
+    { key: 'Pair', ar: 'زوج', cards: 'Ks Kh Qd 9c 4s',
+      why: 'كرتين بنفس الرقم. بتغلب الكارت العالي بس.' },
+    { key: 'High card', ar: 'كارت عالي', cards: 'As Qd 9c 6h 3s',
+      why: 'مفيش أي حاجة متجمعة. أضعف إيد على الطاولة، وبتحكم بأعلى كارت.' }
+  ];
+  var combosDone = false;
+
+  function comboCard(str) {
+    var el = document.createElement('div');
+    el.className = 'card sm';
+    var c = E.parseCard(str);
+    if (E.suitOf(c) === 1 || E.suitOf(c) === 2) el.classList.add('red');
+    el.innerHTML = '<span>' + C.RANK_SHORT[E.rankOf(c)] + '</span><span class="s">' + C.SUIT_SYM[E.suitOf(c)] + '</span>';
+    return el;
+  }
+
+  function renderCombos() {
+    if (combosDone) return;
+    combosDone = true;
+    var list = $('#combos-list');
+    COMBOS.forEach(function (h, i) {
+      var row = document.createElement('div');
+      row.className = 'combo';
+      var rank = document.createElement('div');
+      rank.className = 'combo-rank';
+      rank.textContent = i + 1;
+      row.appendChild(rank);
+      var cards = document.createElement('div');
+      cards.className = 'combo-cards';
+      h.cards.split(' ').forEach(function (c) { cards.appendChild(comboCard(c)); });
+      row.appendChild(cards);
+      var txt = document.createElement('div');
+      txt.className = 'combo-txt';
+      txt.innerHTML = '<b>' + h.ar + '</b><i dir="ltr">' + h.key + '</i><span>' + h.why + '</span>';
+      row.appendChild(txt);
+      list.appendChild(row);
+    });
+
+    // the kicker example, drawn: same pair of aces, one kicker wins it
+    var k = $('#kicker-block');
+    k.innerHTML = '<h3>ليه الكيكر بيفرق؟</h3>' +
+      '<p>الاتنين معاهم زوج آس. اللي بيفرق الكارت الخامس اللي بيحكم.</p>';
+    var duel = document.createElement('div');
+    duel.className = 'kicker-duel';
+    [['A♠ A♦ + K♣', 'As Ad Kc 9h 4s', 'بيكسب', true],
+     ['A♥ A♣ + 7♦', 'Ah Ac 7d 9h 4s', 'بيخسر', false]].forEach(function (side) {
+      var box = document.createElement('div');
+      box.className = 'kicker-side' + (side[3] ? ' win' : '');
+      var cs = document.createElement('div');
+      cs.className = 'combo-cards';
+      side[1].split(' ').forEach(function (c) { cs.appendChild(comboCard(c)); });
+      box.appendChild(cs);
+      var cap = document.createElement('div');
+      cap.className = 'kicker-cap';
+      cap.innerHTML = '<b dir="ltr">' + side[0] + '</b><span>' + side[2] + ' — على الطاولة 9♥ 4♠</span>';
+      box.appendChild(cap);
+      duel.appendChild(box);
+    });
+    k.appendChild(duel);
+    var note = document.createElement('p');
+    note.className = 'kicker-note';
+    note.textContent = 'الكيكر هنا هو الكارت الخامس: K عند الأول و7 عند التاني، فالأول يكسب الپوت كله.';
+    k.appendChild(note);
   }
 
   /* the starting-hand dashboard */
