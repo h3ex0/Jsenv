@@ -190,8 +190,8 @@
         if (last.opened) card.appendChild(el('p', 'good', last.opened + ' level is open.'));
       } else {
         card.appendChild(el('h2', '', 'Welcome to the mine'));
-        card.appendChild(el('p', '', 'Drag to drive and dig - down, sideways, and up through the rock. The cart fills ' +
-          'with ore; send it up, and climb home when the trip is done.'));
+        card.appendChild(el('p', '', 'Drive with the arrows and dig with DIG - or drag on the rock, which does both. ' +
+          'The cart fills with ore; send it up, and climb home when the trip is done.'));
       }
       card.appendChild(this.ladder());
       // The ore is his, and he can turn it into cash without the plants. Stated

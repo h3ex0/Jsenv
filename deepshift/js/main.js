@@ -11,6 +11,7 @@
   const shift = new DS.Shift(parts, cam);
   const pit = document.getElementById('pit');
   const input = new DS.Input(pit);
+  const pad = new DS.TouchPad(pit, input);   // the same signals, from a thumb
   const renderer = new DS.Renderer(document.getElementById('view'));
   const hud = new DS.Hud();
   let paused = false;
@@ -277,6 +278,17 @@
         endReason: s.endReason || ''
       };
     }
+  };
+
+  // A read-only window onto the run, for the browser build's own checks: the rig's
+  // position, how many cells it has cut, and whether the machine is under power.
+  window.deepshiftState = function () {
+    return {
+      running: shift.running, paused: paused,
+      x: Math.round(shift.digger.x), row: shift.digger.row,
+      dug: shift.grid.dug, cash: Math.round(econ.s.cash), fuel: Math.round(econ.s.fuel || 0),
+      steer: input.steer, hold: input.hold, aimDown: input.aimDown, aimUp: input.aimUp
+    };
   };
 
   // Android's back button. Returns false when there is nothing left to go back

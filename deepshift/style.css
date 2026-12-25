@@ -425,3 +425,52 @@ body[data-tab="mine"] #top { display: none; }
 .pickrow.off { opacity: 0.45; }
 .plot-art { width: 46px; height: 46px; display: block; }
 .plot .glyph { line-height: 1.1; }
+
+/* ---- on-screen controls (browser build) ------------------------------------
+   The drag still works and stays the fine control; these are for a thumb. They
+   sit in the two bottom corners of the pit, under the machine's feet and clear
+   of the HUD strip at the top, and they never take a press they do not own. */
+#pad {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; align-items: flex-end; justify-content: space-between;
+  padding: 10px calc(var(--safe-right) + 10px) 10px calc(var(--safe-left) + 10px);
+  pointer-events: none; z-index: 4;
+}
+#pad .pd {
+  pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  width: 46px; height: 46px; border-radius: 10px;
+  background: rgba(18, 23, 30, 0.62); color: #e8eef6;
+  border: 2px solid rgba(232, 238, 246, 0.22);
+  font: 700 15px/1 ui-monospace, Menlo, Consolas, monospace;
+  display: grid; place-items: center;
+}
+#pad .pd.on, #pad .pd:active { background: rgba(240, 186, 60, 0.88); color: #1a1205; border-color: #f0ba3c; }
+#pad .pad-cross {
+  display: grid; gap: 6px;
+  grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px);
+}
+#pad .up { grid-column: 2; grid-row: 1; }
+#pad .left { grid-column: 1; grid-row: 2; }
+#pad .down { grid-column: 2; grid-row: 2; }
+#pad .right { grid-column: 3; grid-row: 2; }
+#pad .dig {
+  width: 96px; height: 96px; border-radius: 50%;
+  font-size: 17px; letter-spacing: 0.06em;
+  background: rgba(240, 186, 60, 0.82); color: #1a1205; border-color: #f7d27a;
+}
+#pad .dig.on, #pad .dig:active { background: #f7d27a; }
+/* A tall phone in portrait has the room; on a short landscape window the pad
+   shrinks so it cannot eat the shaft. */
+@media (max-height: 560px) {
+  /* A short window leaves the shaft little height, so the pad goes flat: one row
+     of arrows and a smaller DIG, hugging the bottom corners. */
+  #pad { padding: 6px calc(var(--safe-right) + 8px) 6px calc(var(--safe-left) + 8px); }
+  #pad .pd { width: 36px; height: 36px; font-size: 12px; border-radius: 8px; }
+  #pad .pad-cross { grid-template-columns: repeat(4, 36px); grid-template-rows: 36px; gap: 5px; }
+  #pad .left { grid-column: 1; grid-row: 1; }
+  #pad .down { grid-column: 2; grid-row: 1; }
+  #pad .right { grid-column: 3; grid-row: 1; }
+  #pad .up { grid-column: 4; grid-row: 1; }
+  #pad .dig { width: 62px; height: 62px; font-size: 13px; }
+}
