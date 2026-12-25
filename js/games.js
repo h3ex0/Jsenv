@@ -331,3 +331,12 @@ window.GAME_GEAR = {
   };
   window.GAMES.forEach((g) => { if (ENGINES[g.id]) g.engine = ENGINES[g.id]; });
 })();
+
+/* Games that are pages of their own rather than a hub engine: they carry their own canvas, their own
+ * save and their own rules, and the hub links to them instead of hosting them in the world view. */
+window.STANDALONE = [
+  { id: 'deepshift', name: 'Deep Shift', icon: '⛏️', iconImg: 'deepshift/assets/icons/mine@64.png',
+    genre: 'Mining', cat: 'Action', hue: 35, cur: 'Coins', curIcon: '🪙',
+    lore: 'Drive the rig down through the rock. Cut ore out of the seam, send the cart up, and spend the coins on a deeper mine.',
+    page: 'deepshift/index.html', tag: '⛏️ Full game', style: 'Real-time', saves: 'Auto' }
+];

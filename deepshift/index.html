@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d1116">
+<title>Deep Shift</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="stat cash"><span class="px" data-px="2" data-text="Cash"></span><b id="hud-cash" class="px" data-px="3">0</b></div>
+    <div class="stat research"><span class="px" data-px="2" data-text="Research"></span><b id="hud-research" class="px" data-px="3">0</b></div>
+    <button type="button" id="b-settings" aria-label="Settings"></button>
+  </header>
+
+  <main id="body">
+    <section id="s-mine" class="screen">
+      <div id="hud-goal"><b id="hud-goal-text">CART</b><i id="hud-goal-bar"></i></div>
+      <div id="hud">
+        <div class="row"><b id="hud-cash2">$0</b><span id="hud-power">PWR</span></div>
+        <div class="row"><div class="col"><b id="hud-depth">0M</b><span id="hud-bed">ROCK</span></div><span id="hud-fuel">FUEL</span></div>
+        <span id="hud-quota" hidden></span><span id="hud-quota-bar" hidden></span><span id="hud-pips" hidden></span>
+      </div>
+      <div id="pit"><canvas id="view" aria-label="Mine"></canvas></div>
+      <div id="bar">
+        <button type="button" id="b-haul" class="primary px" data-px="3">Send cart</button>
+        <button type="button" id="b-end" class="plain px" data-px="3" hidden>Climb home</button>
+      </div>
+      <div id="card" hidden></div>
+    </section>
+    <section id="s-company" class="screen scroll" hidden></section>
+    <section id="s-talents" class="screen scroll" hidden></section>
+    <section id="s-settings" class="screen scroll" hidden></section>
+  </main>
+
+  <nav id="tabs">
+    <button type="button" id="tab-mine"></button>
+    <button type="button" id="tab-company"></button>
+    <button type="button" id="tab-talents"></button>
+  </nav>
+</div>
+
+<script src="js/util.js?v=1"></script>
+<script src="js/palette.js?v=1"></script>
+<script src="js/building-art.js?v=1"></script>
+<script src="js/pixelfont.js?v=1"></script>
+<script src="js/grid.js?v=1"></script>
+<script src="js/particles.js?v=1"></script>
+<script src="js/rubble.js?v=1"></script>
+<script src="js/camera.js?v=1"></script>
+<script src="js/digger.js?v=1"></script>
+<script src="js/input.js?v=1"></script>
+<script src="js/economy.js?v=1"></script>
+<script src="js/shift.js?v=1"></script>
+<script src="js/bot.js?v=1"></script>
+<script src="js/rock-art.js?v=1"></script>
+<script src="js/digger-art.js?v=1"></script>
+<script src="js/lift-art.js?v=1"></script>
+<script src="js/plant-art.js?v=1"></script>
+<script src="js/icons.js?v=1"></script>
+<script src="js/yard.js?v=1"></script>
+<script src="js/render.js?v=1"></script>
+<script src="js/hud.js?v=1"></script>
+<script src="js/ui.js?v=1"></script>
+<script src="js/engine.js?v=1"></script>
+<script src="js/main.js?v=1"></script>
+</body>
+</html>

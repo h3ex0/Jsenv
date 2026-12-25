@@ -5,6 +5,8 @@
   const { fmt, fmtTime } = E;
   const $ = (sel, root) => (root || document).querySelector(sel);
   const app = $('#app');
+  const SOLO = window.STANDALONE || [];
+  const TOTAL = E.DEFS.length + SOLO.length;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const rand = (a, b) => a + Math.random() * (b - a);
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -89,7 +91,7 @@
       if (s.total > 0) { started++; lv += E.level(d.id); }
     });
     $('#topstats').innerHTML =
-      `<span>Worlds joined <b>${started}/${E.DEFS.length}</b></span>`;
+      `<span>Worlds joined <b>${started}/${E.DEFS.length}</b> of ${TOTAL}</span>`;
   }
 
   /* ---------- dashboard ---------- */
@@ -102,14 +104,14 @@
     current = null;
     setBgArt(null);
     document.body.style.setProperty('--h', 220);
-    document.title = 'Realm Hub — ' + E.DEFS.length + ' Idle MMORPGs';
+    document.title = 'Realm Hub — ' + TOTAL + ' Idle MMORPGs';
     app.innerHTML = `
       <section class="hero" id="hero">
         <div class="hero-art" id="hero-art"></div>
         <div class="hero-body">
-          <div class="hero-kicker">${E.DEFS.length} worlds · one realm</div>
+          <div class="hero-kicker">${TOTAL} worlds · one realm</div>
           <h1>Realm Hub</h1>
-          <p>${E.DEFS.length} worlds, each one a real run: build a line, hold a lane, clear a dungeon. Nothing ticks while you are away.</p>
+          <p>${TOTAL} worlds, each one a real run: build a line, hold a lane, clear a dungeon. Nothing ticks while you are away.</p>
           <div class="row"><a class="btn primary big" id="hero-play" href="#/">▶ Play</a><span class="hero-name" id="hero-name"></span></div>
         </div>
       </section>
@@ -161,7 +163,27 @@
     if (dash.sort === 'rate') list.sort((a, b) => E.rate(b.id) - E.rate(a.id));
     if (dash.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
     const grid = $('#grid');
-    grid.innerHTML = list.length ? list.map((d) => `
+    const solo = SOLO.filter((d) => {
+      if (dash.cat === '★ Favorites' && !favs[d.id]) return false;
+      if (dash.cat !== 'All' && dash.cat !== '★ Favorites' && d.cat !== dash.cat) return false;
+      return !q || (d.name + d.genre + d.cur).toLowerCase().includes(q);
+    }).map((d) => `
+      <a class="card" href="${d.page}" style="--h:${d.hue}" data-id="${d.id}">
+        <span class="badge eng">${d.tag}</span>
+        <button class="fav ${favs[d.id] ? 'on' : ''}" data-fav="${d.id}" title="Favorite">★</button>
+        <div class="card-art" style="background-image:url(assets/art/${d.id}-sm.webp)"></div>
+        <div class="card-top">
+          <div class="card-icon">${wIcon(d)}</div>
+          <div><h3>${esc(d.name)}</h3><div class="genre">${esc(d.genre)}</div><div class="online">● ${esc(d.style)}</div></div>
+        </div>
+        <p class="lore">${esc(d.lore)}</p>
+        <div class="card-stats">
+          <span>Style<b>${esc(d.style)}</b></span>
+          <span>${d.curIcon} ${esc(d.cur)}<b>In run</b></span>
+          <span>Saves<b>${esc(d.saves)}</b></span>
+        </div>
+      </a>`).join('');
+    grid.innerHTML = (solo + list.map((d) => `
       <a class="card" href="#/g/${d.id}" style="--h:${d.hue}" data-id="${d.id}">
         ${d.engine ? `<span class="badge eng">${window.RunEngines[d.engine].icon} ${window.RunEngines[d.engine].label}</span>` : `<span class="badge" title="${TWIST[d.twist].desc}">${TWIST[d.twist].icon} ${TWIST[d.twist].label}</span>`}
         <button class="fav ${favs[d.id] ? 'on' : ''}" data-fav="${d.id}" title="Favorite">★</button>
@@ -176,7 +198,7 @@
           <span>${d.curIcon} ${esc(d.cur)}<b data-cur></b></span>
           <span>Per sec<b data-rate></b></span>
         </div>
-      </a>`).join('') : '<p class="muted">No worlds match.</p>';
+      </a>`).join('')) || '<p class="muted">No worlds match.</p>';
     grid.querySelectorAll('[data-fav]').forEach((b) => b.onclick = (e) => {
       e.preventDefault(); e.stopPropagation();
       const id = b.dataset.fav; favs[id] = !favs[id]; if (!favs[id]) delete favs[id];
@@ -188,6 +210,7 @@
   function updateDashboard() {
     app.querySelectorAll('.card').forEach((c) => {
       const id = c.dataset.id, s = E.st(id), d = E.BY_ID[id];
+      if (!d) return; // a standalone game has no hub state to show
       $('[data-lv]', c).textContent = d.engine ? (s.runs && s.runs.plays ? fmt(s.runs.best) : 'New') : s.total > 0 ? C.cs(id).stage + (s.pts ? ' ✦' + s.pts : '') : 'New';
       $('[data-cur]', c).textContent = fmt(s.cur);
       $('[data-rate]', c).textContent = fmt(E.rate(id));
