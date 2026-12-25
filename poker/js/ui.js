@@ -9,7 +9,7 @@
   var START_CHIPS = 2000;
   var BB = 20, SB = 10;
 
-  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [], since: 0, profiles: {} };
+  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [], since: 0, profiles: {}, goals: { showdowns: 0, wins: 0, hands: 0 } };
   try {
     var raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
@@ -223,6 +223,12 @@
     renderSeats();
     renderHero();
     renderHandReadout();
+    // the coach must never describe a different hand from the one on the table
+    var cl = $('#coach-line');
+    if (cl && !T.over && T.players[0].hole.length) {
+      var now = C.cardsText(T.players[0].hole);
+      if (cl.dataset.hole !== now) idleCoach();
+    }
     markBest();
     renderRank();
     renderDraw();
@@ -590,7 +596,9 @@
 
   /* ---------- coach strip ---------- */
   function showCoach(line, verdict, advice) {
-    $('#coach-line').innerHTML = G.link(line);
+    var lineEl = $('#coach-line');
+    lineEl.innerHTML = G.link(line);
+    lineEl.dataset.hole = T && T.players[0] && T.players[0].hole.length ? C.cardsText(T.players[0].hole) : '';
     var det = $('#coach-detail');
     var more = $('#coach-more');
     if (advice) {
@@ -683,6 +691,10 @@
     save();
     var won = hero.won || 0;
     var lost = hero.contributed || 0;
+    if (!S.goals) S.goals = { showdowns: 0, wins: 0, hands: 0 };
+    S.goals.hands = S.hands;
+    if (!T.results.byFold && !hero.folded) S.goals.showdowns++;
+    if (won > lost) S.goals.wins++;
     var info = { hero: hero, board: T.board, won: won, lost: lost, byFold: T.results.byFold };
     if (!T.results.byFold) {
       T.results.hands.forEach(function (h) {
@@ -795,12 +807,22 @@
     return txt;
   }
 
+  function goalLine() {
+    if (!S.goals) return '';
+    var g = S.goals, target = 3;
+    if (g.showdowns < target) return 'هدف الجلسة: ٣ مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من ' + C.arNum(target) + '. كمّل لحد ما تشوف كروت حد قصادك.';
+    if (g.wins < target) return 'هدف الجلسة: ٣ إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من ' + C.arNum(target) + '.';
+    return 'خلصت أهداف الجلسة (' + C.arNum(g.showdowns) + ' مواجهات، ' + C.arNum(g.wins) + ' كسبت). الهدف الجديد: ٣ مواجهات كمان.';
+  }
+
   function explainResult() {
     var hero = T.players[0];
     var net = hero.won - hero.contributed;
     var lines = [];
     var story = equityStory();
     if (story) lines.push(story);
+    var gl = goalLine();
+    if (gl) lines.push(gl);
     if (hero.folded) {
       lines.push('عملت فولد، فخرجت من المنافسة على الشيب اللي في الطاولة. مكنش لازم تدفع شيب تاني.');
       var winSeat = null;
