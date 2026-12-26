@@ -638,6 +638,33 @@ html, body {
 }
 #goal-line[hidden] { display: none; }
 
+/* the hand replayer */
+#replay-body { padding: 4px 0 8px; }
+.rp-head { color: #e8b44a; font-size: 13px; margin-bottom: 8px; }
+.rp-cards { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: 5px; direction: ltr; }
+.rp-card { opacity: .55; }
+.rp-card.on { opacity: 1; }
+.rp-card.on .card { outline: 2px solid #e8b44a; outline-offset: 1px; }
+.rp-card.empty { opacity: .25; }
+.rp-sep { color: #9fb8a8; font-size: 12px; }
+.rp-made { margin-top: 8px; font-size: 13px; color: #dbe9df; }
+.rp-eq { margin-top: 4px; font-size: 13px; color: #f0d79a; font-weight: 700; }
+.rp-why { margin-top: 4px; font-size: 12.5px; color: #a9c3b3; }
+.rp-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+.rp-nav button { font: inherit; font-size: 12.5px; padding: 7px 12px; border-radius: 9px; border: 1px solid rgba(232,180,74,.4); background: rgba(232,180,74,.12); color: #f0d79a; }
+.rp-nav button[disabled] { opacity: .35; }
+.rp-nav span { color: #9fb8a8; font-size: 12px; }
+.hreplay { font: inherit; font-size: 11px; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(232,180,74,.35); background: rgba(232,180,74,.1); color: #f0d79a; margin-inline-start: 6px; }
+
+/* replayer: his two cards on one row, the board on the next */
+.rp-row { display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 6px; margin-bottom: 6px; }
+.rp-label { font-size: 11px; color: #9fb8a8; }
+.rp-row .rp-cards { grid-auto-flow: column; justify-content: start; }
+
+/* an opponent who folded keeps a marker for the rest of the hand */
+.seat.folded .pact.fold { opacity: .85; background: #3a4a42; color: #cfdcd4; }
+.seat.folded .av { filter: grayscale(.7); }
+
 /* standing patch: air under the review on short phones */
 @media (max-width: 959px) and (max-height: 720px) {
   #review-duel { margin: 4px 0 0; }

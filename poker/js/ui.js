@@ -31,7 +31,10 @@
   var lastAdvice = null;
   var lastBot = null;
   var decisions = [];
-  var handEq = {};   // his win chance at each street of the hand being played
+  var handEq = {};   // his win chance at each street of the hand being played, keyed 0-3
+  // the engine names streets in words, the UI numbers them
+  var STREET_IDX = { preflop: 0, flop: 1, turn: 2, river: 3 };
+  function streetIndex(s) { return typeof s === 'number' ? s : (STREET_IDX[s] !== undefined ? STREET_IDX[s] : 0); }
   var handOverTimer = null;
 
   function later(fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; }
@@ -233,6 +236,7 @@
     renderRank();
     renderDraw();
     renderFive();
+    renderMath();
     renderActions();
   }
 
@@ -315,6 +319,13 @@
         badge.textContent = actionLabel(p.lastAction);
         el.appendChild(badge);
       }
+      // a fold has to stay visible for the rest of the hand, not just on that street
+      if (p.folded && p.lastAction !== 'fold') {
+        var fb = document.createElement('div');
+        fb.className = 'pact fold';
+        fb.textContent = 'FOLD';
+        el.appendChild(fb);
+      }
       if (p.bet > 0) {
         var bet = document.createElement('div');
         // keep the badge away from the board: up for top seats, out for the middle, down for the bottom
@@ -394,7 +405,6 @@
     var made = C.describe(p.hole, T.board);
     el.textContent = C.rankLine(made.cat) + pairSource(p.hole, T.board, made.cat);
     el.hidden = false;
-    renderMath();
   }
 
   // Tap a seat: who this player is, in words, from what he has actually seen them do.
@@ -503,6 +513,13 @@
   function liveOpponents() {
     return T.players.filter(function (q, i) { return i > 0 && !q.folded && q.hole.length; }).length;
   }
+  // one opponent, two, or n - in words, because the number means nothing without it
+  function oppWord(n) {
+    if (n === 1) return 'خصم واحد';
+    if (n === 2) return 'خصمين';
+    return n <= 10 ? 'خصوم' : 'خصم';
+  }
+
   function outsNow(p) {
     if (T.board.length < 3 || T.board.length >= 5) return 0;
     var cur = C.describe(p.hole, T.board).cat;
@@ -523,13 +540,14 @@
     if (!p.hole.length || T.over || live < 1) { box.hidden = true; return; }
     var key = p.hole.join(',') + '|' + T.board.join(',') + '|' + live;
     if (key !== eqCache.key) {
-      eqCache = { key: key, eq: E.equity(p.hole, T.board, live, 600, seeded(key)) };
+      eqCache = { key: key, eq: E.equity(p.hole, T.board, live, 2500, seeded(key)) };
     }
     var pc = Math.round(eqCache.eq * 100);
     // never a bare zero: 0% reads as "you cannot win", when the truth is "almost never"
     var pct = pc < 1 ? 'أقل من ١٪' : C.arNum(pc) + '٪';
-    if (!T.over && !handEq[T.street]) handEq[T.street] = { eq: pc, board: T.board.length };
-    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct;
+    var si = streetIndex(T.street);
+    if (!T.over && handEq[si] === undefined) handEq[si] = { eq: pc, board: T.board.length, opps: live };
+    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — لو خصومك بإيدين عادية';
     fill.style.width = pc < 1 ? '2px' : Math.max(3, pc) + '%';
     fill.className = pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'low';
     var legal = T.actor === 0 ? T.legal(0) : null;
@@ -794,9 +812,16 @@
       return isFinite(k) && handEq[k] && typeof handEq[k].eq === 'number';
     }).sort(function (a, b) { return a - b; });
     if (keys.length < 2) return '';
-    var bits = keys.map(function (k) { return STREET_AR[k] + ' ' + C.arNum(handEq[k].eq) + '٪'; });
+    var bits = keys.map(function (k) {
+      var o = handEq[k].opps;
+      return STREET_AR[k] + ' ' + C.arNum(handEq[k].eq) + '٪' + (o !== undefined ? ' ضد ' + C.arNum(o) : '');
+    });
     var txt = 'فرصتك كانت: ' + bits.join(' · ') + '.';
-    var first = handEq[keys[0]].eq, last = handEq[keys[keys.length - 1]].eq;
+    var a0 = handEq[keys[0]], aN = handEq[keys[keys.length - 1]];
+    if (a0.opps !== undefined && aN.opps !== undefined && a0.opps !== aN.opps) {
+      return txt + ' عدد الخصوم قل من ' + C.arNum(a0.opps) + ' لـ ' + C.arNum(aN.opps) + '، فالنسبة مش مقارنة مباشرة.';
+    }
+    var first = a0.eq, last = aN.eq;
     if (last > first + 8) txt += ' فرصتك كبرت مع الكروت اللي نزلت.';
     else if (last < first - 8) {
       var worst = keys[keys.length - 1];
@@ -900,6 +925,13 @@
       byFold: !!T.results.byFold,
       acts: decisions.map(function (d) { return d.action; }).join(' / ')
     };
+    // everything the replayer needs, kept per hand
+    var streets = Object.keys(handEq).map(Number).filter(function (k) {
+      return isFinite(k) && handEq[k] && typeof handEq[k].eq === 'number';
+    }).sort(function (a, b) { return a - b; }).map(function (k) {
+      return { s: k, len: handEq[k].board, eq: handEq[k].eq, opps: handEq[k].opps };
+    });
+    rec.replay = { hole: hero.hole.slice(), board: T.board.slice(), streets: streets, net: won - lost };
     S.history.unshift(rec);
     if (S.history.length > 40) S.history.length = 40;
     save();
@@ -985,7 +1017,7 @@
   function openSheet(id) {
     // one sheet at a time, except the small term card which rides on top of the table
     if (id !== 'term-pop') {
-      ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-start', 'sheet-bust', 'sheet-guide'].forEach(function (o) {
+      ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-start', 'sheet-bust', 'sheet-guide', 'sheet-replay'].forEach(function (o) {
         if (o !== id) $('#' + o).hidden = true;
       });
     }
@@ -993,7 +1025,7 @@
   }
   function closeSheet(id) { $('#' + id).hidden = true; }
   function closeAll() {
-    ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-bust', 'sheet-guide'].forEach(function (id) { closeSheet(id); });
+    ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-bust', 'sheet-guide', 'sheet-replay'].forEach(function (id) { closeSheet(id); });
   }
 
   /* actions */
@@ -1215,8 +1247,76 @@
         '<div class="hcards"><b>' + r.hole + '</b><span>' + (r.board ? r.board : 'no flop') + '</span></div>' +
         '<div class="hmid"><b>' + r.made + '</b><span>' + (r.acts || 'no action') + '</span></div>' +
         '<div class="hnet">' + (r.net >= 0 ? '+' : '') + P.num(r.net) + '</div>' +
+        (r.replay ? '<button type="button" class="hreplay" data-n="' + r.n + '">شوف ›</button>' : '') +
         '</div>';
     }).join('');
+    list.querySelectorAll('.hreplay').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var rec = (P.S.history || []).filter(function (r) { return String(r.n) === btn.dataset.n; })[0];
+        if (rec) openReplay(rec);
+      });
+    });
+  }
+
+  /* ---------- the replayer ---------- */
+  var STREET_NAMES = ['قبل الفلوپ', 'على الفلوپ', 'على الترن', 'على الريفر'];
+  function oppWord2(n) { return n === 1 ? 'خصم واحد' : n === 2 ? 'خصمين' : C.arNum(n) + ' خصوم'; }
+  function openReplay(rec) {
+    var body = $('#replay-body');
+    if (!body || !rec.replay) return;
+    var rp = rec.replay;
+    var stops = rp.streets.length ? rp.streets : [{ s: 0, len: 0, eq: null }];
+    // open on the first street that has a board, so there is a five-card hand to see
+    var at = 0;
+    for (var si2 = 0; si2 < stops.length; si2++) { if (stops[si2].len >= 3) { at = si2; break; } }
+    function draw() {
+      var st = stops[at];
+      var board = rp.board.slice(0, st.len);
+      var hole = rp.hole;
+      var set = C.best5(hole.concat(board)) || [];
+      var ids = {};
+      set.forEach(function (c) { ids[c] = 1; });
+      var made = board.length >= 3 ? C.describe(hole, board) : null;
+      var html = '<div class="rp-head">' + STREET_NAMES[st.s] + ' · إيد رقم ' + P.num(rec.n) + '</div>';
+      html += '<div class="rp-row"><span class="rp-label">إيدك</span><div class="rp-cards">';
+      hole.forEach(function (c) {
+        html += '<span class="rp-card' + (ids[c] ? ' on' : ' off') + '">' + P.cardEl(c, 'sm').outerHTML + '</span>';
+      });
+      html += '</div></div>';
+      html += '<div class="rp-row"><span class="rp-label">الأرض</span><div class="rp-cards">';
+      for (var i = 0; i < 5; i++) {
+        if (i < board.length) html += '<span class="rp-card' + (ids[board[i]] ? ' on' : '') + '">' + P.cardEl(board[i], 'sm').outerHTML + '</span>';
+        else html += '<span class="rp-card empty"><span class="card sm"></span></span>';
+      }
+      html += '</div></div>';
+      if (made) html += '<div class="rp-made">' + C.handNameAr(made, hole, board) + '</div>';
+      if (st.eq !== null && st.eq !== undefined) {
+        html += '<div class="rp-eq">فرصتك كانت ' + (st.eq < 1 ? 'أقل من ١٪' : C.arNum(st.eq) + '٪') +
+          (st.opps !== undefined ? ' ضد ' + oppWord2(st.opps) : '') +
+          ' — لو خصومك بإيدين عادية</div>';
+      }
+      if (at > 0) {
+        var prev = stops[at - 1];
+        if (prev.opps !== undefined && st.opps !== undefined && prev.opps !== st.opps) {
+          html += '<div class="rp-why">عدد الخصوم كان ' + C.arNum(prev.opps) + ' وبقى ' + C.arNum(st.opps) + ' — النسبة اتغيرت عشان كده، مش عشان الكروت بس.</div>';
+        } else if (prev.eq !== null && st.eq !== null && prev.eq !== undefined && st.eq !== undefined) {
+          var d = st.eq - prev.eq;
+          html += '<div class="rp-why">' + (d > 3 ? 'فرصتك كبرت ' + C.arNum(Math.abs(d)) + ' نقطة على ' + STREET_NAMES[st.s].replace('على ', '') + '.'
+            : d < -3 ? 'فرصتك نزلت ' + C.arNum(Math.abs(d)) + ' نقطة على ' + STREET_NAMES[st.s].replace('على ', '') + '.'
+            : 'فرصتك تقريبًا زي ما هي.') + '</div>';
+        }
+      }
+      html += '<div class="rp-nav">' +
+        '<button type="button" class="rp-prev"' + (at === 0 ? ' disabled' : '') + '>‹ اللي قبل</button>' +
+        '<span>' + C.arNum(at + 1) + ' / ' + C.arNum(stops.length) + '</span>' +
+        '<button type="button" class="rp-next"' + (at === stops.length - 1 ? ' disabled' : '') + '>اللي بعده ›</button>' +
+        '</div>';
+      body.innerHTML = html;
+      body.querySelector('.rp-prev').addEventListener('click', function () { if (at > 0) { at--; draw(); } });
+      body.querySelector('.rp-next').addEventListener('click', function () { if (at < stops.length - 1) { at++; draw(); } });
+    }
+    draw();
+    openSheet('sheet-replay');
   }
 
 

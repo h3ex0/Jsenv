@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
 <div id="app">
@@ -144,6 +144,16 @@
     <div id="sp-stats" dir="rtl"></div>
   </div>
 
+  <div id="sheet-replay" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head">
+        <h2>Hand replayer · شوف الإيد تاني</h2>
+        <button type="button" class="x" data-close="sheet-replay">✕</button>
+      </div>
+      <div id="replay-body" dir="rtl"></div>
+    </div>
+  </div>
+
   <div id="sheet-guide" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
@@ -201,11 +211,11 @@
 
 </div>
 
-<script src="js/glossary.js?v=27"></script>
-<script src="js/guide.js?v=27"></script>
-<script src="js/engine.js?v=27"></script>
-<script src="js/coach.js?v=27"></script>
-<script src="js/ai.js?v=27"></script>
-<script src="js/ui.js?v=27"></script>
+<script src="js/glossary.js?v=35"></script>
+<script src="js/guide.js?v=35"></script>
+<script src="js/engine.js?v=35"></script>
+<script src="js/coach.js?v=35"></script>
+<script src="js/ai.js?v=35"></script>
+<script src="js/ui.js?v=35"></script>
 </body>
 </html>
