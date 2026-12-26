@@ -96,12 +96,13 @@
       return { action: 'check' };
     }
 
-    if (edge > 0.22 && rng() < 0.45 + style.aggr * 0.45) {
+    // a bet has to be answered with a real edge, not with any pair: the old
+    // thresholds called with almost anything and the table never folded
+    if (edge > 0.30 && rng() < 0.40 + style.aggr * 0.40) {
       return raiseTo(table, seat, legal, pot * (0.6 + rng() * 0.5) + toCall);
     }
-    if (edge > 0.02) return { action: 'call' };
-    if (edge > -0.04 && rng() < 0.3) return { action: 'call' };
-    if (rng() < style.bluff * 0.5 && table.board.length === 5) return { action: 'call' };
+    if (edge > 0.14) return { action: 'call' };
+    if (edge > 0.06 && rng() < 0.2) return { action: 'call' };
     return { action: 'fold' };
   }
 
