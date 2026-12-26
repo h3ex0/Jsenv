@@ -1810,8 +1810,9 @@
     var bstart = document.querySelector('#b-start');
     if (bstart) bstart.textContent = 'كمّل البطولة';
     // coming back to a live tournament: say where he stands, not a generic welcome
-    P.showCoach('بطولتك لسه شغالة: مستوى ' + iso(C.arNum((P.S.tour.level || 0) + 1)) + '، والـblinds ' +
-      iso(C.arNum(lv.sb)) + ' / ' + iso(C.arNum(lv.bb)) + '، ومعاك ' + iso(C.arNum(P.S.tour.hero)) +
+    var L = function (s) { return '\u2066' + s + '\u2069'; };
+    P.showCoach('بطولتك لسه شغالة: مستوى ' + L(C.arNum((P.S.tour.level || 0) + 1)) + '، والـblinds ' +
+      L(C.arNum(lv.sb)) + ' / ' + L(C.arNum(lv.bb)) + '، ومعاك ' + L(C.arNum(P.S.tour.hero)) +
       ' شيب. كمّل لما تحب.', null, null);
   }
   P.render();
