@@ -447,6 +447,43 @@ html, body {
 @media (max-width: 370px) {
   .seat .tend { display: none; }
 }
+/* B: the two-row seat. On a phone a seat was four stacked rows - avatar, name, stack,
+   action - 116px tall, and a 116px box has zero slack between the rail and the board.
+   The avatar and the card backs now share the first row, so the box is about 80px and
+   the cards he needs to see are still there. Width stays 74, so nothing gets wider. */
+@media (max-width: 430px) {
+  .seat {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-items: center;
+    align-items: center;
+    column-gap: 2px;
+    row-gap: 1px;
+    width: 74px;
+  }
+  .seat .av { grid-column: 1; grid-row: 1; width: 30px; height: 30px; font-size: 13px; }
+  .seat .mini-cards { grid-column: 2; grid-row: 1; margin-top: 0; height: 26px; }
+  .seat .mini-cards .card.mini { width: 18px; height: 26px; font-size: 9px; }
+  .seat .mini-cards .card.mini .s { font-size: 8px; }
+  .seat .nm { grid-column: 1 / -1; grid-row: 2; margin-top: 1px; }
+  .seat .st { grid-column: 1 / -1; grid-row: 3; }
+  .seat .tend { grid-column: 1 / -1; grid-row: 4; }
+  .seat .pact { grid-column: 1 / -1; grid-row: 5; }
+  .seat.hero { display: flex; width: 96px; }
+  .seat.tight { width: 62px; }
+  .seat.tight .av { width: 26px; height: 26px; }
+  .seat.tight .mini-cards .card.mini { width: 16px; height: 24px; }
+}
+/* at 360 the card row is 164px of a 348px felt and a 74px seat beside it cannot clear
+   it: the rail allows a centre at 58 and clearing the cards needs 55. At 62px the rail
+   allows 52 and clearing needs 47, so it fits. */
+@media (max-width: 380px) {
+  .seat { width: 62px; }
+  .seat .av { width: 24px; height: 24px; font-size: 11px; }
+  .seat .mini-cards .card.mini { width: 16px; height: 24px; }
+  .seat .nm { font-size: 9px; }
+  .seat .st { font-size: 10px; }
+}
 @media (max-width: 379px) {
   .seat.tight .tend { display: none; }
 }
@@ -559,6 +596,14 @@ html, body {
   .banner-next { height: 40px; }
 }
 
+/* the review is the thing being read, so it takes the screen: a max height, its body
+   scrolls, and the next-hand button is pinned inside it instead of hanging off the
+   bottom edge of a 640-tall phone */
+@media (max-width: 959px) {
+  #banner { display: flex; flex-direction: column; max-height: calc(100vh - 112px); overflow: hidden; }
+  #review-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .banner-next { flex: 0 0 auto; }
+}
 /* short phones with the review up: the review is the thing being read, so it gets
    a scroll of its own and the table is scaled down far enough that the board row
    never lands on a seat */
@@ -572,7 +617,10 @@ html, body {
   }
   #app:has(#banner:not([hidden])) #review-body { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
   #app:has(#banner:not([hidden])) #banner .banner-next { flex: none; margin-top: 8px; }
-  #app:has(#banner:not([hidden])) #felt-wrap { padding: 2px 6px; }
+  /* the felt is only scaled by a transform, so it keeps its full layout height and
+     pushes the review off the bottom of the screen. With the review up the table takes
+     a share of the column and gives the rest to the review, which fits the button. */
+  #app:has(#banner:not([hidden])) #felt-wrap { padding: 2px 6px; min-height: 0; flex: 0 0 auto; height: 44vh; }
 }
 
 /* when the review really does scroll, its last line fades instead of being cut */

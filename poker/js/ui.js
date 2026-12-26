@@ -81,7 +81,7 @@
   // on a short phone the table is wide and low, so the seats sit across the top
   // and along the sides instead of stacking down the middle
   var PLACES_SHORT = {
-    6: [{ x: 50, y: 88 }, { x: 21, y: 76 }, { x: 16, y: 36 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 84, y: 36 }],
+    6: [{ x: 50, y: 88 }, { x: 20, y: 76 }, { x: 14, y: 38 }, { x: 28, y: 21 }, { x: 72, y: 21 }, { x: 86, y: 38 }],
     9: [{ x: 50, y: 92 },
         { x: 11, y: 21 }, { x: 37, y: 21 }, { x: 63, y: 21 }, { x: 89, y: 21 },
         { x: 10, y: 42 }, { x: 90, y: 42 }, { x: 10, y: 72 }, { x: 90, y: 72 }]
@@ -89,7 +89,7 @@
   /* Under 380px the side seats sat on the rail, with the stack and the style tag touching it.
      They move in two points each on those phones only; wider phones keep the table they have. */
   var PLACES_NARROW = {
-    6: [{ x: 50, y: 88 }, { x: 23, y: 70 }, { x: 18, y: 38 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 82, y: 38 }]
+    6: [{ x: 50, y: 88 }, { x: 13, y: 66 }, { x: 13, y: 22 }, { x: 50, y: 12 }, { x: 87, y: 22 }, { x: 87, y: 66 }]
   };
   /* The ring is keyed to the felt's WIDTH, which does not move while he plays, never to
      its height, which swings with the length of a coach sentence. A phone gets the
@@ -468,8 +468,23 @@
     var box = $('#seats');
     if (!felt || !box) return;
     var fw = felt.clientWidth, fh = felt.clientHeight;
+    (window.__fitLog = window.__fitLog || []).push({ children: box.children.length, seats: document.querySelectorAll('#seats .seat').length, fw: fw, fh: fh });
+    if (!box.children.length) console.warn('fitSeats: called with no seats in #seats yet');
     if (!fw || !fh) return;
+    // The ring is a box whose height follows the felt's WIDTH, and the board rides the
+    // same box. Both are placed once, here, not inside the per-seat loop: the board is
+    // one value for the whole table, and a failure in one seat's measurement must not
+    // be able to take the board with it. A NaN would leave the property empty with no
+    // exception, so the value is checked before it is written.
+    var ringH = fw * 1.16, ringTop = 0;
+    var boardEl = $('#board');
+    if (boardEl) {
+      var boardTop = ringTop + 0.44 * ringH;
+      if (isFinite(boardTop)) boardEl.style.top = boardTop + 'px';
+      else console.warn('fitSeats: board top not finite', boardTop, fw, fh);
+    }
     var pad = 8;
+    var placedRects = [];
     Array.prototype.forEach.call(box.children, function (el) {
       // a name or style tag can be wider than the 74px seat box, and the felt clips
       // anything past its rail, so measure the widest visible child too
@@ -478,12 +493,18 @@
         if (window.getComputedStyle(c).position === 'absolute') return;
         if (c.offsetWidth > w) w = c.offsetWidth;
       });
+      // The bet badge hangs outside the seat by design and settleBadges places it on
+      // clear felt afterwards. Counting it here inflated the seat's footprint by up to
+      // 30px a side, and a footprint that wide pushed every seat inward - that is what
+      // collapsed the ring toward the middle of the table.
+      function isFloating(c) { return c.classList && (c.classList.contains('bet')); }
       // the dealer button and the bet badge hang outside the seat's own box, so the
       // whole group is measured, not just the seat, or the badge ends up on the rail
       var extraTop = 0, extraBottom = 0, extraSide = 0;
       var sr = el.getBoundingClientRect();
       Array.prototype.forEach.call(el.children, function (c) {
         if (window.getComputedStyle(c).position !== 'absolute') return;
+        if (isFloating(c)) return;
         var cr = c.getBoundingClientRect();
         if (!cr.width && !cr.height) return;
         extraTop = Math.max(extraTop, sr.top - cr.top);
@@ -493,14 +514,6 @@
       var hw = w / 2 + pad + extraSide;
       var ht = h / 2 + pad + extraTop;
       var hb = h / 2 + pad + extraBottom;
-      // the ring is a box whose height follows its width, centred in the felt: same
-      // shape at any felt height, so nothing about the ring reads a live measurement
-      var ringH = fw * 1.16, ringTop = 0;
-      // the board rides the same box. It used to be a percentage of the felt, so a
-      // taller felt slid it up under seats that had not moved; now the felt can swing
-      // and the board and the ring move together, or not at all.
-      var board = $('#board');
-      if (board) board.style.top = (ringTop + 0.44 * ringH) + 'px';
       var x = (parseFloat(el.dataset.px) / 100) * fw;
       var y = ringTop + (parseFloat(el.dataset.py) / 100) * ringH;
       // the rail is an ellipse, not a rectangle: a seat that fits the box can still
@@ -515,11 +528,16 @@
       // still fits, so a seat stays where it was designed to sit.
       var art = artFit(fw, fh);
       var fr = felt.getBoundingClientRect();
+      // the review state scales the felt, so a bounding rect is in scaled px while
+      // clientWidth/clientHeight are not. Everything here is measured in the felt's own
+      // space: divide by the scale or the no-go zones shrink while the seats do not.
+      var scale = fw ? (fr.width / fw) : 1;
+      if (!isFinite(scale) || scale <= 0) scale = 1;
       function feltRect(sel) {
         var e = $(sel);
         if (!e) return null;
         var r = e.getBoundingClientRect();
-        return { l: r.left - fr.left, t: r.top - fr.top, r: r.right - fr.left, b: r.bottom - fr.top };
+        return { l: (r.left - fr.left) / scale, t: (r.top - fr.top) / scale, r: (r.right - fr.left) / scale, b: (r.bottom - fr.top) / scale };
       }
       // the pot pill and the board cards are no-draw zones: a seat that can avoid
       // them has to, and the pot is also protected by paint order as a backstop
@@ -535,11 +553,10 @@
       function fits(px, py) {
         return art.rectIn(px - hw, py - ht, hw * 2, hb + ht, pad);
       }
-      // Clamp, never walk. A seat keeps the side of the table it was designed for: it
-      // is pulled in vertically only as far as the rail requires, then slid sideways
-      // only as far as the rail requires at that height. Nothing here is keyed to the
-      // felt's height, so a caption that steals 49px from the felt cannot collapse
-      // three seats onto the middle of the table.
+      // Place the seat at the spot nearest its designed place that is fully legal:
+      // inside the painted rail, and clear of the pot pill and the board cards. The
+      // search is scored by distance from the design, so a seat keeps its side of the
+      // table - what it must not do is land in the middle, or on a number.
       function clampSeat(px, py) {
         py = Math.max(pad + ht, Math.min(fh - pad - hb, py));
         var hTop = art.halfAt(py - ht), hBot = art.halfAt(py + hb);
@@ -549,29 +566,55 @@
         var lo = art.cxArt - room + hw, hi = art.cxArt + room - hw;
         return [Math.max(lo, Math.min(hi, px)), py];
       }
-      var px0 = x;
-      var cl = clampSeat(x, y);
-      if (hits(cl[0], cl[1])) {
-        // the pot and the board cards are no-draw zones. Slide along the same height,
-        // out toward the rail, and take the first spot that is clear of them.
-        var hTop2 = art.halfAt(cl[1] - ht), hBot2 = art.halfAt(cl[1] + hb);
-        var room2 = Math.min(hTop2, hBot2) - 3;
-        var lo2 = art.cxArt - room2 + hw, hi2 = art.cxArt + room2 - hw;
-        // take the clear spot NEAREST the seat's own place, never the first one found:
-        // two seats on the same side would otherwise both land on the same spot
-        var best = cl, bestD = Infinity;
-        for (var k2 = 0; k2 <= 32; k2++) {
-          var cx2 = lo2 + (hi2 - lo2) * k2 / 32;
-          if (!fits(cx2, cl[1]) || hits(cx2, cl[1])) continue;
-          var d2 = Math.abs(cx2 - px0);
-          if (d2 < bestD) { bestD = d2; best = [cx2, cl[1]]; }
+      var base = clampSeat(x, y);
+      // Seats are placed in order and a seat may not overlap one already placed. Two
+      // seats that both slide to "the nearest legal spot" can pick the same one - that
+      // is how two faces end up in one slot - so this makes it impossible instead of
+      // hoping the geometry keeps them apart.
+      var best = base, bestCost = Infinity;
+      for (var dy = -96; dy <= 96; dy += 6) {
+        for (var dx = -96; dx <= 96; dx += 5) {
+          var cx2 = base[0] + dx, cy2 = base[1] + dy;
+          if (cy2 - ht < pad || cy2 + hb > fh - pad) continue;
+          if (!fits(cx2, cy2) || hits(cx2, cy2)) continue;
+          var rc = { l: cx2 - hw, r: cx2 + hw, t: cy2 - ht, b: cy2 + hb };
+          var clashes = 0, worstOverlap = 0;
+          for (var q = 0; q < placedRects.length; q++) {
+            var o = placedRects[q];
+            if (!(rc.r <= o.l + 3 || rc.l >= o.r - 3 || rc.b <= o.t + 3 || rc.t >= o.b - 3)) {
+              clashes++;
+              var ow = Math.min(rc.r, o.r) - Math.max(rc.l, o.l);
+              var oh = Math.min(rc.b, o.b) - Math.max(rc.t, o.t);
+              if (ow * oh > worstOverlap) worstOverlap = ow * oh;
+            }
+          }
+          // a clear spot always wins; if the ring cannot give one, the seat takes the
+          // place with the least overlap rather than stacking on top of another
+          var cost = clashes * 1e6 + worstOverlap * 50 + dx * dx + dy * dy * 1.6;
+          if (cost < bestCost) { bestCost = cost; best = [cx2, cy2]; }
         }
-        cl = best;
       }
+      var cl = best;
+      // the debug channel is the DOM, not window: the harness's evaluate runs in a
+      // different JS world, so a window property set there is a different variable
+      placedRects.push({ l: cl[0] - hw, r: cl[0] + hw, t: cl[1] - ht, b: cl[1] + hb });
       x = cl[0]; y = cl[1];
       el.style.left = x + 'px';
       el.style.top = y + 'px';
     });
+    // two seats drawn at the same coordinates is a distribution bug wearing a layout
+    // costume: say so out loud instead of letting the CSS take the blame
+    var placed = [];
+    Array.prototype.forEach.call(box.children, function (el) {
+      placed.push({ slot: el.dataset.seat, x: Math.round(parseFloat(el.style.left) || 0), y: Math.round(parseFloat(el.style.top) || 0) });
+    });
+    for (var a = 0; a < placed.length; a++) {
+      for (var b2 = a + 1; b2 < placed.length; b2++) {
+        if (Math.abs(placed[a].x - placed[b2].x) < 8 && Math.abs(placed[a].y - placed[b2].y) < 8) {
+          console.warn('fitSeats: slots ' + placed[a].slot + ' and ' + placed[b2].slot + ' share a position', placed[a], placed[b2]);
+        }
+      }
+    }
     settleBadges();
   }
   window.__fitSeats = fitSeats;
@@ -585,10 +628,12 @@
     var fr = felt.getBoundingClientRect();
     var fw = felt.clientWidth, fh = felt.clientHeight;
     var art = artFit(fw, fh);
+    var scale = fw ? (fr.width / fw) : 1;
+    if (!isFinite(scale) || scale <= 0) scale = 1;
     function feltRect(el) {
       if (!el) return null;
       var r = el.getBoundingClientRect();
-      return { l: r.left - fr.left, t: r.top - fr.top, r: r.right - fr.left, b: r.bottom - fr.top };
+      return { l: (r.left - fr.left) / scale, t: (r.top - fr.top) / scale, r: (r.right - fr.left) / scale, b: (r.bottom - fr.top) / scale };
     }
     var pr = feltRect(pot);
     var noGo = [pr, feltRect(cards)].filter(Boolean);
@@ -624,11 +669,27 @@
         cands.push([sx + Math.cos(ang) * (rad + Math.abs(Math.cos(ang)) * bw / 2),
                     sy + Math.sin(ang) * (rad + Math.abs(Math.sin(ang)) * bh / 2)]);
       }
+      // other seats are no-go too: a badge on another player's action pill is the
+      // same defect as a badge on the pot
+      var others = [];
+      Array.prototype.forEach.call(document.querySelectorAll('#seats .seat'), function (o) {
+        if (o === seat) return;
+        var or2 = feltRect(o);
+        if (or2) others.push(or2);
+      });
+      function hitsSeats(r) {
+        for (var s2 = 0; s2 < others.length; s2++) {
+          var o2 = others[s2];
+          if (!(r.r <= o2.l || r.l >= o2.r || r.b <= o2.t || r.t >= o2.b)) return true;
+        }
+        return false;
+      }
       var chosen = null;
       for (var i2 = 0; i2 < cands.length; i2++) {
         var bx = cands[i2][0], by = cands[i2][1];
         if (!art.rectIn(bx - bw / 2, by - bh / 2, bw, bh, 3)) continue;
-        if (hits({ l: bx - bw / 2, t: by - bh / 2, r: bx + bw / 2, b: by + bh / 2 })) continue;
+        var rr = { l: bx - bw / 2, t: by - bh / 2, r: bx + bw / 2, b: by + bh / 2 };
+        if (hits(rr) || hitsSeats(rr)) continue;
         chosen = [bx, by];
         break;
       }
