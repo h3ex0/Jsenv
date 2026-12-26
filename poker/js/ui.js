@@ -296,7 +296,7 @@
     var potBox = $('#pot');
     if (potBox && !potBox.querySelector('.chip')) potBox.insertBefore(chipImg(T.pot, 'pot-chip'), $('#pot-n'));
     $('#street').textContent = streetLabel;
-    $('#t-hand').textContent = 'Hand ' + S.hands;
+    $('#t-hand').textContent = 'إيد ' + C.arNum(S.hands);
     $('#t-blinds').textContent = num(T.sb || SB) + ' / ' + num(T.bb || BB) + (S.mode === 'tour' ? ' · مستوى\u00A0' + C.arNum((S.tour ? S.tour.level : 0) + 1) : '');
   }
 
@@ -827,7 +827,7 @@
     recordHand(info, won, lost);
     var text = C.review(info);
     var net = won - lost;
-    showBanner('<h2>مراجعة الإيد</h2><b>' + (net > 0 ? '+' : '') + num(net) + ' chips net</b><div id="review-duel"></div><div id="review-body"></div>', true);
+    showBanner('<h2>مراجعة الإيد</h2><b>' + (net > 0 ? '+' : '') + num(net) + ' شيب صافي</b><div id="review-duel"></div><div id="review-body"></div>', true);
     var duel = duelInfo();
     var duelBox = $('#review-duel');
     if (duel) {
@@ -1092,6 +1092,7 @@
       hole: C.cardsText(hero.hole),
       board: T.board.length ? C.cardsText(T.board) : '',
       made: mine.name,
+      madeAr: C.handNameAr(mine, hero.hole, T.board),
       net: won - lost,
       won: won > 0,
       byFold: !!T.results.byFold,
@@ -1145,7 +1146,7 @@
         '<div><b>' + won + '</b><span>كسبتها</span></div>' +
         '<div><b>' + (net >= 0 ? '+' : '') + num(net) + '</b><span>شيب</span></div>' +
       '</div>' +
-      (best && best.net > 0 ? '<p class="fine">أحسن إيد: ' + best.hole + ' — ' + best.made + ', +' + num(best.net) + '.</p>' : '') +
+      (best && best.net > 0 ? '<p class="fine">أحسن إيد: ' + best.hole + ' — ' + (best.madeAr || best.made) + '، +' + num(best.net) + '.</p>' : '') +
       '<p class="fine">الإيد الجاية لما تكون جاهز.</p>' +
       '<button type="button" class="wide go" id="b-session-go">الإيد الجاية ›</button>';
     var sheet = document.createElement('div');

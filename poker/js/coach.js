@@ -470,24 +470,26 @@
   }
 
   /* ---------- after the hand ---------- */
+  // the review sentence, in Arabic, naming the hand the Arabic way the panel does
   function review(info) {
     var bits = [];
     var hero = info.hero;
     var mine = describe(hero.hole, info.board);
+    var mineAr = handNameAr(mine, hero.hole, info.board);
     if (info.board && info.board.length >= 5) {
-      bits.push('You held ' + cardsText(hero.hole) + '; your best five was ' + mine.name + '.');
+      bits.push('كنت ماسك ' + cardsText(hero.hole) + '، وأحسن خمسة عندك كانت ' + mineAr + '.');
     } else if (info.board && info.board.length >= 3) {
-      bits.push('You held ' + cardsText(hero.hole) + '; your best five was ' + mine.name + ' when the hand ended.');
+      bits.push('كنت ماسك ' + cardsText(hero.hole) + '، وأحسن خمسة عندك كانت ' + mineAr + ' لما الإيد خلصت.');
     } else {
-      bits.push('You held ' + cardsText(hero.hole) + ' (' + mine.name + '), and the hand ended before the flop.');
+      bits.push('كنت ماسك ' + cardsText(hero.hole) + '، والإيد خلصت قبل الفلوب.');
     }
     if (hero.folded) {
-      bits.push('You folded and gave up your claim to the pot.');
+      bits.push('إنت عملت fold، فسلمت حقك في الـpot.');
     } else if (info.byFold) {
-      bits.push('Everyone else folded, so you took the pot without showing your cards.');
+      bits.push('كل اللي قصادك عملوا fold، فخدت الـpot من غير ما توري كروتك.');
     } else if (info.opponentHole) {
-      var vs = 'You were up against ' + cardsText(info.opponentHole);
-      if (info.board && info.board.length >= 5) vs += ', best five ' + describe(info.opponentHole, info.board).name;
+      var vs = 'كنت قصاد ' + cardsText(info.opponentHole);
+      if (info.board && info.board.length >= 5) vs += '، وأحسن خمسة عنده كانت ' + handNameAr(describe(info.opponentHole, info.board), info.opponentHole, info.board);
       bits.push(vs + '.');
     }
     if (info.tip) bits.push(info.tip);
