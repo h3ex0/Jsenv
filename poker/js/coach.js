@@ -215,6 +215,36 @@
              ar: 'فولد: الإيد دي بتخسر فلوس على المدى الطويل.' }
   };
 
+  var LOSES_AR = [
+    'أي تجميعة معمولة', 'أي زوج أعلى أو أي تجميعة', 'تلاتة أو أعلى', 'ستريت أو أعلى',
+    'فلاش أو أعلى', 'فول هاوس أو أعلى', 'كوادر أو ستريت فلاش', 'ستريت فلاش بس', 'مفيش حاجة'
+  ];
+
+  // the board in Arabic, the same facts the English texture line reports
+  function boardTextureAr(board) {
+    if (!board || board.length < 3) return '';
+    var suits = [0, 0, 0, 0], ranks = {};
+    board.forEach(function (c) {
+      suits[E.suitOf(c)]++;
+      var r = E.rankOf(c);
+      ranks[r] = (ranks[r] || 0) + 1;
+    });
+    var parts = [];
+    var suitMax = Math.max.apply(null, suits);
+    if (suitMax >= 3) parts.push(suitMax + ' كروت من نفس اللون، فالفلاش ممكن');
+    else if (suitMax === 2 && board.length < 5) parts.push('كارتين من نفس اللون، فالفلاش درو ممكن');
+    var paired = Object.keys(ranks).some(function (r) { return ranks[r] >= 2; });
+    if (paired) parts.push('عليه زوج');
+    var rs = board.map(function (c) { return E.rankOf(c); }).sort(function (a, b) { return a - b; });
+    var run = 1, bestRun = 1;
+    for (var i = 1; i < rs.length; i++) {
+      if (rs[i] === rs[i - 1] + 1) { run++; bestRun = Math.max(bestRun, run); } else run = 1;
+    }
+    if (bestRun >= 3) parts.push('الكروت قريبة من بعض، فالستريت ممكن');
+    if (!parts.length) parts.push('مفيش حاجة واضحة');
+    return parts.join('، و');
+  }
+
   // the coach strip speaks Arabic, the details panel keeps the English explanation
   function posAr(p) {
     return { blinds: 'البلاندز', early: 'أول الكراسي', middle: 'وسط الكراسي', late: 'آخر الكراسي' }[p] || 'وسط الكراسي';
@@ -293,7 +323,7 @@
       var pair = hi === lo;
 
       lines.push('معاك ' + cardsText(hole) + '، ' + (pair ? 'pair من إيدك.' : suited ? 'من نفس اللون، فالفلاش أقرب.' : 'من لونين.'));
-      detail.push('Starting-hand score: ' + s + ' of 20. This is a rough guide, not a rule.');
+      detail.push('تقييم الإيد: ' + s + ' من 20. ده دليل تقريبي مش قاعدة.');
 
       if (facingRaise) {
         lines.push((ctx.raiser ? ctx.raiser : 'حد قصادك') + ' raise لـ ' + ctx.currentBet + '. ' + price);
@@ -301,7 +331,7 @@
         if (s >= 12 && !expensive && ctx.canRaise !== false) { action = 'raise'; amount = ctx.minRaiseTo; }
         else if (s >= (expensive ? 14 : 8)) { action = 'call'; }
         else { action = 'fold'; }
-        detail.push('A raise puts more chips at risk. A large raise calls for a stronger starting hand; the raiser may still be bluffing.');
+        detail.push('الـraise بيحط فلوس أكتر في الطريق. الـraise الكبير محتاج إيد أقوى، وممكن يكون bluff.');
       } else if (s >= openFrom) {
         action = 'raise'; amount = Math.round(ctx.bigBlind * (s >= 11 ? 3 : 2.5));
         lines.push('إيد قوية من ' + posAr(pos) + '، ارفع لـ ' + amount + ' بدل ما تعمل call.');
@@ -313,8 +343,8 @@
         action = 'fold'; lines.push('إيد ضعيفة قصاد بيت، fold وحافظ على شيبك.');
       }
       eq = Math.min(0.9, s / 20);
-      detail.push('Chen formula scores starting hands out of 20: pairs, high cards and suited cards score highest.');
-      detail.push('Your position: ' + positionLabel(pos) + '. Acting late means you see what everyone does first.');
+      detail.push('حساب Chen بيدي كل إيد من 20: الـpairs والكروت الكبيرة واللي من نفس اللون بتاخد أعلى درجة.');
+      detail.push('مكانك: ' + posAr(pos) + '. اللي بيتكلم آخر بيشوف كل حاجة قبله.');
     } else {
       var d = describe(hole, board);
       eq = E.equity(hole, board, opps, 260);
@@ -330,24 +360,22 @@
         if (eq > 0.62) { action = 'raise'; amount = Math.round(pot * 0.6); }
         else { action = 'check'; }
       }
-      if (d.cat === 0) detail.push('High card can still beat a lower high-card hand.');
-      detail.push('Loses to: ' + d.loses + '.');
+      if (d.cat === 0) detail.push('الكارت العالي ممكن يكسب كارت عالي أقل منه.');
+      detail.push('بيغلبها: ' + (LOSES_AR[d.cat] || 'أي حاجة أعلى') + '.');
       var tex = boardTexture(board);
-      if (tex) detail.push('The board: ' + tex + '.');
-      var label = madeLabel(hole, board);
-      if (label && d.cat === 1) detail.push('That is ' + label + '.');
-      if (draw) detail.push('You are drawing: ' + draw.text + '.');
-      detail.push('Equity from 260 random run-outs against ' + opps + ' opponent' + (opps > 1 ? 's' : '') + '.');
+      if (tex) detail.push('الـboard: ' + boardTextureAr(board) + '.');
+      if (draw) detail.push('وعندك درو: ' + draw.outs + ' كارت يظبط إيدك، يعني فرصة تقريبية ' + Math.round(draw.chance * 100) + '٪.');
+      detail.push('الـequity محسوبة من 260 توزيع عشوائي للكروت الجاية ضد ' + (opps === 1 ? 'خصم واحد' : opps === 2 ? 'خصمين' : opps + ' خصوم') + '.');
     }
 
     if (action === 'call' && !toCall) action = 'check';
     if (action === 'raise' && ctx.canRaise === false) action = toCall ? (eq >= potOdds ? 'call' : 'fold') : 'check';
     if (action === 'raise' && ctx.minRaiseTo != null) amount = Math.max(ctx.minRaiseTo, Math.min(ctx.maxRaiseTo, amount || ctx.minRaiseTo));
     var verdict = {
-      fold: 'Verdict: fold - this hand does not justify the chips.',
-      call: 'Verdict: call ' + (toCall || '') + ' - the numbers are on your side.',
-      check: 'Verdict: check - do not put money in with a hand that is not ready.',
-      raise: 'Verdict: raise' + (amount ? ' to ' + amount : '') + ' - make them pay to stay.'
+      fold: 'القرار: fold، الإيد دي مش مستاهلة الشيب.',
+      call: 'القرار: call بـ' + (toCall || '') + '، الأرقام في صالحك.',
+      check: 'القرار: check، متحطش فلوس بإيد لسه مش جاهزة.',
+      raise: 'القرار: raise' + (amount ? ' لـ ' + amount : '') + '، خليهم يدفعوا عشان يكملوا.'
     }[action];
 
     if (ctx.street === 'preflop' && ctx.raisedBefore && toCall) {
