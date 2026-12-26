@@ -683,7 +683,7 @@ html, body {
 #replay-body { padding: 4px 0 8px; overflow-x: hidden; }
 .rp-head { color: #e8b44a; font-size: 13px; margin-bottom: 8px; }
 .rp-cards { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: 5px; direction: ltr; }
-.rp-card { opacity: .55; }
+.rp-row .rp-card { opacity: .55; }
 .rp-card.on { opacity: 1; }
 .rp-card.on .card { outline: 2px solid #e8b44a; outline-offset: 1px; }
 .rp-card.empty { opacity: .25; }
