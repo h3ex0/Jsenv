@@ -484,6 +484,12 @@ html, body {
   .seat .nm { font-size: 9px; }
   .seat .st { font-size: 10px; }
 }
+/* on a short phone the coach can grow taller than the space under the table and push
+   the action buttons off the bottom edge; the panel scrolls instead */
+@media (max-height: 760px) {
+  #coach { max-height: 42vh; overflow-y: auto; }
+  #actions { flex: 0 0 auto; }
+}
 @media (max-width: 379px) {
   .seat.tight .tend { display: none; }
 }

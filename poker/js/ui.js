@@ -83,10 +83,9 @@
   var PLACES_SHORT = {
     6: [{ x: 50, y: 88 }, { x: 20, y: 76 }, { x: 14, y: 38 }, { x: 28, y: 21 }, { x: 72, y: 21 }, { x: 86, y: 38 }],
     9: [{ x: 50, y: 92 },
-        { x: 20, y: 20 }, { x: 50, y: 17 }, { x: 80, y: 20 },
+        { x: 11, y: 20 }, { x: 37, y: 18 }, { x: 63, y: 18 }, { x: 89, y: 20 },
         { x: 8, y: 43 }, { x: 92, y: 43 },
-        { x: 12, y: 70 }, { x: 88, y: 70 },
-        { x: 24, y: 89 }]
+        { x: 12, y: 70 }, { x: 88, y: 70 }]
   };
   /* Under 380px the side seats sat on the rail, with the stack and the style tag touching it.
      They move in two points each on those phones only; wider phones keep the table they have. */
@@ -543,7 +542,9 @@
       }
       // the pot pill and the board cards are no-draw zones: a seat that can avoid
       // them has to, and the pot is also protected by paint order as a backstop
-      var noGo = [feltRect('#pot'), feltRect('#cards')].filter(Boolean);
+      // the hero's two cards are a no-draw zone like the pot: a bet amount printed
+      // across the player's own card is the same defect as a number under a badge
+      var noGo = [feltRect('#pot'), feltRect('#cards'), feltRect('#hero-hand')].filter(Boolean);
       function hits(px, py) {
         var g = { l: px - hw, t: py - ht, r: px + hw, b: py + hb };
         for (var i = 0; i < noGo.length; i++) {
@@ -638,7 +639,7 @@
       return { l: (r.left - fr.left) / scale, t: (r.top - fr.top) / scale, r: (r.right - fr.left) / scale, b: (r.bottom - fr.top) / scale };
     }
     var pr = feltRect(pot);
-    var noGo = [pr, feltRect(cards)].filter(Boolean);
+    var noGo = [pr, feltRect(cards), feltRect(document.querySelector('#hero-hand'))].filter(Boolean);
     function hits(a) {
       for (var i = 0; i < noGo.length; i++) {
         var n = noGo[i];
@@ -1411,7 +1412,7 @@
       }
       var pots = (T.results.pots || []).slice();
       if (pots.length > 1) {
-        lines.push('فيه أكتر من بوت في الإيد دي: لاعب دخل بكل اللي معاه، فاللي دفعه هو بس اللي بيتنافس عليه الكل، وأي شيب بعد كده بيتنافس عليه اللي كمّلوا بس.');
+        lines.push('فيه أكتر من بوت: اللي دخل بكل اللي معاه بيتنافس على اللي دفعه بس.');
       }
       pots.forEach(function (pot) {
         var name = pots.length > 1 ? (pot === pots[0] ? 'البوت الأساسي' : 'بوت زيادة') : 'البوت';
