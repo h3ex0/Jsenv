@@ -43,6 +43,10 @@
   var timers = [];
   var lastAdvice = null;
   var lastBot = null;
+  // a signed or formatted number inside an Arabic sentence has to keep its own
+  // left-to-right direction, or the sign jumps to the wrong side of the digits
+  function iso(s) { return '\u2066' + s + '\u2069'; }
+
   var decisions = [];
   var LEAKS_ON = true;    // the leak finder: verified in real play before this was switched on
   var handEq = {};   // his win chance at each street of the hand being played, keyed 0-3
@@ -311,6 +315,8 @@
       el.className = 'seat' + (T.seatCount === 9 ? ' tight' : '') + (p.folded ? ' folded' : '') + (T.actor === i && !T.over ? ' turn' : '') + (isOut ? ' out' : '');
       el.style.left = place.x + '%';
       el.style.top = place.y + '%';
+      el.dataset.px = place.x;
+      el.dataset.py = place.y;
       el.dataset.seat = i;
       el.addEventListener('click', function (evt) { evt.stopPropagation(); openSeatPop(+this.dataset.seat); });
 
@@ -391,7 +397,31 @@
       }
       box.appendChild(el);
     }
+    fitSeats();
   }
+
+  /* The felt is a flex item, so a long coach line or the review squeezes it shorter.
+     A seat placed by percentage then hangs over the rail. Measure each seat's own box
+     and pull it back inside the felt, keeping a real band of felt on every side. */
+  function fitSeats() {
+    var felt = $('#felt');
+    var box = $('#seats');
+    if (!felt || !box) return;
+    var fw = felt.clientWidth, fh = felt.clientHeight;
+    if (!fw || !fh) return;
+    var pad = 6;
+    Array.prototype.forEach.call(box.children, function (el) {
+      var w = el.offsetWidth || 74, h = el.offsetHeight || 60;
+      var mx = w / 2 + pad, my = h / 2 + pad;
+      var x = (parseFloat(el.dataset.px) / 100) * fw;
+      var y = (parseFloat(el.dataset.py) / 100) * fh;
+      x = Math.min(Math.max(x, mx), Math.max(mx, fw - mx));
+      y = Math.min(Math.max(y, my), Math.max(my, fh - my));
+      el.style.left = x + 'px';
+      el.style.top = y + 'px';
+    });
+  }
+  window.__fitSeats = fitSeats;
 
   function actionLabel(a) {
     return { fold: 'FOLD', check: 'CHECK', call: 'CALL', raise: 'RAISE', bet: 'BET', allin: 'ALL IN', sb: 'SB', bb: 'BB' }[a] || a;
@@ -598,14 +628,14 @@
     var pct = pc < 1 ? 'أقل من 1٪' : C.arNum(pc) + '٪';
     var si = streetIndex(T.street);
     if (!T.over && handEq[si] === undefined) handEq[si] = { eq: pc, board: T.board.length, opps: live };
-    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — على أساس إن إيد كل خصم عادية';
+    $('#eq-pct').textContent = 'فرصتك تكسب ' + iso(pct) + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — على أساس إن إيد كل خصم عادية';
     fill.style.width = pc < 1 ? '2px' : Math.max(3, pc) + '%';
     fill.className = pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'low';
     var legal = T.actor === 0 ? T.legal(0) : null;
     if (legal && legal.toCall > 0 && T.board.length >= 3) {
       var need = Math.round(legal.toCall / (T.pot + legal.toCall) * 100);
       odds.hidden = false;
-      odds.textContent = 'الكول محتاج ' + C.arNum(need) + '٪ وإنت عندك ' + pct + ' — ' + (pc > need ? 'كوّن.' : 'ارمي.');
+      odds.textContent = 'الكول محتاج ' + iso(C.arNum(need) + '٪') + ' وإنت عندك ' + iso(pct) + ' — ' + (pc > need ? 'كوّن.' : 'ارمي.');
     } else {
       odds.hidden = true;
     }
@@ -669,6 +699,7 @@
   function showCoach(line, verdict, advice) {
     var lineEl = $('#coach-line');
     lineEl.innerHTML = G.link(line);
+    setTimeout(fitSeats, 0);
     lineEl.dataset.hole = T && T.players[0] && T.players[0].hole.length ? C.cardsText(T.players[0].hole) : '';
     var det = $('#coach-detail');
     var more = $('#coach-more');
@@ -781,8 +812,8 @@
     $('#m-chips').textContent = num(0);
     box.hidden = false;
     var head = box.querySelector('h2'), body = box.querySelector('p'), btn = box.querySelector('#b-rebuy');
-    if (head) head.textContent = 'انتهت البطولة — المركز ' + C.arNum(place);
-    if (body) body.textContent = 'خرجت ومعاك ' + C.arNum(place) + ' من ' + C.arNum(T.seatCount) + '. ' +
+    if (head) head.textContent = 'انتهت البطولة — المركز ' + iso(C.arNum(place));
+    if (body) body.textContent = 'خرجت ومعاك ' + iso(C.arNum(place)) + ' من ' + iso(C.arNum(T.seatCount)) + '. ' +
       (place === 1 ? 'كسبت البطولة كلها.' : 'المرة الجاية حاول تصبر على الإيدين الضعيفة لما البلايندز تعلى.');
     if (btn) btn.textContent = 'بطولة جديدة';
     var last = $('#bust-last');
@@ -827,7 +858,7 @@
     recordHand(info, won, lost);
     var text = C.review(info);
     var net = won - lost;
-    showBanner('<h2>مراجعة الإيد</h2><b>' + (net > 0 ? '+' : '') + num(net) + ' شيب صافي</b><div id="review-duel"></div><div id="review-body"></div>', true);
+    showBanner('<h2>مراجعة الإيد</h2><b>' + iso((net > 0 ? '+' : '') + num(net)) + ' شيب صافي</b><div id="review-duel"></div><div id="review-body"></div>', true);
     var duel = duelInfo();
     var duelBox = $('#review-duel');
     if (duel) {
@@ -855,6 +886,7 @@
     // its last line fade out rather than ending on a hard cut
     markReviewScroll();
     window.addEventListener('resize', markReviewScroll);
+    window.addEventListener('resize', function () { fitSeats(); });
     showCoach(text, '', null);
     S.since = (S.since || 0) + 1;
     var summaryDue = S.since >= 20 && S.history.length >= 20;
@@ -1007,8 +1039,8 @@
   function goalLine() {
     if (!S.goals) return '';
     var g = S.goals, target = 3;
-    if (g.showdowns < target) return 'هدف الجلسة: 3 مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من ' + C.arNum(target) + '. كمّل لحد ما تشوف كروت حد قصادك.';
-    if (g.wins < target) return 'هدف الجلسة: 3 إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من ' + C.arNum(target) + '.';
+    if (g.showdowns < target) return 'هدف الجلسة: 3 مواجهات مكشوفة — وصلت ' + iso(C.arNum(g.showdowns)) + ' من ' + iso(C.arNum(target)) + '. كمّل لحد ما تشوف كروت حد قصادك.';
+    if (g.wins < target) return 'هدف الجلسة: 3 إيدات تكسبها — كسبت ' + iso(C.arNum(g.wins)) + ' من ' + iso(C.arNum(target)) + '.';
     return 'خلصت أهداف الجلسة (' + C.arNum(g.showdowns) + ' مواجهات، ' + C.arNum(g.wins) + ' كسبت). الهدف الجديد: 3 مواجهات كمان.';
   }
 
@@ -1146,7 +1178,7 @@
         '<div><b>' + won + '</b><span>كسبتها</span></div>' +
         '<div><b>' + (net >= 0 ? '+' : '') + num(net) + '</b><span>شيب</span></div>' +
       '</div>' +
-      (best && best.net > 0 ? '<p class="fine">أحسن إيد: ' + best.hole + ' — ' + (best.madeAr || best.made) + '، +' + num(best.net) + '.</p>' : '') +
+      (best && best.net > 0 ? '<p class="fine">أحسن إيد: ' + best.hole + ' — ' + (best.madeAr || best.made) + '، ' + iso('+' + num(best.net)) + '.</p>' : '') +
       '<p class="fine">الإيد الجاية لما تكون جاهز.</p>' +
       '<button type="button" class="wide go" id="b-session-go">الإيد الجاية ›</button>';
     var sheet = document.createElement('div');

@@ -313,7 +313,7 @@
     var action = 'check', amount = 0, eq = 0;
     var callPot = ctx.callPot == null ? pot : ctx.callPot;
     var potOdds = toCall > 0 ? toCall / (callPot + toCall) : 0;
-    var price = toCall > 0 ? 'الـcall محتاج ' + toCall + ' شيب. الـpot odds: ' + Math.round(potOdds * 100) + '٪ يعني محتاج تكسب بنسبة زي دي عشان الكول يبقى صح.' : '';
+    var price = toCall > 0 ? 'الـcall محتاج ' + iso(toCall) + ' شيب. الـpot odds: ' + iso(Math.round(potOdds * 100) + '٪') + ' يعني محتاج تكسب بنسبة زي دي عشان الكول يبقى صح.' : '';
 
     if (ctx.street === 'preflop') {
       var hi = Math.max(E.rankOf(hole[0]), E.rankOf(hole[1]));
@@ -326,10 +326,10 @@
       var pair = hi === lo;
 
       lines.push('معاك ' + cardsText(hole) + '، ' + (pair ? 'pair من إيدك.' : suited ? 'من نفس اللون، فالفلاش أقرب.' : 'من لونين.'));
-      detail.push('تقييم الإيد: ' + s + ' من 20. ده دليل تقريبي مش قاعدة.');
+      detail.push('تقييم الإيد: ' + iso(s) + ' من 20. ده دليل تقريبي مش قاعدة.');
 
       if (facingRaise) {
-        lines.push((ctx.raiser ? ctx.raiser : 'حد قصادك') + ' raise لـ ' + ctx.currentBet + '. ' + price);
+        lines.push((ctx.raiser ? ctx.raiser : 'حد قصادك') + ' raise لـ ' + iso(ctx.currentBet) + '. ' + price);
         var expensive = toCall >= ctx.stack * 0.25 || ctx.currentBet >= ctx.bigBlind * 8;
         if (s >= 12 && !expensive && ctx.canRaise !== false) { action = 'raise'; amount = ctx.minRaiseTo; }
         else if (s >= (expensive ? 14 : 8)) { action = 'call'; }
@@ -337,7 +337,7 @@
         detail.push('الـraise بيحط فلوس أكتر في الطريق. الـraise الكبير محتاج إيد أقوى، وممكن يكون bluff.');
       } else if (s >= openFrom) {
         action = 'raise'; amount = Math.round(ctx.bigBlind * (s >= 11 ? 3 : 2.5));
-        lines.push('إيد قوية من ' + posAr(pos) + '، ارفع لـ ' + amount + ' بدل ما تعمل call.');
+        lines.push('إيد قوية من ' + posAr(pos) + '، ارفع لـ ' + iso(amount) + ' بدل ما تعمل call.');
       } else if (s >= openFrom - 2 && (pos === 'late' || pos === 'blinds')) {
         action = 'call'; lines.push('إيد متوسطة، ورخيصة تشوف فلوب من ' + posAr(pos) + '.');
       } else if (toCall === 0) {
@@ -355,7 +355,7 @@
       lines.push('معاك ' + handNameAr(d, hole, board) + '.');
       if (draw) lines.push('وعندك درو لسه ممكن يتحسن على الكارت الجاي.');
       if (toCall > 0) {
-        lines.push(price + ' فرصتك تكسب ضد ' + (opps === 1 ? 'خصم واحد' : opps === 2 ? 'خصمين' : opps + ' خصوم') + ': ' + Math.round(eq * 100) + '٪.');
+        lines.push(price + ' فرصتك تكسب ضد ' + (opps === 1 ? 'خصم واحد' : opps === 2 ? 'خصمين' : iso(opps) + ' خصوم') + ': ' + iso(Math.round(eq * 100) + '٪') + '.');
         if (eq > 0.72) { action = 'raise'; amount = Math.round(pot * 0.7); }
         else if (eq >= potOdds + 0.06) { action = 'call'; }
         else { action = 'fold'; }
@@ -367,8 +367,8 @@
       detail.push('بيغلبها: ' + (LOSES_AR[d.cat] || 'أي حاجة أعلى') + '.');
       var tex = boardTexture(board);
       if (tex) detail.push('الـboard: ' + boardTextureAr(board) + '.');
-      if (draw) detail.push('وعندك درو: ' + draw.outs + ' كارت يظبط إيدك، يعني فرصة تقريبية ' + Math.round(draw.chance * 100) + '٪.');
-      detail.push('الـequity محسوبة من 260 توزيع عشوائي للكروت الجاية ضد ' + (opps === 1 ? 'خصم واحد' : opps === 2 ? 'خصمين' : opps + ' خصوم') + '.');
+      if (draw) detail.push('وعندك درو: ' + iso(draw.outs) + ' كارت يظبط إيدك، يعني فرصة تقريبية ' + iso(Math.round(draw.chance * 100) + '٪') + '.');
+      detail.push('الـequity محسوبة من 260 توزيع عشوائي للكروت الجاية ضد ' + (opps === 1 ? 'خصم واحد' : opps === 2 ? 'خصمين' : iso(opps) + ' خصوم') + '.');
     }
 
     if (action === 'call' && !toCall) action = 'check';
@@ -376,9 +376,9 @@
     if (action === 'raise' && ctx.minRaiseTo != null) amount = Math.max(ctx.minRaiseTo, Math.min(ctx.maxRaiseTo, amount || ctx.minRaiseTo));
     var verdict = {
       fold: 'القرار: fold، الإيد دي مش مستاهلة الشيب.',
-      call: 'القرار: call بـ' + (toCall || '') + '، الأرقام في صالحك.',
+      call: 'القرار: call بـ' + iso(toCall || '') + '، الأرقام في صالحك.',
       check: 'القرار: check، متحطش فلوس بإيد لسه مش جاهزة.',
-      raise: 'القرار: raise' + (amount ? ' لـ ' + amount : '') + '، خليهم يدفعوا عشان يكملوا.'
+      raise: 'القرار: raise' + (amount ? ' لـ ' + iso(amount) : '') + '، خليهم يدفعوا عشان يكملوا.'
     }[action];
 
     if (ctx.street === 'preflop' && ctx.raisedBefore && toCall) {
@@ -415,6 +415,9 @@
   // Western digits on purpose: Arabic-Indic 5 (٥) is a circle and reads as a zero,
   // and every number on the table - pot, stacks, blinds - is written the Western way
   function arNum(n) { return String(Math.round(n || 0)); }
+  // numbers inside Arabic sentences keep their own direction, so a sign or a
+  // thousands separator never lands on the wrong side
+  function iso(s) { return '\u2066' + s + '\u2069'; }
   var CAT_AR = ['كارت عالي', 'زوج', 'زوجين', 'تلاتة', 'ستريت', 'فلاش', 'فول هاوس', 'كوادر', 'ستريت فلاش'];
   function describeArabic(made) { return HAND_AR[made.cat] || ''; }
 
