@@ -418,16 +418,50 @@
         if (window.getComputedStyle(c).position === 'absolute') return;
         if (c.offsetWidth > w) w = c.offsetWidth;
       });
-      var mx = w / 2 + pad, my = h / 2 + pad;
+      // the dealer button hangs off the top-left corner of the portrait, outside the
+      // seat's own box, so it needs its own clearance or it ends up on the rail
+      var db = el.querySelector('.dbtn');
+      var topExtra = db ? 12 : 0, sideExtra = db ? 8 : 0;
+      var mx = w / 2 + pad + sideExtra, my = h / 2 + pad;
       var x = (parseFloat(el.dataset.px) / 100) * fw;
       var y = (parseFloat(el.dataset.py) / 100) * fh;
       x = Math.min(Math.max(x, mx), Math.max(mx, fw - mx));
-      y = Math.min(Math.max(y, my), Math.max(my, fh - my));
+      y = Math.min(Math.max(y, my + topExtra), Math.max(my + topExtra, fh - my));
       el.style.left = x + 'px';
       el.style.top = y + 'px';
     });
   }
   window.__fitSeats = fitSeats;
+
+  /* The document is lang="en", so an Arabic sentence lays out left to right and reads
+     backwards. Anything whose own text is Arabic gets dir="rtl"; elements that carry
+     their own dir keep it, and the card rows and number runs keep their ltr. */
+  var ARABIC = /[\u0600-\u06FF]/;
+  function fixArabicDir() {
+    var els = document.querySelectorAll('#app *, #top *');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.getAttribute('dir')) continue;
+      var t = '';
+      for (var j = 0; j < el.childNodes.length; j++) {
+        if (el.childNodes[j].nodeType === 3) t += el.childNodes[j].textContent;
+      }
+      if (!ARABIC.test(t)) continue;
+      if (window.getComputedStyle(el).direction === 'rtl') continue;
+      el.setAttribute('dir', 'rtl');
+    }
+  }
+  window.__fixArabicDir = fixArabicDir;
+  (function watchArabic() {
+    if (!window.MutationObserver) return;
+    var queued = false;
+    var obs = new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      (window.requestAnimationFrame || window.setTimeout)(function () { queued = false; fixArabicDir(); });
+    });
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  })();
 
   function actionLabel(a) {
     return { fold: 'FOLD', check: 'CHECK', call: 'CALL', raise: 'RAISE', bet: 'BET', allin: 'ALL IN', sb: 'SB', bb: 'BB' }[a] || a;
@@ -1805,6 +1839,10 @@
     for (var ti = 1; ti < P.T.seatCount; ti++) P.T.players[ti].stack = P.S.tour.stacks[ti] || 0;
     var bstart = document.querySelector('#b-start');
     if (bstart) bstart.textContent = 'كمّل البطولة';
+    // coming back to a live tournament: say where he stands, not a generic welcome
+    P.showCoach('بطولتك لسه شغالة: مستوى ' + iso(C.arNum((P.S.tour.level || 0) + 1)) + '، والـblinds ' +
+      iso(C.arNum(lv.sb)) + ' / ' + iso(C.arNum(lv.bb)) + '، ومعاك ' + iso(C.arNum(P.S.tour.hero)) +
+      ' شيب. كمّل لما تحب.', null, null);
   }
   P.render();
   if (P.S.mode === 'tour' && P.S.tour && P.S.tour.hero <= 0) {
