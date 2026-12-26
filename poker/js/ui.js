@@ -83,8 +83,10 @@
   var PLACES_SHORT = {
     6: [{ x: 50, y: 88 }, { x: 20, y: 76 }, { x: 14, y: 38 }, { x: 28, y: 21 }, { x: 72, y: 21 }, { x: 86, y: 38 }],
     9: [{ x: 50, y: 92 },
-        { x: 11, y: 21 }, { x: 37, y: 21 }, { x: 63, y: 21 }, { x: 89, y: 21 },
-        { x: 10, y: 42 }, { x: 90, y: 42 }, { x: 10, y: 72 }, { x: 90, y: 72 }]
+        { x: 20, y: 20 }, { x: 50, y: 17 }, { x: 80, y: 20 },
+        { x: 8, y: 43 }, { x: 92, y: 43 },
+        { x: 12, y: 70 }, { x: 88, y: 70 },
+        { x: 24, y: 89 }]
   };
   /* Under 380px the side seats sat on the rail, with the stack and the style tag touching it.
      They move in two points each on those phones only; wider phones keep the table they have. */

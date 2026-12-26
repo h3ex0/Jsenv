@@ -628,6 +628,17 @@ html, body {
   #app:has(#banner:not([hidden])) .card.hero .s { font-size: 12px; }
   #app:has(#banner:not([hidden])) #hero-hand .hero-tag { font-size: 10px; gap: 4px; }
   #app:has(#banner:not([hidden])) #hero-hand .hero-tag b { font-size: 11px; }
+  /* In the review the felt is 44vh, which cannot hold a nine-seat ring at full size:
+     eight 75px boxes need 600px of ring and there is 300. The review is a reading
+     screen - the stacks and the cards are in the text - so a seat shrinks to who and
+     where, and the ring fits without two seats landing on each other. */
+  #app:has(#banner:not([hidden])) .seat.tight .st,
+  #app:has(#banner:not([hidden])) .seat.tight .mini-cards,
+  #app:has(#banner:not([hidden])) .seat.tight .pact,
+  #app:has(#banner:not([hidden])) .seat.tight .tend,
+  #app:has(#banner:not([hidden])) .seat.tight .bet { display: none; }
+  #app:has(#banner:not([hidden])) .seat.tight { row-gap: 0; }
+  #app:has(#banner:not([hidden])) .seat.tight .nm { font-size: 9px; }
   /* the review is a reading screen: the text has to fit its box, so it tightens here */
   #app:has(#banner:not([hidden])) #review-body p { font-size: 12.5px; line-height: 1.45; padding-block: 2px; }
   /* the body scrolls (315px of text in a 187px window at 360), so the bottom edge has
