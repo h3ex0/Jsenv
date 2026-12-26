@@ -256,8 +256,12 @@
     return { blinds: 'the blinds', early: 'early position', middle: 'middle position', late: 'late position' }[p] || 'middle position';
   }
 
+  // two cards are a left-to-right run: "K♥ 9♠". Inside an Arabic sentence the bidi
+  // algorithm would otherwise reorder them, and he would read a hand he does not hold,
+  // so the run is wrapped in a left-to-right isolate (U+2066 ... U+2069).
   function cardsText(cards) {
-    return cards.map(function (c) { return RANK_SHORT[E.rankOf(c)] + SUIT_SYM[E.suitOf(c)]; }).join(' ');
+    var t = cards.map(function (c) { return RANK_SHORT[E.rankOf(c)] + SUIT_SYM[E.suitOf(c)]; }).join(' ');
+    return t ? '\u2066' + t + '\u2069' : t;
   }
 
   function drawInfo(hole, board) {
