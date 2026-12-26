@@ -205,13 +205,13 @@
   }
 
   var TIER = {
-    raise: { label: 'Premium - raise it', short: 'RAISE', why: 'strong enough to put money in first',
+    raise: { label: 'قوية: ارفعها', short: 'RAISE', why: 'قوية كفاية تحط فلوس فيها الأول',
              ar: 'إيد قوية: ارفعها، وده معناه إنك تحط فلوس فيها الأول.' },
-    call: { label: 'Playable - call it', short: 'CALL', why: 'worth seeing a flop if the price is right',
+    call: { label: 'تنفع: call', short: 'CALL', why: 'تستاهل تشوف فلوب لو السعر مناسب',
              ar: 'إيد تنفع: كول لو السعر رخيص، بس متزودش بنفسك.' },
-    marginal: { label: 'Cheap only - late position', short: 'CHEAP', why: 'only worth it when it costs little and you act late',
+    marginal: { label: 'رخيصة بس، ومن الآخر', short: 'CHEAP', why: 'تنفع لو التكلفة قليلة وانت بتتكلم آخر',
              ar: 'رخيصة بس: تنفع لو التكلفة قليلة وانت بتتكلم في الآخر.' },
-    fold: { label: 'Fold it', short: 'FOLD', why: 'loses money in the long run',
+    fold: { label: 'fold', short: 'FOLD', why: 'بتخسر فلوس على المدى الطويل',
              ar: 'فولد: الإيد دي بتخسر فلوس على المدى الطويل.' }
   };
 

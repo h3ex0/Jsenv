@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=66">
+<link rel="stylesheet" href="style.css?v=69">
 </head>
 <body>
 <div id="app">
@@ -14,7 +14,7 @@
   <header id="top">
     <a id="hub" href="../index.html" aria-label="Back to the hub">‹</a>
     <div id="top-mid"><b id="t-blinds" dir="ltr">10 / 20</b><span id="t-hand">Hand 0</span></div>
-    <button id="b-chart" type="button">📊 Dashboard</button>
+    <button id="b-chart" type="button">📊 لوحتك</button>
     <button id="b-menu" type="button" aria-label="Settings">☰</button>
   </header>
 
@@ -30,11 +30,11 @@
     </div>
   </main>
 
-  <aside id="hand-panel" aria-label="Your hand and review">
+  <aside id="hand-panel" aria-label="إيدك and review">
     <div class="hand-readout">
-      <h2>Your hand</h2>
+      <h2>إيدك</h2>
       <div id="hand-readout-cards"></div>
-      <p id="hand-readout-name">No cards dealt yet.</p>
+      <p id="hand-readout-name">لسه مفيش كروت</p>
       <p id="hand-readout-stack"></p>
     </div>
     <div id="banner" hidden></div>
@@ -42,8 +42,8 @@
 
   <section id="coach" aria-live="polite">
     <button id="coach-main" type="button">
-      <span id="coach-title">COACH</span>
-      <span id="coach-line">Dealing…</span>
+      <span id="coach-title">الكوتش</span>
+      <span id="coach-line">بينزل الكروت…</span>
       <span id="coach-rank" dir="rtl" hidden></span>
       <span id="coach-draw" dir="rtl" hidden></span>
       <span id="coach-five" dir="rtl" hidden></span>
@@ -68,14 +68,14 @@
       <div id="rp-hint">—</div>
       <input id="rp-slider" type="range" min="0" max="100" value="0" step="1">
       <div class="rp-presets">
-        <button type="button" data-preset="min">Min</button>
-        <button type="button" data-preset="half">½ pot</button>
-        <button type="button" data-preset="pot">Pot</button>
+        <button type="button" data-preset="min">أقل</button>
+        <button type="button" data-preset="half">½ البوت</button>
+        <button type="button" data-preset="pot">البوت</button>
         <button type="button" data-preset="allin">All in</button>
       </div>
       <div class="rp-btns">
-        <button type="button" id="rp-cancel" class="ghost">Cancel</button>
-        <button type="button" id="rp-ok" class="go">Confirm</button>
+        <button type="button" id="rp-cancel" class="ghost">إلغاء</button>
+        <button type="button" id="rp-ok" class="go">تم</button>
       </div>
     </div>
   </div>
@@ -83,13 +83,13 @@
   <div id="sheet-chart" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>Dashboard</h2>
+        <h2>لوحتك</h2>
         <button type="button" class="x" data-close="sheet-chart">✕</button>
       </div>
       <div class="tabs">
-        <button type="button" data-tab="chart" class="on">Starting hands</button>
-        <button type="button" data-tab="hands">My hands</button>
-        <button type="button" data-tab="combos">Hands</button>
+        <button type="button" data-tab="chart" class="on">إيدين البداية</button>
+        <button type="button" data-tab="hands">إيديني</button>
+        <button type="button" data-tab="combos">التجميعات</button>
       </div>
       <p id="goal-line" dir="rtl"></p>
       <div id="tab-chart">
@@ -104,7 +104,7 @@
         <div id="chart-grid"></div>
         <div id="chart-readout">
           <div id="chart-cards"></div>
-          <div id="chart-note">Tap any hand to see where it ranks and why.</div>
+          <div id="chart-note">دوس على أي إيد تشوف ترتيبها وليه.</div>
         </div>
       </div>
       <div id="tab-hands" hidden>
@@ -122,20 +122,20 @@
   <div id="sheet-menu" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>Table</h2>
+        <h2>الطاولة</h2>
         <button type="button" class="x" data-close="sheet-menu">✕</button>
       </div>
-      <div class="menu-row"><span>Players</span>
+      <div class="menu-row"><span>اللاعبين</span>
         <div class="seg"><button type="button" data-seats="6">6</button><button type="button" data-seats="9">9</button></div>
       </div>
-      <div class="menu-row"><span>Your chips</span><b id="m-chips">0</b></div>
-      <div class="menu-row"><span>Hands played</span><b id="m-hands">0</b></div>
-      <button type="button" id="m-tour" class="wide">Tournament · بطولة 6 لاعبين 🏆</button>
-      <button type="button" id="m-drill" class="wide">Drill mode · تدرّب على قرار 🎯</button>
-      <button type="button" id="m-guide" class="wide">Guide: read your hand 📖</button>
-      <button type="button" id="m-help" class="wide">How to play</button>
-      <button type="button" id="m-reset" class="wide ghost">Start over</button>
-      <p class="fine">Play chips only. Nothing to buy, nothing to cash out. If you run out you get a free stack.</p>
+      <div class="menu-row"><span>شيبك</span><b id="m-chips">0</b></div>
+      <div class="menu-row"><span>إيدين لعبتها</span><b id="m-hands">0</b></div>
+      <button type="button" id="m-tour" class="wide">بطولة · 6 لاعبين 🏆</button>
+      <button type="button" id="m-drill" class="wide">تدرّب على قرار</button>
+      <button type="button" id="m-guide" class="wide">اقرا إيدك</button>
+      <button type="button" id="m-help" class="wide">إزاي تلعب</button>
+      <button type="button" id="m-reset" class="wide ghost">ابدأ من جديد</button>
+      <p class="fine">شيب لعب بس. مفيش شرا ومفيش كاش. لو خلصوا هتاخد ستاك جديد ببلاش.</p>
     </div>
   </div>
 
@@ -149,7 +149,7 @@
   <div id="sheet-drill" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>Drill · قرار واحد</h2>
+        <h2>تدرّب · قرار واحد</h2>
         <button type="button" class="x" data-close="sheet-drill">✕</button>
       </div>
       <div id="drill-body" dir="rtl"></div>
@@ -159,7 +159,7 @@
   <div id="sheet-replay" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>Hand replayer · شوف الإيد تاني</h2>
+        <h2>شوف الإيد تاني</h2>
         <button type="button" class="x" data-close="sheet-replay">✕</button>
       </div>
       <div id="replay-body" dir="rtl"></div>
@@ -169,7 +169,7 @@
   <div id="sheet-guide" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>Guide · اقرا إيدك</h2>
+        <h2>اقرا إيدك</h2>
         <button type="button" class="x" data-close="sheet-guide">✕</button>
       </div>
       <p class="fine" dir="rtl">أمثلة بكروت حقيقية. دوس على أي مثال عشان تشوفه بيتلعب كارت كارت.</p>
@@ -180,15 +180,15 @@
   <div id="sheet-help" class="sheet" hidden>
     <div class="sheet-in">
       <div class="sheet-head">
-        <h2>How to play</h2>
+        <h2>إزاي تلعب</h2>
         <button type="button" class="x" data-close="sheet-help">✕</button>
       </div>
       <div class="help">
-        <p><b>Your cards:</b> two face down, then five shared cards arrive in three stages. Your hand is the best five cards you can make from all seven.</p>
-        <p><b>Hands, strongest first:</b> straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair, high card.</p>
-        <p><b>The actions:</b> fold (give up the hand), check (stay in for free), call (match the bet), raise (increase it).</p>
-        <p><b>Blinds:</b> the two players left of the dealer post chips before any cards, so there is always something to win. The dealer moves one seat every hand.</p>
-        <p><b>Pot odds:</b> if it costs 50 to call and the pot is 200, you only need to win 20% of the time for the call to be right. The coach does that maths for you.</p>
+        <p><b>كروتك:</b> كارتين مقفولين، وبعدين 5 كروت مشتركة بتنزل على 3 مراحل. إيدك هي أحسن 5 كروت تعملهم من السبعة.</p>
+        <p><b>التجمعات من الأقوى للأضعف:</b> straight flush، four of a kind، full house، flush، straight، three of a kind، two pair، one pair، high card.</p>
+        <p><b>الحركات:</b> fold (تسيب الإيد)، check (تكمل ببلاش)، call (تدفع نفس البيت)، raise (تزوّد البيت).</p>
+        <p><b>الـblinds:</b> اللاعبين اللي على شمال الديلر بيحطوا شيب قبل ما الكروت تنزل، فدايماً فيه حاجة تتكسب. الديلر بيتحرك كرسي كل إيد.</p>
+        <p><b>الـpot odds:</b> لو الـcall تكلفته 50 والـpot فيه 200، محتاج تكسب 20٪ من المرات عشان الـcall يبقى صح. الكوتش بيحسبها لك.</p>
       </div>
     </div>
   </div>
@@ -196,17 +196,17 @@
   <div id="sheet-start" class="sheet" hidden>
     <div class="sheet-in center">
       <h2>Texas Hold'em</h2>
-      <p class="fine">Play chips only. The coach sits with you the whole time and explains every term - tap any word you do not know.</p>
-      <p class="fine">Nothing starts on its own: every hand waits for you.</p>
-      <button type="button" id="b-start" class="wide go">Start playing</button>
-      <button type="button" id="b-start-help" class="wide ghost">How to play</button>
+      <p class="fine">شيب لعب بس. الكوتش قاعد معاك طول الوقت وبيشرح كل مصطلح. دوس على أي كلمة مش عارفها.</p>
+      <p class="fine">مفيش إيد بتبدأ لوحدها: كل إيد مستنياك.</p>
+      <button type="button" id="b-start" class="wide go">ابدأ اللعب</button>
+      <button type="button" id="b-start-help" class="wide ghost">إزاي تلعب</button>
     </div>
   </div>
 
   <div id="term-pop" class="sheet" hidden>
     <div class="sheet-in small">
       <div class="sheet-head">
-        <h2 id="term-title">Term</h2>
+        <h2 id="term-title">مصطلح</h2>
         <button type="button" class="x" data-close="term-pop">✕</button>
       </div>
       <p id="term-body" dir="rtl"></p>
@@ -215,21 +215,21 @@
 
   <div id="sheet-bust" class="sheet" hidden>
     <div class="sheet-in center">
-      <h2>Out of chips</h2>
-      <p class="fine">No problem - these are play chips. Take a fresh stack and keep going.</p>
+      <h2>الشيب خلص</h2>
+      <p class="fine">مفيش مشكلة، دي شيب لعب. خد ستاك جديد وكمّل.</p>
       <p class="fine" id="bust-last" hidden></p>
-      <button type="button" id="b-rebuy" class="wide go">Take 2,000 chips</button>
+      <button type="button" id="b-rebuy" class="wide go">خد 2,000 شيب</button>
     </div>
   </div>
 
 </div>
 
-<script src="js/glossary.js?v=66"></script>
-<script src="js/guide.js?v=66"></script>
-<script src="js/drill.js?v=66"></script>
-<script src="js/engine.js?v=66"></script>
-<script src="js/coach.js?v=66"></script>
-<script src="js/ai.js?v=66"></script>
-<script src="js/ui.js?v=66"></script>
+<script src="js/glossary.js?v=69"></script>
+<script src="js/guide.js?v=69"></script>
+<script src="js/drill.js?v=69"></script>
+<script src="js/engine.js?v=69"></script>
+<script src="js/coach.js?v=69"></script>
+<script src="js/ai.js?v=69"></script>
+<script src="js/ui.js?v=69"></script>
 </body>
 </html>

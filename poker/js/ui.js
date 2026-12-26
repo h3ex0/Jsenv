@@ -445,7 +445,7 @@
     cards.replaceChildren();
     p.hole.forEach(function (c) { cards.appendChild(cardEl(c, 'sm')); });
     $('#hand-readout-name').textContent = p.hole.length ? C.describe(p.hole, T.board).name : 'No cards dealt yet.';
-    $('#hand-readout-stack').textContent = num(p.stack) + ' chips in your stack';
+    $('#hand-readout-stack').textContent = num(p.stack) + ' شيب في ستاكك';
   }
 
   // Where his hand sits on the ladder, right now, in plain Arabic.
@@ -827,7 +827,7 @@
     recordHand(info, won, lost);
     var text = C.review(info);
     var net = won - lost;
-    showBanner('<h2>Hand review</h2><b>' + (net > 0 ? '+' : '') + num(net) + ' chips net</b><div id="review-duel"></div><div id="review-body"></div>', true);
+    showBanner('<h2>مراجعة الإيد</h2><b>' + (net > 0 ? '+' : '') + num(net) + ' chips net</b><div id="review-duel"></div><div id="review-body"></div>', true);
     var duel = duelInfo();
     var duelBox = $('#review-duel');
     if (duel) {
@@ -863,7 +863,7 @@
     var next = document.createElement('button');
     next.type = 'button';
     next.className = 'banner-next';
-    next.textContent = S.chips < BB ? 'Continue to free chips' : 'Next hand ›';
+    next.textContent = S.chips < BB ? 'كمّل وخد شيب ببلاش' : 'الإيد الجاية ›';
     next.addEventListener('click', function (ev) {
       ev.stopPropagation();
       if (!T || !T.over) return;
@@ -1114,10 +1114,10 @@
     var last = decisions[decisions.length - 1];
     if (!last || !last.advice) return '';
     if (last.advice === 'fold' && last.action === 'call' && lost > 0) {
-      return 'The coach liked a fold there - no harm done, it is all percentages.';
+      return 'الكوتش كان هيقولك fold هنا، ومفيش مشكلة. كلها نسب.';
     }
     if (last.advice === 'raise' && last.action !== 'raise' && won > 0) {
-      return 'That hand was worth a raise, and you took the pot anyway.';
+      return 'الإيد دي كانت تستاهل raise، وخدت الـpot برضه.';
     }
     return '';
   }
@@ -1139,15 +1139,15 @@
     var box = document.createElement('div');
     box.className = 'sheet-in center';
     box.innerHTML =
-      '<h2>Session so far</h2>' +
+      '<h2>الجلسة لحد دلوقتي</h2>' +
       '<div class="sum-grid">' +
-        '<div><b>' + h.length + '</b><span>' + (h.length === 1 ? 'hand' : 'hands') + '</span></div>' +
-        '<div><b>' + won + '</b><span>won</span></div>' +
-        '<div><b>' + (net >= 0 ? '+' : '') + num(net) + '</b><span>chips</span></div>' +
+        '<div><b>' + h.length + '</b><span>' + (h.length === 1 ? 'إيد' : 'إيدين') + '</span></div>' +
+        '<div><b>' + won + '</b><span>كسبتها</span></div>' +
+        '<div><b>' + (net >= 0 ? '+' : '') + num(net) + '</b><span>شيب</span></div>' +
       '</div>' +
-      (best && best.net > 0 ? '<p class="fine">Best hand: ' + best.hole + ' — ' + best.made + ', +' + num(best.net) + '.</p>' : '') +
-      '<p class="fine">Next hand when you are ready.</p>' +
-      '<button type="button" class="wide go" id="b-session-go">Next hand ›</button>';
+      (best && best.net > 0 ? '<p class="fine">أحسن إيد: ' + best.hole + ' — ' + best.made + ', +' + num(best.net) + '.</p>' : '') +
+      '<p class="fine">الإيد الجاية لما تكون جاهز.</p>' +
+      '<button type="button" class="wide go" id="b-session-go">الإيد الجاية ›</button>';
     var sheet = document.createElement('div');
     sheet.className = 'sheet';
     sheet.id = 'sheet-session';
@@ -1431,13 +1431,13 @@
     var list = $('#hands-list'), sum = $('#hands-summary');
     var h = P.S.history || [];
     if (!h.length) {
-      sum.textContent = 'No hands yet. Play one and it lands here.';
+      sum.textContent = 'لسه مفيش إيدين. العب إيد وهتلاقيها هنا.';
       list.innerHTML = '';
       return;
     }
     var won = h.filter(function (r) { return r.won; }).length;
     var net = h.reduce(function (a, r) { return a + r.net; }, 0);
-    sum.textContent = h.length + (h.length === 1 ? ' hand, ' : ' hands, ') + won + ' won, net '
+    sum.textContent = h.length + (h.length === 1 ? ' إيد، ' : ' إيدين، ') + won + ' كسبتها، الصافي '
       + (net >= 0 ? '+' : '') + P.num(net) + ' chips.';
     list.innerHTML = h.map(function (r) {
       return '<div class="hrow ' + (r.won ? 'up' : 'down') + '">' +
@@ -1654,7 +1654,7 @@
     k.appendChild(shared);
     var duel = document.createElement('div');
     duel.className = 'kicker-duel';
-    [['Kh As', 'Player 1 · Ace kicker', true], ['Kd Js', 'Player 2 · Queen kicker', false]].forEach(function (side) {
+    [['Kh As', 'لاعب 1 · كيكر آس', true], ['Kd Js', 'لاعب 2 · كيكر كوين', false]].forEach(function (side) {
       var box = document.createElement('div');
       box.className = 'kicker-side' + (side[2] ? ' win' : '');
       var cs = document.createElement('div');
@@ -1685,7 +1685,7 @@
 
     var legend = $('#chart-legend');
     legend.innerHTML = '';
-    [['raise', 'Premium - raise'], ['call', 'Playable - call'], ['marginal', 'Cheap only'], ['fold', 'Fold']].forEach(function (pair) {
+    [['raise', 'قوية: raise'], ['call', 'تنفع: call'], ['marginal', 'رخيصة بس'], ['fold', 'fold']].forEach(function (pair) {
       var s = document.createElement('span');
       s.innerHTML = '<i style="background:' + colorOf(pair[0]) + '"></i>' + pair[1];
       legend.appendChild(s);
@@ -1765,7 +1765,7 @@
     P.T.players[0].stack = P.S.tour.hero;
     for (var ti = 1; ti < P.T.seatCount; ti++) P.T.players[ti].stack = P.S.tour.stacks[ti] || 0;
     var bstart = document.querySelector('#b-start');
-    if (bstart) bstart.textContent = 'Continue tournament';
+    if (bstart) bstart.textContent = 'كمّل البطولة';
   }
   P.render();
   if (P.S.mode === 'tour' && P.S.tour && P.S.tour.hero <= 0) {
