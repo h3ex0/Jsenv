@@ -576,7 +576,7 @@
     }
     var pc = Math.round(eqCache.eq * 100);
     // never a bare zero: 0% reads as "you cannot win", when the truth is "almost never"
-    var pct = pc < 1 ? 'أقل من ١٪' : C.arNum(pc) + '٪';
+    var pct = pc < 1 ? 'أقل من 1٪' : C.arNum(pc) + '٪';
     var si = streetIndex(T.street);
     if (!T.over && handEq[si] === undefined) handEq[si] = { eq: pc, board: T.board.length, opps: live };
     $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — على أساس إن إيد كل خصم عادية';
@@ -599,7 +599,7 @@
         exact.id = 'eq-exact';
         det.appendChild(exact);
       }
-      exact.textContent = 'التقدير الدقيق: ' + C.arNum((eqCache.eq * 100).toFixed(1)) + '٪ من ٦٠٠ توزيع للكروت الجاية.';
+      exact.textContent = 'التقدير الدقيق: ' + C.arNum((eqCache.eq * 100).toFixed(1)) + '٪ من 600 توزيع للكروت الجاية.';
     }
   }
 
@@ -915,9 +915,9 @@
   function goalLine() {
     if (!S.goals) return '';
     var g = S.goals, target = 3;
-    if (g.showdowns < target) return 'هدف الجلسة: ٣ مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من ' + C.arNum(target) + '. كمّل لحد ما تشوف كروت حد قصادك.';
-    if (g.wins < target) return 'هدف الجلسة: ٣ إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من ' + C.arNum(target) + '.';
-    return 'خلصت أهداف الجلسة (' + C.arNum(g.showdowns) + ' مواجهات، ' + C.arNum(g.wins) + ' كسبت). الهدف الجديد: ٣ مواجهات كمان.';
+    if (g.showdowns < target) return 'هدف الجلسة: 3 مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من ' + C.arNum(target) + '. كمّل لحد ما تشوف كروت حد قصادك.';
+    if (g.wins < target) return 'هدف الجلسة: 3 إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من ' + C.arNum(target) + '.';
+    return 'خلصت أهداف الجلسة (' + C.arNum(g.showdowns) + ' مواجهات، ' + C.arNum(g.wins) + ' كسبت). الهدف الجديد: 3 مواجهات كمان.';
   }
 
   function explainResult() {
@@ -926,8 +926,8 @@
     var lines = [];
     var story = equityStory();
     if (story) lines.push(story);
-    var gl = goalLine();
-    if (gl) lines.push(gl);
+    // the session goal belongs on the dashboard, not inside the hand review:
+    // it is about the session, and it made the review read in two directions
     if (hero.folded) {
       lines.push('عملت فولد، فخرجت من المنافسة على الشيب اللي في الطاولة. مكنش لازم تدفع شيب تاني.');
       var winSeat = null;
@@ -1197,9 +1197,9 @@
     if (!el) return;
     var g = P.S.goals || { showdowns: 0, wins: 0 };
     var txt = g.showdowns < 3
-      ? 'هدف الجلسة: ٣ مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من ٣.'
+      ? 'هدف الجلسة: 3 مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من 3.'
       : g.wins < 3
-        ? 'هدف الجلسة: ٣ إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من ٣.'
+        ? 'هدف الجلسة: 3 إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من 3.'
         : 'خلصت أهداف الجلسة (' + C.arNum(g.showdowns) + ' مواجهات، ' + C.arNum(g.wins) + ' كسبت).';
     el.textContent = txt;
     el.hidden = false;
@@ -1465,7 +1465,7 @@
       html += '</div></div>';
       if (made) html += '<div class="rp-made">' + C.handNameAr(made, hole, board) + '</div>';
       if (st.eq !== null && st.eq !== undefined) {
-        html += '<div class="rp-eq">فرصتك كانت ' + (st.eq < 1 ? 'أقل من ١٪' : C.arNum(st.eq) + '٪') +
+        html += '<div class="rp-eq">فرصتك كانت ' + (st.eq < 1 ? 'أقل من 1٪' : C.arNum(st.eq) + '٪') +
           (st.opps !== undefined ? ' ضد ' + oppWord2(st.opps) : '') +
           ' — على أساس إن إيد كل خصم عادية</div>';
       }
