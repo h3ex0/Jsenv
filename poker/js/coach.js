@@ -358,7 +358,7 @@
       detail.push('مكانك: ' + posAr(pos) + '. اللي بيتكلم آخر بيشوف كل حاجة قبله.');
     } else {
       var d = describe(hole, board);
-      eq = E.equity(hole, board, opps, 260);
+      eq = E.equity(hole, board, opps, E.EQUITY_RUNOUTS);
       var draw = drawInfo(hole, board);
       lines.push('معاك ' + handNameAr(d, hole, board) + '.');
       if (draw) lines.push('وعندك درو لسه ممكن يتحسن على الكارت الجاي.');
@@ -376,7 +376,7 @@
       var tex = boardTexture(board);
       if (tex) detail.push('الـboard: ' + boardTextureAr(board) + '.');
       if (draw) detail.push('وعندك درو: ' + iso(draw.outs) + ' كارت يظبط إيدك، يعني فرصة تقريبية ' + iso(Math.round(draw.chance * 100) + '٪') + '.');
-      detail.push('الـequity محسوبة من 260 توزيع عشوائي للكروت الجاية ضد ' + (opps === 1 ? 'خصم واحد' : opps === 2 ? 'خصمين' : iso(opps) + ' خصوم') + '.');
+      detail.push('الـequity محسوبة من ' + iso(E.EQUITY_RUNOUTS.toLocaleString('en-US')) + ' توزيع عشوائي للكروت الجاية ضد ' + (opps === 1 ? 'خصم واحد' : opps === 2 ? 'خصمين' : iso(opps) + ' خصوم') + '.');
     }
 
     if (action === 'call' && !toCall) action = 'check';

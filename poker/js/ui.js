@@ -83,7 +83,7 @@
   var PLACES_SHORT = {
     6: [{ x: 50, y: 88 }, { x: 21, y: 76 }, { x: 16, y: 36 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 84, y: 36 }],
     9: [{ x: 50, y: 92 },
-        { x: 11, y: 16 }, { x: 37, y: 13 }, { x: 63, y: 13 }, { x: 89, y: 16 },
+        { x: 11, y: 21 }, { x: 37, y: 21 }, { x: 63, y: 21 }, { x: 89, y: 21 },
         { x: 10, y: 42 }, { x: 90, y: 42 }, { x: 10, y: 72 }, { x: 90, y: 72 }]
   };
   /* Under 380px the side seats sat on the rail, with the stack and the style tag touching it.
@@ -495,7 +495,12 @@
       var hb = h / 2 + pad + extraBottom;
       // the ring is a box whose height follows its width, centred in the felt: same
       // shape at any felt height, so nothing about the ring reads a live measurement
-      var ringH = fw * 1.16, ringTop = (fh - ringH) / 2;
+      var ringH = fw * 1.16, ringTop = 0;
+      // the board rides the same box. It used to be a percentage of the felt, so a
+      // taller felt slid it up under seats that had not moved; now the felt can swing
+      // and the board and the ring move together, or not at all.
+      var board = $('#board');
+      if (board) board.style.top = (ringTop + 0.44 * ringH) + 'px';
       var x = (parseFloat(el.dataset.px) / 100) * fw;
       var y = ringTop + (parseFloat(el.dataset.py) / 100) * ringH;
       // the rail is an ellipse, not a rectangle: a seat that fits the box can still
@@ -868,7 +873,7 @@
     if (key !== eqCache.key) {
       // 5,000 runouts, cached per street: about 6ms on a desktop, so one recompute per
       // street costs less than a frame, and two hands compared side by side agree
-      eqCache = { key: key, eq: E.equity(p.hole, T.board, live, 5000, seeded(key)) };
+      eqCache = { key: key, eq: E.equity(p.hole, T.board, live, E.EQUITY_RUNOUTS, seeded(key)) };
     }
     var pc = Math.round(eqCache.eq * 100);
     // never a bare zero: 0% reads as "you cannot win", when the truth is "almost never"
@@ -877,7 +882,7 @@
     if (!T.over && handEq[si] === undefined) handEq[si] = { eq: pc, board: T.board.length, opps: live };
     // the method rides on the same line as the number, so it costs no felt; the
     // assumption behind it moves into التفاصيل where the long sentences live
-    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — من 5,000 توزيع';
+    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — من ' + E.EQUITY_RUNOUTS.toLocaleString('en-US') + ' توزيع';
     var detBox = $('#coach-detail');
     if (detBox && !detBox.querySelector('.eq-assume')) {
       var ap = document.createElement('p');
@@ -1770,7 +1775,7 @@
     var spot = window.PokerDrill[drillAt % window.PokerDrill.length];
     var hole = spot.hole.map(function (c) { return E.parseCard(c); });
     var board = spot.board.map(function (c) { return E.parseCard(c); });
-    var eq = E.equity(hole, board, spot.opps, 5000);
+    var eq = E.equity(hole, board, spot.opps, E.EQUITY_RUNOUTS);
     var v = drillVerdict(spot, eq);
     var set = C.best5(hole.concat(board)) || [];
     var ids = {};

@@ -135,6 +135,10 @@
   // hands, with `board` already out. Used by the coach and the bots.
   // oppHoles: optional fixed opponent hands (for tests and known showdowns).
   // Left out, each opponent gets a random hand, which is what the win-chance meter shows.
+  /* one number, in one place: every screen that quotes the runout count reads this,
+     so a sentence can never claim a method the engine did not use */
+  var EQUITY_RUNOUTS = 5000;
+
   function equity(hole, board, opponents, iters, rng, oppHoles) {
     rng = rng || Math.random;
     if (opponents < 1) return 1;
@@ -526,7 +530,7 @@
     RANK_CHARS: RANK_CHARS, SUIT_CHARS: SUIT_CHARS, CATS: CATS,
     cardId: cardId, rankOf: rankOf, suitOf: suitOf, cardStr: cardStr, parseCard: parseCard,
     makeDeck: makeDeck, shuffle: shuffle,
-    eval7: eval7, catOf: catOf, tieOf: tieOf, equity: equity,
+    eval7: eval7, catOf: catOf, tieOf: tieOf, equity: equity, EQUITY_RUNOUTS: EQUITY_RUNOUTS,
     Table: Table
   };
 });
