@@ -44,6 +44,21 @@
      the same read a person builds after a few orbits. */
   var READ = null;
   function setRead(r) { READ = r || null; }
+
+  /* Four table difficulties. The cards, the rules and the equity engine are identical
+     in all four - only how the bots behave changes. The numbers below move the preflop
+     bar, how often they raise, how much they bluff, and how much of the session read
+     they act on. */
+  var DIFFS = {
+    easy:    { id: 'easy',    label: 'إيزي',    openAdj: -3.0, raisedAdj: -2.4, aggrMul: 0.45, bluff: 0.0,  read: 0.0, threeBet: 0.0, callThresh: -0.08 },
+    medium:  { id: 'medium',  label: 'ميديوم',  openAdj: -1.9, raisedAdj: -1.8, aggrMul: 1.0,  bluff: 1.0,  read: 1.0, threeBet: 0.35, callThresh: 0 },
+    hard:    { id: 'hard',    label: 'هارد',    openAdj: -1.5, raisedAdj: -1.4, aggrMul: 2.2,  bluff: 1.3,  read: 1.25, threeBet: 1.2, callThresh: 0.02 },
+    extreme: { id: 'extreme', label: 'إكستريم', openAdj: -1.7, raisedAdj: -1.6, aggrMul: 2.8,  bluff: 2.2,  read: 1.7, threeBet: 1.8, callThresh: -0.04 }
+  };
+  var DIFF = 'medium';
+  function setDiff(id) { DIFF = DIFFS[id] ? id : 'medium'; }
+  function diffId() { return DIFF; }
+  function diff() { return DIFFS[DIFF] || DIFFS.medium; }
   function readPressure() {
     if (!READ || READ.acts < 20) return 0;
     var aggr = READ.aggr / Math.max(1, READ.acts);
@@ -54,7 +69,8 @@
 
   function decide(table, seat, rng) {
     rng = rng || Math.random;
-    var press = readPressure();
+    var d = diff();
+    var press = readPressure() * d.read;
     var p = table.players[seat];
     var legal = table.legal(seat);
     var style = p.style || pick(seat, table.seatCount);
@@ -79,19 +95,20 @@
       var blindDisc = 0;
       if (raised && pos === 'BB') blindDisc = -1.0;
       else if (raised && pos === 'SB') blindDisc = -0.5;
-      var need = style.open + (raised ? 2 : 0) + tight + blindDisc;
-      var noise = (rng() - 0.5) * 0.06;
-      if (s >= need + 1.6 && rng() < 0.62 + style.aggr * 0.35) {
+      var need = style.open + (raised ? 2 + d.raisedAdj : 0) + tight + blindDisc + d.openAdj;
+      if (s >= need + 1.6 && rng() < (0.62 + style.aggr * 0.35) * d.aggrMul) {
         return raiseTo(table, seat, legal, pot * (0.9 + rng() * 0.4) + toCall * 2);
       }
-      if (s >= need || (s >= need - 2 && toCall <= table.bb && rng() < 0.5)) {
+      if (s >= need || (s >= need - 2.4 && toCall <= table.bb * 1.6 && rng() < 0.62)) {
         if (toCall === 0) return { action: 'check' };
         return { action: 'call' };
       }
       if (toCall === 0) return { action: 'check' };
       // a cheap look from the blinds with a hand that is close: the price is the reason
       var cheap = toCall <= table.bb * (pos === 'BB' ? 1 : 0.6);
-      if (cheap && rng() < (pos === 'BB' ? 0.4 : 0.28)) return { action: 'call' };
+      if (cheap && rng() < (pos === 'BB' ? 0.45 : 0.32) * d.aggrMul) return { action: 'call' };
+      // easy is meant to see flops: it limps along for a small price with almost anything
+      if (d.id === 'easy' && toCall <= table.bb * 1.2 && rng() < 0.5) return { action: toCall === 0 ? 'check' : 'call' };
       return { action: 'fold' };
     }
 
@@ -103,7 +120,7 @@
     if (liveOpponents === 0) return toCall > 0 ? { action: 'call' } : { action: 'check' };
 
     if (toCall === 0) {
-      if (eq > 0.55 || (rng() < style.bluff * (1 - 0.6 * press) && table.board.length >= 3)) {
+      if (eq > 0.55 || (rng() < style.bluff * d.bluff * (1 - 0.6 * press) && table.board.length >= 3)) {
         var size = pot * (0.45 + style.aggr * 0.35);
         return raiseTo(table, seat, legal, size);
       }
@@ -114,11 +131,12 @@
     // thresholds called with almost anything and the table never folded
     // against a player the table has read as betting too much, the bar for calling
     // comes down and the bar for raising comes down a little: they look him up wider
-    if (edge > 0.30 - 0.10 * press && rng() < 0.40 + style.aggr * 0.40) {
+    var bar = 0.30 - 0.10 * press - d.threeBet * 0.12;
+    if (edge > bar && rng() < (0.40 + style.aggr * 0.40) * d.aggrMul) {
       return raiseTo(table, seat, legal, pot * (0.6 + rng() * 0.5) + toCall);
     }
-    if (edge > 0.14 - 0.07 * press) return { action: 'call' };
-    if (edge > 0.06 - 0.04 * press && rng() < 0.2 + 0.25 * press) return { action: 'call' };
+    if (edge > 0.14 - 0.07 * press + d.callThresh) return { action: 'call' };
+    if (edge > 0.06 - 0.04 * press + d.callThresh && rng() < 0.2 + 0.25 * press) return { action: 'call' };
     return { action: 'fold' };
   }
 
@@ -136,5 +154,5 @@
     return { action: 'raise', amount: target };
   }
 
-  return { STYLES: STYLES, pick: pick, decide: decide, setRead: setRead, readPressure: readPressure };
+  return { STYLES: STYLES, pick: pick, decide: decide, setRead: setRead, readPressure: readPressure, DIFFS: DIFFS, setDiff: setDiff, diffId: diffId };
 });

@@ -120,6 +120,14 @@ html, body {
 .card.dim { opacity: .45; }
 .card.win { box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(232,180,74,.7); }
 
+/* the difficulty he is playing, visible while he plays: a hard hand should never
+   look like a broken game */
+#t-diff {
+  font-size: 11px; color: #e8c979; background: rgba(232,180,74,.12);
+  border: 1px solid rgba(232,180,74,.35); border-radius: 8px; padding: 1px 6px;
+}
+#seg-diff button { font-size: 11px; padding: 4px 7px; }
+
 /* ---------- seats ---------- */
 /* the pot is the one number every decision on this screen rests on, so the board
    paints above the seats: no seat, badge or card back can ever cover the pot pill */

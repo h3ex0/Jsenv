@@ -6,14 +6,14 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=120">
+<link rel="stylesheet" href="style.css?v=121">
 </head>
 <body>
 <div id="app">
 
   <header id="top" dir="ltr">
     <a id="hub" href="../index.html" aria-label="Back to the hub">‹</a>
-    <div id="top-mid"><b id="t-blinds" dir="ltr">10 / 20</b><span id="t-hand" dir="rtl">إيد 0</span></div>
+    <div id="top-mid"><b id="t-blinds" dir="ltr">10 / 20</b><span id="t-hand" dir="rtl">إيد 0</span><span id="t-diff" dir="rtl">ميديوم</span></div>
     <button id="b-chart" type="button" dir="rtl">📊 لوحتك</button>
     <button id="b-menu" type="button" aria-label="Settings">☰</button>
   </header>
@@ -128,6 +128,11 @@
       <div class="menu-row"><span>اللاعبين</span>
         <div class="seg"><button type="button" data-seats="6">6</button><button type="button" data-seats="9">9</button></div>
       </div>
+      <div class="menu-row"><span>الصعوبة</span>
+        <div class="seg" id="seg-diff">
+          <button type="button" data-diff="easy">إيزي</button><button type="button" data-diff="medium">ميديوم</button><button type="button" data-diff="hard">هارد</button><button type="button" data-diff="extreme">إكستريم</button>
+        </div>
+      </div>
       <div class="menu-row"><span>شيبك</span><b id="m-chips">0</b></div>
       <div class="menu-row"><span>إيدين لعبتها</span><b id="m-hands">0</b></div>
       <button type="button" id="m-tour" class="wide">بطولة · 6 لاعبين 🏆</button>
@@ -225,12 +230,12 @@
 
 </div>
 
-<script src="js/glossary.js?v=120"></script>
-<script src="js/guide.js?v=120"></script>
-<script src="js/drill.js?v=120"></script>
-<script src="js/engine.js?v=120"></script>
-<script src="js/coach.js?v=120"></script>
-<script src="js/ai.js?v=120"></script>
-<script src="js/ui.js?v=120"></script>
+<script src="js/glossary.js?v=121"></script>
+<script src="js/guide.js?v=121"></script>
+<script src="js/drill.js?v=121"></script>
+<script src="js/engine.js?v=121"></script>
+<script src="js/coach.js?v=121"></script>
+<script src="js/ai.js?v=121"></script>
+<script src="js/ui.js?v=121"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
   var START_CHIPS = 2000;
   var BB = 20, SB = 10;
 
-  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [], since: 0, profiles: {}, goals: { showdowns: 0, wins: 0, hands: 0 }, mode: 'cash', tour: null };
+  var S = { chips: START_CHIPS, hands: 0, seats: 6, diff: 'medium', history: [], since: 0, profiles: {}, goals: { showdowns: 0, wins: 0, hands: 0 }, mode: 'cash', tour: null };
   try {
     var raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
@@ -17,6 +17,7 @@
       if (typeof p.chips === 'number') S.chips = p.chips;
       if (typeof p.hands === 'number') S.hands = p.hands;
       if (p.seats === 6 || p.seats === 9) S.seats = p.seats;
+      if (p.diff && AI.DIFFS[p.diff]) S.diff = p.diff;
       if (p.read && typeof p.read.acts === 'number') S.read = { acts: p.read.acts, aggr: p.read.aggr,
         showdowns: p.read.showdowns || 0, real: p.read.real || 0 };
       if (Array.isArray(p.history)) S.history = p.history;
@@ -126,6 +127,9 @@
   /* ---------- table lifecycle ---------- */
   function buildTable() {
     AI.setRead(S.read || null);
+    AI.setDiff(S.diff || 'medium');
+    var diffEl = $('#t-diff');
+    if (diffEl && AI.DIFFS[S.diff || 'medium']) diffEl.textContent = AI.DIFFS[S.diff || 'medium'].label;
     T = new E.Table({ seats: S.seats, sb: SB, bb: BB, startStack: START_CHIPS, rng: Math.random });
     T.players[0].name = 'You';
     for (var i = 1; i < S.seats; i++) T.players[i].style = AI.pick(i, S.seats);
@@ -1573,6 +1577,12 @@
     get T() { return T; }, S: S, save: save, newHand: newHand, buildTable: buildTable,
     heroAct: heroAct, render: render, idleCoach: idleCoach, showCoach: showCoach,
     readPressure: function (r) { if (r !== undefined) AI.setRead(r); return AI.readPressure(); },
+    AI_DIFFS: AI.DIFFS,
+    setDiff: function (id) {
+      AI.setDiff(id);
+      var el = $('#t-diff');
+      if (el && AI.DIFFS[id]) el.textContent = AI.DIFFS[id].label;
+    },
     clearTimers: clearTimers, later: later, num: num, placeOf: placeOf,
     setTable: function (t) { T = t; }, cardEl: cardEl, positionOf: positionOf,
     BB: BB, START_CHIPS: START_CHIPS,
@@ -1692,8 +1702,11 @@
   $('#b-menu').addEventListener('click', function () {
     $('#m-chips').textContent = P.num(P.S.chips);
     $('#m-hands').textContent = P.num(P.S.hands);
-    document.querySelectorAll('.seg button').forEach(function (b) {
+    document.querySelectorAll('.seg button[data-seats]').forEach(function (b) {
       b.classList.toggle('on', +b.dataset.seats === P.S.seats);
+    });
+    document.querySelectorAll('.seg button[data-diff]').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.diff === P.S.diff);
     });
     openSheet('sheet-menu');
   });
@@ -1782,7 +1795,19 @@
   document.querySelectorAll('[data-close]').forEach(function (b) {
     b.addEventListener('click', function () { closeSheet(b.dataset.close); });
   });
-  document.querySelectorAll('.seg button').forEach(function (b) {
+  document.querySelectorAll('.seg button[data-diff]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var id = b.dataset.diff;
+      if (!P.AI_DIFFS || !P.AI_DIFFS[id]) return;
+      P.S.diff = id; P.save();
+      P.setDiff(id);
+      document.querySelectorAll('.seg button[data-diff]').forEach(function (o) {
+        o.classList.toggle('on', o.dataset.diff === id);
+      });
+      closeSheet('sheet-menu');
+    });
+  });
+  document.querySelectorAll('.seg button[data-seats]').forEach(function (b) {
     b.addEventListener('click', function () {
       var seats = +b.dataset.seats;
       if (seats === P.S.seats) return;
