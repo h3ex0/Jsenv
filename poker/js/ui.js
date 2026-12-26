@@ -1619,6 +1619,9 @@
           var t = C.TIER[h.tier];
           $('#chart-note').innerHTML = '<b dir="ltr">' + key + '</b> — رقم ' + h.rank + ' من 169. ' + t.ar;
           showChartCards(h);
+          // the readout lives under the grid now, so bring it into view on a pick
+          var ro = document.querySelector('#chart-readout');
+          if (ro && ro.scrollIntoView) ro.scrollIntoView({ block: 'nearest' });
         });
         grid.appendChild(b);
       });
