@@ -19,6 +19,19 @@
       if (p.seats === 6 || p.seats === 9) S.seats = p.seats;
       if (Array.isArray(p.history)) S.history = p.history;
       if (typeof p.since === 'number') S.since = p.since;
+      // the mode and the tournament travel with the save: a reload in the middle of a
+      // tournament must not drop him back onto the cash table
+      if (p.mode === 'tour' || p.mode === 'cash') S.mode = p.mode;
+      if (p.tour && typeof p.tour.hero === 'number' && Array.isArray(p.tour.stacks)) {
+        S.tour = {
+          hero: p.tour.hero,
+          stacks: p.tour.stacks.slice(),
+          level: typeof p.tour.level === 'number' ? p.tour.level : 0,
+          hands: typeof p.tour.hands === 'number' ? p.tour.hands : 0,
+          every: typeof p.tour.every === 'number' ? p.tour.every : 10
+        };
+        S.mode = 'tour';
+      }
     }
   } catch (e) {}
 
@@ -1649,8 +1662,22 @@
 
   /* boot: nothing is dealt until he taps */
   P.buildTable();
+  // a tournament that was live when the tab closed comes back as the same tournament:
+  // its level, its blinds and everyone's stack
+  if (P.S.mode === 'tour' && P.S.tour) {
+    var lv = P.tourLevel();
+    P.T.sb = lv.sb; P.T.bb = lv.bb;
+    P.T.players[0].stack = P.S.tour.hero;
+    for (var ti = 1; ti < P.T.seatCount; ti++) P.T.players[ti].stack = P.S.tour.stacks[ti] || 0;
+    var bstart = document.querySelector('#b-start');
+    if (bstart) bstart.textContent = 'Continue tournament';
+  }
   P.render();
-  openSheet('sheet-start');
+  if (P.S.mode === 'tour' && P.S.tour && P.S.tour.hero <= 0) {
+    P.showTourBust();
+  } else {
+    openSheet('sheet-start');
+  }
   $('#b-start').addEventListener('click', function () {
     closeSheet('sheet-start');
     P.newHand();
