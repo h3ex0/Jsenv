@@ -1184,7 +1184,12 @@
   });
 
   var mdrill = document.querySelector('#m-drill');
-  if (mdrill) mdrill.addEventListener('click', function () { closeSheet('sheet-menu'); drillAt = 0; renderDrill(); openSheet('sheet-drill'); });
+  if (mdrill) mdrill.addEventListener('click', function () {
+    closeSheet('sheet-menu');
+    drillAt = 0; drillDone = 0; drillRight = 0;
+    renderDrill();
+    openSheet('sheet-drill');
+  });
 
   $('#m-guide').addEventListener('click', function () {
     closeSheet('sheet-menu');
