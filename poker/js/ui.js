@@ -675,6 +675,13 @@
     }
     return n;
   }
+  /* The exact line belongs to the detail panel's own render: it used to be appended
+     after the fact, and every coach update wiped it before he could read it. */
+  function exactLineText() {
+    if (!eqCache || !eqCache.key || typeof eqCache.eq !== 'number') return '';
+    return 'التقدير الدقيق: ' + C.arNum((eqCache.eq * 100).toFixed(1)) + '٪ من ' + C.arNum(5000) + ' توزيع للكروت الجاية.';
+  }
+
   function renderMath() {
     var box = $('#coach-math'), pct = $('#eq-pct'), fill = $('#eq-fill'), odds = $('#math-odds');
     if (!box) return;
@@ -692,28 +699,21 @@
     var pct = pc < 1 ? 'أقل من 1٪' : C.arNum(pc) + '٪';
     var si = streetIndex(T.street);
     if (!T.over && handEq[si] === undefined) handEq[si] = { eq: pc, board: T.board.length, opps: live };
-    $('#eq-pct').textContent = 'فرصتك تكسب ' + iso(pct) + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — على أساس إن إيد كل خصم عادية';
+    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — على أساس إن إيد كل خصم عادية';
     fill.style.width = pc < 1 ? '2px' : Math.max(3, pc) + '%';
     fill.className = pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'low';
     var legal = T.actor === 0 ? T.legal(0) : null;
     if (legal && legal.toCall > 0 && T.board.length >= 3) {
       var need = Math.round(legal.toCall / (T.pot + legal.toCall) * 100);
       odds.hidden = false;
-      odds.textContent = 'الكول محتاج ' + iso(C.arNum(need) + '٪') + ' وإنت عندك ' + iso(pct) + ' — ' + (pc > need ? 'كوّن.' : 'ارمي.');
+      odds.textContent = 'الكول محتاج ' + C.arNum(need) + '٪' + ' وإنت عندك ' + pct + ' — ' + (pc > need ? 'كوّن.' : 'ارمي.');
     } else {
       odds.hidden = true;
     }
     box.hidden = false;
     var det = $('#coach-detail');
-    if (det && det.innerHTML.trim()) {
-      var exact = det.querySelector('#eq-exact');
-      if (!exact) {
-        exact = document.createElement('p');
-        exact.id = 'eq-exact';
-        det.appendChild(exact);
-      }
-      exact.textContent = 'التقدير الدقيق: ' + C.arNum((eqCache.eq * 100).toFixed(1)) + '٪ من ' + C.arNum(5000) + ' توزيع للكروت الجاية.';
-    }
+    var exact = det ? det.querySelector('#eq-exact') : null;
+    if (exact) exact.textContent = exactLineText();
   }
 
   // A pair can come off the board alone. Say so, or "you have a pair" reads as a bug.
@@ -786,6 +786,13 @@
         v.className = 'verdict';
         v.textContent = verdict;
         det.appendChild(v);
+      }
+      var exactTxt = exactLineText();
+      if (exactTxt) {
+        var ex = document.createElement('p');
+        ex.id = 'eq-exact';
+        ex.textContent = exactTxt;
+        det.appendChild(ex);
       }
     } else {
       det.innerHTML = '';
@@ -876,8 +883,8 @@
     $('#m-chips').textContent = num(0);
     box.hidden = false;
     var head = box.querySelector('h2'), body = box.querySelector('p'), btn = box.querySelector('#b-rebuy');
-    if (head) head.textContent = 'انتهت البطولة — المركز ' + iso(C.arNum(place));
-    if (body) body.textContent = 'خرجت ومعاك ' + iso(C.arNum(place)) + ' من ' + iso(C.arNum(T.seatCount)) + '. ' +
+    if (head) head.textContent = 'انتهت البطولة — المركز ' + C.arNum(place);
+    if (body) body.textContent = 'خرجت ومعاك ' + C.arNum(place) + ' من ' + C.arNum(T.seatCount) + '. ' +
       (place === 1 ? 'كسبت البطولة كلها.' : 'المرة الجاية حاول تصبر على الإيدين الضعيفة لما البلايندز تعلى.');
     if (btn) btn.textContent = 'بطولة جديدة';
     var last = $('#bust-last');
@@ -1112,8 +1119,8 @@
   function goalLine() {
     if (!S.goals) return '';
     var g = S.goals, target = 3;
-    if (g.showdowns < target) return 'هدف الجلسة: 3 مواجهات مكشوفة — وصلت ' + iso(C.arNum(g.showdowns)) + ' من ' + iso(C.arNum(target)) + '. كمّل لحد ما تشوف كروت حد قصادك.';
-    if (g.wins < target) return 'هدف الجلسة: 3 إيدات تكسبها — كسبت ' + iso(C.arNum(g.wins)) + ' من ' + iso(C.arNum(target)) + '.';
+    if (g.showdowns < target) return 'هدف الجلسة: 3 مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من ' + C.arNum(target) + '. كمّل لحد ما تشوف كروت حد قصادك.';
+    if (g.wins < target) return 'هدف الجلسة: 3 إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من ' + C.arNum(target) + '.';
     return 'خلصت أهداف الجلسة (' + C.arNum(g.showdowns) + ' مواجهات، ' + C.arNum(g.wins) + ' كسبت). الهدف الجديد: 3 مواجهات كمان.';
   }
 
