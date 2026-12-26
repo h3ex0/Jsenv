@@ -476,8 +476,68 @@
       el.style.left = x + 'px';
       el.style.top = y + 'px';
     });
+    settleBadges();
   }
   window.__fitSeats = fitSeats;
+
+  /* After the seats are placed: a bet badge goes on clear felt beside its owner, never
+     on the board, and a tendency tag never shares a pixel with the pot pill. Both are
+     settled here because both depend on where the seats actually landed. */
+  function settleBadges() {
+    var felt = $('#felt');
+    var board = $('#board');
+    var pot = $('#pot');
+    if (!felt || !board) return;
+    var fr = felt.getBoundingClientRect();
+    var br = board.getBoundingClientRect();
+    var pr = pot ? pot.getBoundingClientRect() : null;
+    var fw = felt.clientWidth, fh = felt.clientHeight;
+    var cx = fw / 2, cy = fh / 2;
+    var rx = 0.46 * fw, ry = 0.30 * fh;
+    function hits(a, b) {
+      return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+    }
+    function insideFelt(bx, by, bw, bh) {
+      var pts = [[bx - bw / 2, by - bh / 2], [bx + bw / 2, by - bh / 2], [bx - bw / 2, by + bh / 2], [bx + bw / 2, by + bh / 2]];
+      for (var i = 0; i < pts.length; i++) {
+        var qx = pts[i][0], qy = pts[i][1];
+        if (qx < 3 || qy < 3 || qx > fw - 3 || qy > fh - 3) return false;
+        var ax = qx < rx ? rx : (qx > fw - rx ? fw - rx : qx);
+        var ay = qy < ry ? ry : (qy > fh - ry ? fh - ry : qy);
+        var ddx = (qx - ax) / rx, ddy = (qy - ay) / ry;
+        if (ddx * ddx + ddy * ddy > 1) return false;
+      }
+      return true;
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#seats .seat'), function (seat) {
+      var tag = seat.querySelector('.tend');
+      if (tag && pr && tag.offsetParent !== null) {
+        tag.style.visibility = hits(tag.getBoundingClientRect(), pr) ? 'hidden' : '';
+      }
+      var bet = seat.querySelector('.bet');
+      if (!bet) return;
+      // one anchor per seat, on its own radial line: beside his stack, outside the
+      // ring, never drifting toward the middle where the board is
+      var sr = seat.getBoundingClientRect();
+      var sx = sr.left - fr.left + sr.width / 2, sy = sr.top - fr.top + sr.height / 2;
+      var dx = sx - cx, dy = sy - cy;
+      var len = Math.sqrt(dx * dx + dy * dy) || 1;
+      var nx = dx / len, ny = dy / len;
+      var push = Math.abs(nx) * (sr.width / 2) + Math.abs(ny) * (sr.height / 2) + 5;
+      var bw = bet.offsetWidth || 34, bh = bet.offsetHeight || 15;
+      var bx = sx + nx * (push + bw / 2), by = sy + ny * (push + bh / 2);
+      var step = 0;
+      while (!insideFelt(bx, by, bw, bh) && step < 40) {
+        bx -= nx * 2; by -= ny * 2; step++;
+      }
+      bet.style.bottom = 'auto';
+      bet.style.left = bx + 'px';
+      bet.style.top = by + 'px';
+      bet.style.transform = 'translate(-50%, -50%)';
+      bet.style.right = 'auto';
+    });
+  }
+  window.__settleBadges = settleBadges;
   (function watchFelt() {
     if (!window.ResizeObserver) return;
     var felt = $('#felt');
@@ -546,7 +606,17 @@
     var p = T.players[0];
     if (!p.hole.length || T.board.length < 3) { el.hidden = true; el.textContent = ''; return; }
     var made = C.describe(p.hole, T.board);
-    el.textContent = C.rankLine(made.cat) + pairSource(p.hole, T.board, made.cat);
+    // one line, not two: the hand he has, and the five cards that make it. The old
+    // second line repeated the same conclusion in card form and cost a whole row.
+    var txt = C.rankLine(made.cat, p.hole, T.board) + pairSource(p.hole, T.board, made.cat);
+    var b = bestFiveNow();
+    if (b) {
+      var set = b.set.slice().sort(function (x, y) { return E.rankOf(y) - E.rankOf(x); });
+      txt += ' الخمسة: ' + C.cardsText(set) + '.';
+      var unused = p.hole.filter(function (c) { return !b.ids[c]; });
+      if (unused.length) txt += ' ' + C.cardsText(unused) + ' مش داخلة.';
+    }
+    el.textContent = txt;
     el.hidden = false;
   }
 
@@ -623,7 +693,11 @@
     });
   }
   function renderFive() {
+    // folded into renderRank: one sentence, one row
     var el = $('#coach-five');
+    if (el) { el.hidden = true; el.textContent = ''; }
+    return;
+    /* eslint-disable no-unreachable */
     if (!el) return;
     var p = T.players[0];
     var b = bestFiveNow();
@@ -675,13 +749,6 @@
     }
     return n;
   }
-  /* The exact line belongs to the detail panel's own render: it used to be appended
-     after the fact, and every coach update wiped it before he could read it. */
-  function exactLineText() {
-    if (!eqCache || !eqCache.key || typeof eqCache.eq !== 'number') return '';
-    return 'التقدير الدقيق: ' + C.arNum((eqCache.eq * 100).toFixed(1)) + '٪ من ' + C.arNum(5000) + ' توزيع للكروت الجاية.';
-  }
-
   function renderMath() {
     var box = $('#coach-math'), pct = $('#eq-pct'), fill = $('#eq-fill'), odds = $('#math-odds');
     if (!box) return;
@@ -711,9 +778,7 @@
       odds.hidden = true;
     }
     box.hidden = false;
-    var det = $('#coach-detail');
-    var exact = det ? det.querySelector('#eq-exact') : null;
-    if (exact) exact.textContent = exactLineText();
+
   }
 
   // A pair can come off the board alone. Say so, or "you have a pair" reads as a bug.
@@ -786,13 +851,6 @@
         v.className = 'verdict';
         v.textContent = verdict;
         det.appendChild(v);
-      }
-      var exactTxt = exactLineText();
-      if (exactTxt) {
-        var ex = document.createElement('p');
-        ex.id = 'eq-exact';
-        ex.textContent = exactTxt;
-        det.appendChild(ex);
       }
     } else {
       det.innerHTML = '';

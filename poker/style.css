@@ -429,6 +429,12 @@ html, body {
 /* tendencies on the seats. At nine seats on a phone the tag is the cheapest thing to
    give up for height - he can still read it in the seat popup, and the card backs,
    which tell him who is still in the hand, stay */
+/* the tendency tag is coach information, not table information: at phone widths it
+   is the element that wanders into the pot and the board, so it leaves the table and
+   he can read it in the coach panel by tapping the seat */
+@media (max-width: 370px) {
+  .seat .tend { display: none; }
+}
 @media (max-width: 379px) {
   .seat.tight .tend { display: none; }
 }
@@ -619,6 +625,9 @@ html, body {
 
 /* win chance + pot odds: one compact block under the hand line */
 #coach-math { display: block; margin-top: 3px; font-size: 12px; color: #cfe3d7; }
+/* the method, once, under the bar: no second percent and no prefix */
+#eq-src { display: block; margin-top: 2px; font-size: 10px; color: #7fa08c; }
+#eq-src[hidden] { display: none; }
 #coach-math[hidden] { display: none; }
 #math-eq { display: flex; align-items: center; gap: 6px; }
 #eq-bar { flex: 0 0 64px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.14); overflow: hidden; }

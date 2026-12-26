@@ -317,7 +317,11 @@
     var action = 'check', amount = 0, eq = 0;
     var callPot = ctx.callPot == null ? pot : ctx.callPot;
     var potOdds = toCall > 0 ? toCall / (callPot + toCall) : 0;
-    var price = toCall > 0 ? 'الـcall محتاج ' + iso(toCall) + ' شيب. الـpot odds: ' + iso(Math.round(potOdds * 100) + '٪') + ' يعني محتاج تكسب بنسبة زي دي عشان الكول يبقى صح.' : '';
+    // the price in one Arabic sentence: what the call costs, what is in the pot, and
+    // the share of the time he has to win for it to be right. No English field name
+    // with a colon, and no label left standing without its number.
+    var price = toCall > 0 ? 'الـcall محتاج ' + iso(toCall) + ' شيب، والـpot فيه ' + iso(callPot) +
+      '. عشان الكول يبقى صح لازم تكسب ' + iso(Math.round(potOdds * 100) + '٪') + ' من المرات.' : '';
 
     if (ctx.street === 'preflop') {
       var hi = Math.max(E.rankOf(hole[0]), E.rankOf(hole[1]));
@@ -470,12 +474,19 @@
       weaker: at >= 0 && at < order.length - 1 ? CAT_AR[order[at + 1]] : null
     };
   }
-  function rankLine(cat) {
+  // the name he is actually holding ("زوج خمسات، والكيكر كينج"), not just the category:
+  // a named hand always carries its rank and its kicker
+  function rankLine(cat, hole, board) {
     if (cat === undefined || cat === null || cat < 0) return '';
     var L = ladder(cat);
-    if (!L.stronger) return 'إيدك إنت: ' + CAT_AR[cat] + '. مفيش حاجة في اللعبة تغلبها.';
-    if (!L.weaker) return 'إيدك إنت: ' + CAT_AR[cat] + '. أي تجميعة أعلى بتغلبك.';
-    return 'إيدك إنت: ' + CAT_AR[cat] + ' — بتغلب ' + L.weaker + '. اللي بيغلبك: ' + L.stronger + ' أو أي حاجة أعلى.';
+    var name = CAT_AR[cat];
+    if (hole && hole.length === 2) {
+      var specific = handNameAr(describe(hole, board || []), hole, board || []);
+      if (specific) name = specific;
+    }
+    if (!L.stronger) return 'إيدك إنت: ' + name + '. مفيش حاجة في اللعبة تغلبها.';
+    if (!L.weaker) return 'إيدك إنت: ' + name + '. أي تجميعة أعلى بتغلبك.';
+    return 'إيدك إنت: ' + name + ' — بتغلب ' + L.weaker + '. اللي بيغلبك: ' + L.stronger + ' أو أي حاجة أعلى.';
   }
 
   /* ---------- after the hand ---------- */
