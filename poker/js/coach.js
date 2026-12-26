@@ -95,7 +95,7 @@
 
   function describe(hole, board) {
     var all = hole.concat(board);
-    if (all.length < 5) return { name: preflopName(hole), detail: 'no flop was dealt', beats: '', loses: '' };
+    if (all.length < 5) return { name: preflopName(hole), detail: 'الإيد خلصت قبل الفلوب', beats: '', loses: '' };
     var five = best5(all);
     var score = E.eval7(five);
     var cat = E.catOf(score);

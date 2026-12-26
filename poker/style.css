@@ -680,7 +680,7 @@ html, body {
 #goal-line[hidden] { display: none; }
 
 /* the hand replayer */
-#replay-body { padding: 4px 0 8px; }
+#replay-body { padding: 4px 0 8px; overflow-x: hidden; }
 .rp-head { color: #e8b44a; font-size: 13px; margin-bottom: 8px; }
 .rp-cards { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: 5px; direction: ltr; }
 .rp-card { opacity: .55; }
@@ -699,6 +699,10 @@ html, body {
 
 /* replayer: his two cards on one row, the board on the next */
 .rp-row { display: grid; grid-template-columns: 46px 1fr; align-items: center; gap: 6px; margin-bottom: 6px; }
+/* the card row is a column flow, so a wide run pushes the row past its own box and the
+   sheet gets a sideways scroll: the cell takes the squeeze instead */
+.rp-row > * { min-width: 0; }
+.rp-row .rp-cards { min-width: 0; max-width: 100%; overflow: hidden; }
 .rp-label { font-size: 11px; color: #9fb8a8; }
 .rp-row .rp-cards { grid-auto-flow: column; justify-content: start; }
 

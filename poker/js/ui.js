@@ -1334,7 +1334,7 @@
     var T = P.T;
     if (!T) return '—';
     var pay = v - T.players[0].bet;
-    return 'Adds ' + P.num(pay) + ' chips now. Leaves ' + P.num(T.players[0].stack - pay) + ' in your stack.';
+    return 'بيزود ' + P.num(pay) + ' شيب دلوقتي، ويسيبلك ' + P.num(T.players[0].stack - pay) + ' شيب في الستاك.';
   }
 
   $('#rp-slider').addEventListener('input', function () {
@@ -1526,11 +1526,11 @@
     var won = h.filter(function (r) { return r.won; }).length;
     var net = h.reduce(function (a, r) { return a + r.net; }, 0);
     sum.textContent = h.length + (h.length === 1 ? ' إيد، ' : ' إيدين، ') + won + ' كسبتها، الصافي '
-      + (net >= 0 ? '+' : '') + P.num(net) + ' chips.';
+      + (net >= 0 ? '+' : '') + P.num(net) + ' شيب.';
     list.innerHTML = h.map(function (r) {
       return '<div class="hrow ' + (r.won ? 'up' : 'down') + '">' +
-        '<div class="hcards"><b>' + r.hole + '</b><span>' + (r.board ? r.board : 'no flop') + '</span></div>' +
-        '<div class="hmid"><b>' + r.made + '</b><span>' + (r.acts || 'no action') + '</span></div>' +
+        '<div class="hcards"><b>' + r.hole + '</b><span>' + (r.board ? r.board : 'من غير فلوب') + '</span></div>' +
+        '<div class="hmid"><b>' + r.made + '</b><span>' + (r.acts || 'من غير حركة') + '</span></div>' +
         '<div class="hnet">' + (r.net >= 0 ? '+' : '') + P.num(r.net) + '</div>' +
         (r.replay ? '<button type="button" class="hreplay" data-n="' + r.n + '">شوف ›</button>' : '') +
         '</div>';
