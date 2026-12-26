@@ -1229,6 +1229,23 @@
       else newHand();
     });
     $('#banner').appendChild(next);
+    // a hand can produce more text than the panel can show, so the bottom edge has to
+    // say "there is more" while there is: a fade on the body and a one-word hint that
+    // goes away the moment he reaches the end
+    var more = document.createElement('div');
+    more.id = 'review-more';
+    more.textContent = 'اسحب ⌄';
+    $('#banner').appendChild(more);
+    var rbEl = $('#review-body');
+    function syncMore() {
+      if (!rbEl) return;
+      var over = rbEl.scrollHeight > rbEl.clientHeight + 1;
+      var atEnd = rbEl.scrollTop + rbEl.clientHeight >= rbEl.scrollHeight - 4;
+      rbEl.classList.toggle('scrolls', over && !atEnd);
+      more.hidden = !(over && !atEnd);
+    }
+    rbEl.addEventListener('scroll', syncMore);
+    syncMore();
   }
 
   function markReviewScroll() {

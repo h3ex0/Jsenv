@@ -650,6 +650,18 @@ html, body {
   /* the body scrolls (315px of text in a 187px window at 360), so the bottom edge has
      to read as "more below" rather than as a row sliced in half */
   #app:has(#banner:not([hidden])) #review-body { padding-bottom: 10px; box-shadow: inset 0 -12px 12px -12px rgba(0,0,0,.75); }
+  /* more text than the panel can show: the body fades at its bottom edge and a single
+     word sits above the button until he scrolls to the end */
+  #app:has(#banner:not([hidden])) #review-body.scrolls {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+  }
+  #review-more {
+    position: absolute; left: 0; right: 0; bottom: 46px; text-align: center;
+    font-size: 11px; color: #9fb8aa; pointer-events: none; padding-top: 16px;
+    background: linear-gradient(to top, rgba(9,20,15,.95), rgba(9,20,15,0));
+  }
+  #review-more[hidden] { display: none; }
   /* on a short phone the review's own comparison block is the thing that can go: the
      text under it already says who won, and the body needs the room more */
   @media (max-height: 720px) { #app:has(#banner:not([hidden])) #review-duel { display: none; } }
