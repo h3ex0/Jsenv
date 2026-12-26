@@ -61,7 +61,13 @@ html, body {
 }
 
 /* ---------- the table ---------- */
-#felt-wrap { flex: 1 1 auto; position: relative; min-height: 0; padding: 6px; }
+/* The felt has a floor. The coach panel and the table share one column, so a longer
+   sentence used to steal height from the felt - 114px across one session - and every
+   seat moved with it. 422px is the height the nine-seat ring was measured sound at;
+   the panel takes what is left and scrolls inside it. On a 640-tall phone there is not
+   room for that, and the ring is clamped rather than moved, so the floor drops there. */
+#felt-wrap { flex: 1 1 auto; position: relative; min-height: 422px; padding: 6px; }
+@media (max-height: 680px) { #felt-wrap { min-height: 360px; } }
 #felt {
   position: relative;
   width: 100%;
@@ -76,6 +82,7 @@ html, body {
 
 #board {
   position: absolute;
+  z-index: 2;
   left: 50%; top: 44%;
   transform: translate(-50%, -50%);
   display: flex; flex-direction: column; align-items: center; gap: 4px;
@@ -111,7 +118,9 @@ html, body {
 .card.win { box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(232,180,74,.7); }
 
 /* ---------- seats ---------- */
-#seats { position: absolute; inset: 0; }
+/* the pot is the one number every decision on this screen rests on, so the board
+   paints above the seats: no seat, badge or card back can ever cover the pot pill */
+#seats { position: absolute; inset: 0; z-index: 1; }
 .seat {
   position: absolute;
   transform: translate(-50%, -50%);

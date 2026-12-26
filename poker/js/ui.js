@@ -81,18 +81,25 @@
   // on a short phone the table is wide and low, so the seats sit across the top
   // and along the sides instead of stacking down the middle
   var PLACES_SHORT = {
-    6: [{ x: 50, y: 88 }, { x: 21, y: 76 }, { x: 16, y: 36 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 84, y: 36 }]
+    6: [{ x: 50, y: 88 }, { x: 21, y: 76 }, { x: 16, y: 36 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 84, y: 36 }],
+    9: [{ x: 50, y: 92 },
+        { x: 11, y: 16 }, { x: 37, y: 13 }, { x: 63, y: 13 }, { x: 89, y: 16 },
+        { x: 10, y: 42 }, { x: 90, y: 42 }, { x: 10, y: 72 }, { x: 90, y: 72 }]
   };
   /* Under 380px the side seats sat on the rail, with the stack and the style tag touching it.
      They move in two points each on those phones only; wider phones keep the table they have. */
   var PLACES_NARROW = {
     6: [{ x: 50, y: 88 }, { x: 23, y: 70 }, { x: 18, y: 38 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 82, y: 38 }]
   };
+  /* The ring is keyed to the felt's WIDTH, which does not move while he plays, never to
+     its height, which swings with the length of a coach sentence. A phone gets the
+     short table, a wide screen the tall one, and a seat is clamped to the rail rather
+     than walked toward the middle if the felt ever gets shorter than the floor. */
   function placeOf(seat) {
-    var short = window.innerHeight <= 720 && PLACES_SHORT[T.seatCount];
-    if (!short) return PLACES[T.seatCount][seat];
-    var narrow = window.innerWidth < 380 && PLACES_NARROW[T.seatCount];
-    return (narrow || PLACES_SHORT[T.seatCount])[seat];
+    var phone = window.innerWidth < 520;
+    if (phone && window.innerWidth < 380 && PLACES_NARROW[T.seatCount]) return PLACES_NARROW[T.seatCount][seat];
+    if (phone && PLACES_SHORT[T.seatCount]) return PLACES_SHORT[T.seatCount][seat];
+    return PLACES[T.seatCount][seat];
   }
 
   /* ---------- money ---------- */
@@ -420,6 +427,42 @@
   /* The felt is a flex item, so a long coach line or the review squeezes it shorter.
      A seat placed by percentage then hangs over the rail. Measure each seat's own box
      and pull it back inside the felt, keeping a real band of felt on every side. */
+  // table-felt.png is 864 x 1152 and the oval's painted edge was measured off the art:
+  // [y in art px, half width in art px]. Anything placed against the rail is placed
+  // against this shape, so a seat sits where the table actually is.
+  var FELT_ART_W = 864, FELT_ART_H = 1152, OVAL_CX = 431.5;
+  var OVAL = [[0,69.5],[57,220],[114,293],[171,339.5],[228,370],[285,422],[342,417],[399,405],[456,404.5],[513,402],[570,400],[627,397],[684,379.5],[741,379.5],[798,378],[855,368.5],[912,348.5],[969,330.5],[1026,284],[1083,211],[1140,39.5]];
+
+  /* One shape test for everything painted on the felt: the table's painted oval,
+     mapped through the same `cover` transform the browser uses on table-felt.png. */
+  function artFit(fw, fh) {
+    var s = Math.max(fw / FELT_ART_W, fh / FELT_ART_H);
+    var artX = (fw - FELT_ART_W * s) / 2, artY = (fh - FELT_ART_H * s) / 2;
+    var cxArt = artX + OVAL_CX * s;
+    function halfAt(py) {
+      var ay = (py - artY) / s;
+      if (ay < 0 || ay > FELT_ART_H) return -1;
+      var k = 0;
+      while (k < OVAL.length - 2 && OVAL[k + 1][0] < ay) k++;
+      var a = OVAL[k], b = OVAL[k + 1];
+      var t = (ay - a[0]) / (b[0] - a[0] || 1);
+      return (a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, t))) * s;
+    }
+    return {
+      cxArt: cxArt,
+      halfAt: halfAt,
+      rectIn: function (x, y, w, h, pad) {
+        var pts = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]];
+        for (var i = 0; i < pts.length; i++) {
+          var qx = pts[i][0], qy = pts[i][1];
+          if (qx < pad || qy < pad || qx > fw - pad || qy > fh - pad) return false;
+          var half = halfAt(qy);
+          if (half < 0 || Math.abs(qx - cxArt) > half - 3) return false;
+        }
+        return true;
+      }
+    };
+  }
   function fitSeats() {
     var felt = $('#felt');
     var box = $('#seats');
@@ -450,29 +493,77 @@
       var hw = w / 2 + pad + extraSide;
       var ht = h / 2 + pad + extraTop;
       var hb = h / 2 + pad + extraBottom;
+      // the ring is a box whose height follows its width, centred in the felt: same
+      // shape at any felt height, so nothing about the ring reads a live measurement
+      var ringH = fw * 1.16, ringTop = (fh - ringH) / 2;
       var x = (parseFloat(el.dataset.px) / 100) * fw;
-      var y = (parseFloat(el.dataset.py) / 100) * fh;
+      var y = ringTop + (parseFloat(el.dataset.py) / 100) * ringH;
       // the rail is an ellipse, not a rectangle: a seat that fits the box can still
       // sit under the curve, so walk it toward the middle until the whole group is
       // inside the shape the player actually sees
-      var rx = 0.46 * fw, ry = 0.30 * fh;
-      function inside(px, py) {
-        var pts = [[px - hw, py - ht], [px + hw, py - ht], [px - hw, py + hb], [px + hw, py + hb]];
-        for (var i = 0; i < pts.length; i++) {
-          var qx = pts[i][0], qy = pts[i][1];
-          if (qx < pad || qy < pad || qx > fw - pad || qy > fh - pad) return false;
-          var cx = qx < rx ? rx : (qx > fw - rx ? fw - rx : qx);
-          var cy = qy < ry ? ry : (qy > fh - ry ? fh - ry : qy);
-          var dx = (qx - cx) / rx, dy = (qy - cy) / ry;
-          if (dx * dx + dy * dy > 1) return false;
+      // The table the player sees is a painted oval inside table-felt.png - not the
+      // felt box, and not an ellipse either: the art is flatter than an ellipse and
+      // `cover` crops it at some sizes. The old rule was an ellipse of .46 x .30 of
+      // the box, much shorter than the art, so the top seat was walked toward the
+      // middle until it fitted, which is straight onto the board. Measure the painted
+      // oval instead and slide the seat along its own ray to the largest scale that
+      // still fits, so a seat stays where it was designed to sit.
+      var art = artFit(fw, fh);
+      var fr = felt.getBoundingClientRect();
+      function feltRect(sel) {
+        var e = $(sel);
+        if (!e) return null;
+        var r = e.getBoundingClientRect();
+        return { l: r.left - fr.left, t: r.top - fr.top, r: r.right - fr.left, b: r.bottom - fr.top };
+      }
+      // the pot pill and the board cards are no-draw zones: a seat that can avoid
+      // them has to, and the pot is also protected by paint order as a backstop
+      var noGo = [feltRect('#pot'), feltRect('#cards')].filter(Boolean);
+      function hits(px, py) {
+        var g = { l: px - hw, t: py - ht, r: px + hw, b: py + hb };
+        for (var i = 0; i < noGo.length; i++) {
+          var n = noGo[i];
+          if (!(g.r <= n.l + 2 || g.l >= n.r - 2 || g.b <= n.t + 2 || g.t >= n.b - 2)) return true;
         }
-        return true;
+        return false;
       }
-      var cx0 = fw / 2, cy0 = fh / 2;
-      for (var step = 0; step < 60 && !inside(x, y); step++) {
-        x += (cx0 - x) * 0.06;
-        y += (cy0 - y) * 0.06;
+      function fits(px, py) {
+        return art.rectIn(px - hw, py - ht, hw * 2, hb + ht, pad);
       }
+      // Clamp, never walk. A seat keeps the side of the table it was designed for: it
+      // is pulled in vertically only as far as the rail requires, then slid sideways
+      // only as far as the rail requires at that height. Nothing here is keyed to the
+      // felt's height, so a caption that steals 49px from the felt cannot collapse
+      // three seats onto the middle of the table.
+      function clampSeat(px, py) {
+        py = Math.max(pad + ht, Math.min(fh - pad - hb, py));
+        var hTop = art.halfAt(py - ht), hBot = art.halfAt(py + hb);
+        if (hTop < 0 || hBot < 0) return [px, py];
+        var room = Math.min(hTop, hBot) - 3;
+        if (room <= hw) return [art.cxArt, py];
+        var lo = art.cxArt - room + hw, hi = art.cxArt + room - hw;
+        return [Math.max(lo, Math.min(hi, px)), py];
+      }
+      var px0 = x;
+      var cl = clampSeat(x, y);
+      if (hits(cl[0], cl[1])) {
+        // the pot and the board cards are no-draw zones. Slide along the same height,
+        // out toward the rail, and take the first spot that is clear of them.
+        var hTop2 = art.halfAt(cl[1] - ht), hBot2 = art.halfAt(cl[1] + hb);
+        var room2 = Math.min(hTop2, hBot2) - 3;
+        var lo2 = art.cxArt - room2 + hw, hi2 = art.cxArt + room2 - hw;
+        // take the clear spot NEAREST the seat's own place, never the first one found:
+        // two seats on the same side would otherwise both land on the same spot
+        var best = cl, bestD = Infinity;
+        for (var k2 = 0; k2 <= 32; k2++) {
+          var cx2 = lo2 + (hi2 - lo2) * k2 / 32;
+          if (!fits(cx2, cl[1]) || hits(cx2, cl[1])) continue;
+          var d2 = Math.abs(cx2 - px0);
+          if (d2 < bestD) { bestD = d2; best = [cx2, cl[1]]; }
+        }
+        cl = best;
+      }
+      x = cl[0]; y = cl[1];
       el.style.left = x + 'px';
       el.style.top = y + 'px';
     });
@@ -484,57 +575,75 @@
      on the board, and a tendency tag never shares a pixel with the pot pill. Both are
      settled here because both depend on where the seats actually landed. */
   function settleBadges() {
-    var felt = $('#felt');
-    var board = $('#board');
-    var pot = $('#pot');
+    var felt = $('#felt'), board = $('#board'), pot = $('#pot'), cards = $('#cards');
     if (!felt || !board) return;
     var fr = felt.getBoundingClientRect();
-    var br = board.getBoundingClientRect();
-    var pr = pot ? pot.getBoundingClientRect() : null;
     var fw = felt.clientWidth, fh = felt.clientHeight;
-    var cx = fw / 2, cy = fh / 2;
-    var rx = 0.46 * fw, ry = 0.30 * fh;
-    function hits(a, b) {
-      return !(a.right < b.left || a.left > b.right || a.bottom < b.top || a.top > b.bottom);
+    var art = artFit(fw, fh);
+    function feltRect(el) {
+      if (!el) return null;
+      var r = el.getBoundingClientRect();
+      return { l: r.left - fr.left, t: r.top - fr.top, r: r.right - fr.left, b: r.bottom - fr.top };
     }
-    function insideFelt(bx, by, bw, bh) {
-      var pts = [[bx - bw / 2, by - bh / 2], [bx + bw / 2, by - bh / 2], [bx - bw / 2, by + bh / 2], [bx + bw / 2, by + bh / 2]];
-      for (var i = 0; i < pts.length; i++) {
-        var qx = pts[i][0], qy = pts[i][1];
-        if (qx < 3 || qy < 3 || qx > fw - 3 || qy > fh - 3) return false;
-        var ax = qx < rx ? rx : (qx > fw - rx ? fw - rx : qx);
-        var ay = qy < ry ? ry : (qy > fh - ry ? fh - ry : qy);
-        var ddx = (qx - ax) / rx, ddy = (qy - ay) / ry;
-        if (ddx * ddx + ddy * ddy > 1) return false;
+    var pr = feltRect(pot);
+    var noGo = [pr, feltRect(cards)].filter(Boolean);
+    function hits(a) {
+      for (var i = 0; i < noGo.length; i++) {
+        var n = noGo[i];
+        if (!(a.r <= n.l + 2 || a.l >= n.r - 2 || a.b <= n.t + 2 || a.t >= n.b - 2)) return true;
       }
-      return true;
+      return false;
     }
     Array.prototype.forEach.call(document.querySelectorAll('#seats .seat'), function (seat) {
       var tag = seat.querySelector('.tend');
       if (tag && pr && tag.offsetParent !== null) {
-        tag.style.visibility = hits(tag.getBoundingClientRect(), pr) ? 'hidden' : '';
+        tag.style.visibility = hits(feltRect(tag)) ? 'hidden' : '';
       }
       var bet = seat.querySelector('.bet');
       if (!bet) return;
-      // one anchor per seat, on its own radial line: beside his stack, outside the
-      // ring, never drifting toward the middle where the board is
       var sr = seat.getBoundingClientRect();
-      var sx = sr.left - fr.left + sr.width / 2, sy = sr.top - fr.top + sr.height / 2;
-      var dx = sx - cx, dy = sy - cy;
+      var sLeft = sr.left - fr.left, sTop = sr.top - fr.top;
+      var sx = sLeft + sr.width / 2, sy = sTop + sr.height / 2;
+      var bw = bet.offsetWidth || 34, bh = bet.offsetHeight || 15;
+      var dx = sx - fw / 2, dy = sy - fh / 2;
       var len = Math.sqrt(dx * dx + dy * dy) || 1;
       var nx = dx / len, ny = dy / len;
-      var push = Math.abs(nx) * (sr.width / 2) + Math.abs(ny) * (sr.height / 2) + 5;
-      var bw = bet.offsetWidth || 34, bh = bet.offsetHeight || 15;
-      var bx = sx + nx * (push + bw / 2), by = sy + ny * (push + bh / 2);
-      var step = 0;
-      while (!insideFelt(bx, by, bw, bh) && step < 40) {
-        bx -= nx * 2; by -= ny * 2; step++;
+      // out along the seat's own line first, then a ring around the seat. A position is
+      // only used when its whole rect is inside the rail and clear of the pot and cards.
+      var base = Math.abs(nx) * (sr.width / 2) + Math.abs(ny) * (sr.height / 2) + 4;
+      var cands = [];
+      for (var d = 0; d <= 34; d += 4) cands.push([sx + nx * (base + d), sy + ny * (base + d)]);
+      for (var k = 0; k < 16; k++) {
+        var ang = k * Math.PI / 8;
+        var rad = base + 8;
+        cands.push([sx + Math.cos(ang) * (rad + Math.abs(Math.cos(ang)) * bw / 2),
+                    sy + Math.sin(ang) * (rad + Math.abs(Math.sin(ang)) * bh / 2)]);
       }
+      var chosen = null;
+      for (var i2 = 0; i2 < cands.length; i2++) {
+        var bx = cands[i2][0], by = cands[i2][1];
+        if (!art.rectIn(bx - bw / 2, by - bh / 2, bw, bh, 3)) continue;
+        if (hits({ l: bx - bw / 2, t: by - bh / 2, r: bx + bw / 2, b: by + bh / 2 })) continue;
+        chosen = [bx, by];
+        break;
+      }
+      if (!chosen) {
+        // nothing fully valid: pull back along the seat's line until the rail holds it,
+        // so a badge is never half over the rim
+        var bx3 = sx + nx * (base + 34), by3 = sy + ny * (base + 34);
+        for (var t3 = 0; t3 < 45; t3++) {
+          if (art.rectIn(bx3 - bw / 2, by3 - bh / 2, bw, bh, 3)) break;
+          bx3 -= nx * 2; by3 -= ny * 2;
+        }
+        chosen = [bx3, by3];
+      }
+      // the badge is positioned inside the seat, so its coordinates are the seat's own,
+      // not the felt's - writing felt coordinates here is what threw badges off the table
       bet.style.bottom = 'auto';
-      bet.style.left = bx + 'px';
-      bet.style.top = by + 'px';
-      bet.style.transform = 'translate(-50%, -50%)';
       bet.style.right = 'auto';
+      bet.style.left = (chosen[0] - sLeft) + 'px';
+      bet.style.top = (chosen[1] - sTop) + 'px';
+      bet.style.transform = 'translate(-50%, -50%)';
     });
   }
   window.__settleBadges = settleBadges;
@@ -766,7 +875,16 @@
     var pct = pc < 1 ? 'أقل من 1٪' : C.arNum(pc) + '٪';
     var si = streetIndex(T.street);
     if (!T.over && handEq[si] === undefined) handEq[si] = { eq: pc, board: T.board.length, opps: live };
-    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — على أساس إن إيد كل خصم عادية';
+    // the method rides on the same line as the number, so it costs no felt; the
+    // assumption behind it moves into التفاصيل where the long sentences live
+    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — من 5,000 توزيع';
+    var detBox = $('#coach-detail');
+    if (detBox && !detBox.querySelector('.eq-assume')) {
+      var ap = document.createElement('p');
+      ap.className = 'eq-assume';
+      ap.textContent = 'الفرصة دي محسوبة على أساس إن إيد كل خصم عادية، لأن كروته مش مكشوفة.';
+      detBox.appendChild(ap);
+    }
     fill.style.width = pc < 1 ? '2px' : Math.max(3, pc) + '%';
     fill.className = pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'low';
     var legal = T.actor === 0 ? T.legal(0) : null;
