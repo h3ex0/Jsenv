@@ -622,13 +622,15 @@
     if (legal.toCall > 0) {
       call.innerHTML = (legal.isAllInCall ? 'All in ' : 'Call ') + '<small>' + num(legal.toCall) + '</small>';
     } else {
-      call.innerHTML = 'Check<small>free</small>';
+      call.innerHTML = 'Check <small>free</small>';
     }
     // the button shows the same number the coach just told him to raise to
     var adviceTo = adviceAmount();
     var target = Math.max(legal.minRaiseTo, Math.min(legal.maxRaiseTo, adviceTo || legal.minRaiseTo));
+    // the space before <small> keeps the button's spoken and copied text readable:
+    // "Raise to 50", not "Raiseto 50" (the small element sits on its own line anyway)
     raise.innerHTML = (legal.maxRaiseTo === legal.minRaiseTo ? 'All in' : 'Raise') +
-      '<small>to ' + num(target) + '</small>';
+      ' <small>to ' + num(target) + '</small>';
   }
 
   /* ---------- coach strip ---------- */
