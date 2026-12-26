@@ -1515,6 +1515,15 @@
     b.addEventListener('click', function () { showTab(b.dataset.tab); });
   });
 
+  // the row he opens to review a hand: the actions read forward, from the start of the
+  // hand, and when they will not fit the count of what is left follows them
+  function actsShort(acts) {
+    if (!acts) return 'من غير حركة';
+    var list = String(acts).split(' / ');
+    if (list.length <= 3) return list.join(' / ');
+    return list.slice(0, 3).join(' / ') + ' +' + (list.length - 3);
+  }
+
   function renderHands() {
     var list = $('#hands-list'), sum = $('#hands-summary');
     var h = P.S.history || [];
@@ -1530,7 +1539,7 @@
     list.innerHTML = h.map(function (r) {
       return '<div class="hrow ' + (r.won ? 'up' : 'down') + '">' +
         '<div class="hcards"><b>' + r.hole + '</b><span>' + (r.board ? r.board : 'من غير فلوب') + '</span></div>' +
-        '<div class="hmid"><b>' + (r.madeAr || r.made) + '</b><span>' + (r.acts || 'من غير حركة') + '</span></div>' +
+        '<div class="hmid"><b>' + (r.madeAr || r.made) + '</b><span dir="ltr">' + actsShort(r.acts) + '</span></div>' +
         '<div class="hnet">' + (r.net >= 0 ? '+' : '') + P.num(r.net) + '</div>' +
         (r.replay ? '<button type="button" class="hreplay" data-n="' + r.n + '">شوف ›</button>' : '') +
         '</div>';
