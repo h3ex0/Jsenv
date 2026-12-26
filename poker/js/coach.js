@@ -497,7 +497,9 @@
     } else if (info.byFold) {
       bits.push('كل اللي قصادك عملوا fold، فخدت الـpot من غير ما توري كروتك.');
     } else if (info.opponentHole) {
-      var vs = 'كنت قصاد ' + cardsText(info.opponentHole);
+      // who held what: "اللي كان قصادك" says plainly that the cards belong to the
+      // other player, so a tired reader never has to work out whose hand is whose
+      var vs = 'اللي كان قصادك ' + (info.opponentName ? info.opponentName + ' ' : '') + 'كان ماسك ' + cardsText(info.opponentHole);
       if (info.board && info.board.length >= 5) vs += '، وأحسن خمسة عنده كانت ' + handNameAr(describe(info.opponentHole, info.board), info.opponentHole, info.board);
       bits.push(vs + '.');
     }

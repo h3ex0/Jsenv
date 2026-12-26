@@ -907,7 +907,7 @@
       });
       var others = T.results.hands.filter(function (h) { return h.seat !== 0; });
       others.sort(function (a, b) { return b.score - a.score; });
-      if (others.length) info.opponentHole = others[0].hole;
+      if (others.length) { info.opponentHole = others[0].hole; info.opponentName = T.players[others[0].seat].name; }
     }
     info.tip = tipForHand(won, lost);
     recordHand(info, won, lost);
@@ -1233,7 +1233,7 @@
         '<div><b>' + won + '</b><span>كسبتها</span></div>' +
         '<div><b>' + iso((net >= 0 ? '+' : '') + (net || 0).toLocaleString('en-US')) + '</b><span>شيب</span></div>' +
       '</div>' +
-      (best && best.net > 0 ? '<p class="fine">أحسن إيد: ' + best.hole + ' — ' + (best.madeAr || best.made) + '، ' + iso('+' + num(best.net)) + '.</p>' : '') +
+      (best && best.net > 0 ? '<p class="fine">أحسن إيد: ' + best.hole + ' — ' + (best.madeAr || best.made) + '، ' + iso('+' + (best.net || 0).toLocaleString('en-US')) + '.</p>' : '') +
       '<p class="fine">الإيد الجاية لما تكون جاهز.</p>' +
       '<button type="button" class="wide go" id="b-session-go">الإيد الجاية ›</button>';
     var sheet = document.createElement('div');
