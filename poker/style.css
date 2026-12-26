@@ -524,8 +524,21 @@ html, body {
    never lands on a seat */
 @media (max-width: 959px) and (max-height: 720px) {
   #app:has(#banner:not([hidden])) #felt { transform: scale(.74); }
-  #app:has(#banner:not([hidden])) #banner { max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  /* the review scrolls inside itself and the button stays put, so the bottom edge
+     is never a sliced line with the control pushed off it */
+  #app:has(#banner:not([hidden])) #banner {
+    max-height: 46vh; overflow: hidden; display: flex; flex-direction: column;
+    position: relative;
+  }
+  #app:has(#banner:not([hidden])) #review-body { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
+  #app:has(#banner:not([hidden])) #banner .banner-next { flex: none; margin-top: 8px; }
   #app:has(#banner:not([hidden])) #felt-wrap { padding: 2px 6px; }
+}
+
+/* when the review really does scroll, its last line fades instead of being cut */
+#review-body.scrolls {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
+          mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
 }
 
 /* the coach line needs room to breathe under a wrapped sentence */

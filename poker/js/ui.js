@@ -823,6 +823,10 @@
       p.lang = 'ar'; p.dir = 'rtl'; p.textContent = line;
       reviewBody.appendChild(p);
     });
+    // the review scrolls inside the sheet: mark it when it does, so only then does
+    // its last line fade out rather than ending on a hard cut
+    markReviewScroll();
+    window.addEventListener('resize', markReviewScroll);
     showCoach(text, '', null);
     S.since = (S.since || 0) + 1;
     var summaryDue = S.since >= 20 && S.history.length >= 20;
@@ -840,6 +844,12 @@
       else newHand();
     });
     $('#banner').appendChild(next);
+  }
+
+  function markReviewScroll() {
+    var rb = $('#review-body');
+    if (!rb) return;
+    rb.classList.toggle('scrolls', rb.scrollHeight > rb.clientHeight + 1);
   }
 
   // the board as it would have run out, from the cards still in the deck
