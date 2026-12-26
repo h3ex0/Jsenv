@@ -21,6 +21,24 @@
     return STYLES[(seat * 7 + seatCount) % STYLES.length];
   }
 
+  // where he is sitting decides how wide he plays: the same hand is a fold first
+  // to act and a call on the button. Order after the big blind: UTG, MP, CO, BTN, SB.
+  function positionOf(table, seat) {
+    var seats = table.seatCount;
+    if (seats < 3) return 'BTN';
+    var bb = table.bbSeat;
+    if (bb === undefined || bb < 0) return 'MP';
+    var d = (seat - bb + seats) % seats;
+    if (d === 0) return 'BB';
+    if (d === 1) return 'UTG';
+    if (d === 2) return 'MP';
+    if (d === 3) return 'CO';
+    if (d === 4) return 'BTN';
+    return 'SB';
+  }
+  // how much tighter (plus) or wider (minus) than the seat's baseline the hand is played
+  var POS_TIGHT = { UTG: 2.8, MP: 2.2, CO: 1.7, BTN: 1.0, SB: 2.4, BB: 1.9 };
+
   function decide(table, seat, rng) {
     rng = rng || Math.random;
     var p = table.players[seat];
@@ -41,9 +59,15 @@
       var s = C.chen(hi, lo, suited);
       eq = Math.min(0.85, s / 22);
       var raised = table.currentBet > table.bb;
-      var need = style.open + (raised ? 2 : 0);
+      var pos = positionOf(table, seat);
+      var tight = POS_TIGHT[pos] === undefined ? 1 : POS_TIGHT[pos];
+      // the blinds already have money in and close the action, so they defend wider
+      var blindDisc = 0;
+      if (raised && pos === 'BB') blindDisc = -1.0;
+      else if (raised && pos === 'SB') blindDisc = -0.5;
+      var need = style.open + (raised ? 2 : 0) + tight + blindDisc;
       var noise = (rng() - 0.5) * 0.06;
-      if (s >= need + 2 && rng() < 0.55 + style.aggr * 0.4) {
+      if (s >= need + 1.2 && rng() < 0.62 + style.aggr * 0.35) {
         return raiseTo(table, seat, legal, pot * (0.9 + rng() * 0.4) + toCall * 2);
       }
       if (s >= need || (s >= need - 2 && toCall <= table.bb && rng() < 0.5)) {
@@ -51,7 +75,9 @@
         return { action: 'call' };
       }
       if (toCall === 0) return { action: 'check' };
-      if (toCall <= table.bb && rng() < 0.4) return { action: 'call' };
+      // a cheap look from the blinds with a hand that is close: the price is the reason
+      var cheap = toCall <= table.bb * (pos === 'BB' ? 1 : 0.6);
+      if (cheap && rng() < (pos === 'BB' ? 0.4 : 0.28)) return { action: 'call' };
       return { action: 'fold' };
     }
 

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
 <div id="app">
@@ -130,6 +130,7 @@
       </div>
       <div class="menu-row"><span>Your chips</span><b id="m-chips">0</b></div>
       <div class="menu-row"><span>Hands played</span><b id="m-hands">0</b></div>
+      <button type="button" id="m-tour" class="wide">Tournament · بطولة ٦ لاعبين 🏆</button>
       <button type="button" id="m-drill" class="wide">Drill mode · تدرّب على قرار 🎯</button>
       <button type="button" id="m-guide" class="wide">Guide: read your hand 📖</button>
       <button type="button" id="m-help" class="wide">How to play</button>
@@ -216,18 +217,19 @@
     <div class="sheet-in center">
       <h2>Out of chips</h2>
       <p class="fine">No problem - these are play chips. Take a fresh stack and keep going.</p>
+      <p class="fine" id="bust-last" hidden></p>
       <button type="button" id="b-rebuy" class="wide go">Take 2,000 chips</button>
     </div>
   </div>
 
 </div>
 
-<script src="js/glossary.js?v=40"></script>
-<script src="js/guide.js?v=40"></script>
-<script src="js/drill.js?v=40"></script>
-<script src="js/engine.js?v=40"></script>
-<script src="js/coach.js?v=40"></script>
-<script src="js/ai.js?v=40"></script>
-<script src="js/ui.js?v=40"></script>
+<script src="js/glossary.js?v=48"></script>
+<script src="js/guide.js?v=48"></script>
+<script src="js/drill.js?v=48"></script>
+<script src="js/engine.js?v=48"></script>
+<script src="js/coach.js?v=48"></script>
+<script src="js/ai.js?v=48"></script>
+<script src="js/ui.js?v=48"></script>
 </body>
 </html>

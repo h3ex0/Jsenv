@@ -9,7 +9,7 @@
   var START_CHIPS = 2000;
   var BB = 20, SB = 10;
 
-  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [], since: 0, profiles: {}, goals: { showdowns: 0, wins: 0, hands: 0 } };
+  var S = { chips: START_CHIPS, hands: 0, seats: 6, history: [], since: 0, profiles: {}, goals: { showdowns: 0, wins: 0, hands: 0 }, mode: 'cash', tour: null };
   try {
     var raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
@@ -107,10 +107,18 @@
     hideBanner();
     $('#coach-detail').hidden = true;
     $('#coach-more').textContent = 'details ›';
-    if (S.chips < BB) { showBust(); return; }
-    T.players[0].stack = S.chips;
-    // the bots top up when they bust, the same way the player can
-    for (var i = 1; i < T.seatCount; i++) if (T.players[i].stack < BB) T.players[i].stack = START_CHIPS;
+    if (S.mode === 'tour' && S.tour) {
+      var lv = tourLevel();
+      T.sb = lv.sb; T.bb = lv.bb;
+      if (S.tour.hero <= 0) { showTourBust(); return; }
+      T.players[0].stack = S.tour.hero;
+      for (var ti = 1; ti < T.seatCount; ti++) T.players[ti].stack = S.tour.stacks[ti] || 0;
+    } else {
+      if (S.chips < BB) { showBust(); return; }
+      T.players[0].stack = S.chips;
+      // the bots top up when they bust, the same way the player can
+      for (var i = 1; i < T.seatCount; i++) if (T.players[i].stack < BB) T.players[i].stack = START_CHIPS;
+    }
     T.startHand();
     S.hands++;
     if (!S.profiles) S.profiles = {};
@@ -253,7 +261,7 @@
     if (potBox && !potBox.querySelector('.chip')) potBox.insertBefore(chipImg(T.pot, 'pot-chip'), $('#pot-n'));
     $('#street').textContent = streetLabel;
     $('#t-hand').textContent = 'Hand ' + S.hands;
-    $('#t-blinds').textContent = num(SB) + ' / ' + num(BB);
+    $('#t-blinds').textContent = num(T.sb || SB) + ' / ' + num(T.bb || BB) + (S.mode === 'tour' ? ' · مستوى\u00A0' + C.arNum((S.tour ? S.tour.level : 0) + 1) : '');
   }
 
   function renderSeats() {
@@ -263,7 +271,8 @@
       var p = T.players[i];
       var place = placeOf(i);
       var el = document.createElement('div');
-      el.className = 'seat' + (T.seatCount === 9 ? ' tight' : '') + (p.folded ? ' folded' : '') + (T.actor === i && !T.over ? ' turn' : '');
+      var isOut = S.mode === 'tour' && p.stack <= 0;
+      el.className = 'seat' + (T.seatCount === 9 ? ' tight' : '') + (p.folded ? ' folded' : '') + (T.actor === i && !T.over ? ' turn' : '') + (isOut ? ' out' : '');
       el.style.left = place.x + '%';
       el.style.top = place.y + '%';
       el.dataset.seat = i;
@@ -318,6 +327,12 @@
         badge.className = 'pact' + (p.lastAction === 'fold' ? ' fold' : '');
         badge.textContent = actionLabel(p.lastAction);
         el.appendChild(badge);
+      }
+      if (isOut) {
+        var ob = document.createElement('div');
+        ob.className = 'pact out';
+        ob.textContent = 'OUT';
+        el.appendChild(ob);
       }
       // a fold has to stay visible for the rest of the hand, not just on that street
       if (p.folded && p.lastAction !== 'fold') {
@@ -547,7 +562,7 @@
     var pct = pc < 1 ? 'أقل من ١٪' : C.arNum(pc) + '٪';
     var si = streetIndex(T.street);
     if (!T.over && handEq[si] === undefined) handEq[si] = { eq: pc, board: T.board.length, opps: live };
-    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — لو خصومك بإيدين عادية';
+    $('#eq-pct').textContent = 'فرصتك تكسب ' + pct + ' ضد ' + (live === 1 ? 'خصم واحد' : live === 2 ? 'خصمين' : C.arNum(live) + ' خصوم') + ' — على أساس إن إيد كل خصم عادية';
     fill.style.width = pc < 1 ? '2px' : Math.max(3, pc) + '%';
     fill.className = pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'low';
     var legal = T.actor === 0 ? T.legal(0) : null;
@@ -700,12 +715,58 @@
   }
 
   /* ---------- hand over ---------- */
+  /* ---------- the tournament: blinds climb, nobody rebuys ---------- */
+  var TOUR_LEVELS = [
+    { sb: 10, bb: 20 }, { sb: 20, bb: 40 }, { sb: 30, bb: 60 }, { sb: 50, bb: 100 },
+    { sb: 80, bb: 160 }, { sb: 120, bb: 240 }, { sb: 200, bb: 400 }
+  ];
+  function tourLevel() { return TOUR_LEVELS[Math.min(S.tour ? S.tour.level : 0, TOUR_LEVELS.length - 1)]; }
+  function startTournament() {
+    S.mode = 'tour';
+    S.tour = { hero: 1500, stacks: [0, 1500, 1500, 1500, 1500, 1500, 1500, 1500, 1500], level: 0, hands: 0, every: 10 };
+    S.hands = 0;
+    save();
+    buildTable();
+    newHand();
+  }
+  function tourLeft() {
+    var n = 0;
+    if (S.tour.hero > 0) n++;
+    for (var i = 1; i < T.seatCount; i++) if ((S.tour.stacks[i] || 0) > 0) n++;
+    return n;
+  }
+  function showTourBust() {
+    var place = tourLeft() + 1;   // the players still standing all finish above him
+    var box = document.querySelector('#sheet-bust');
+    if (!box) return;
+    document.querySelectorAll('.sheet').forEach(function (el) { el.hidden = true; });
+    $('#m-chips').textContent = num(0);
+    box.hidden = false;
+    var head = box.querySelector('h2'), body = box.querySelector('p'), btn = box.querySelector('#b-rebuy');
+    if (head) head.textContent = 'انتهت البطولة — المركز ' + C.arNum(place);
+    if (body) body.textContent = 'خرجت ومعاك ' + C.arNum(place) + ' من ' + C.arNum(T.seatCount) + '. ' +
+      (place === 1 ? 'كسبت البطولة كلها.' : 'المرة الجاية حاول تصبر على الإيدين الضعيفة لما البلايندز تعلى.');
+    if (btn) btn.textContent = 'بطولة جديدة';
+    var last = $('#bust-last');
+    if (last) {
+      var txt = lastHandLine();
+      last.textContent = txt;
+      last.hidden = !txt;
+    }
+  }
+
   function onHandOver() {
     render();
     var potWon = T.results && T.results.pots ? T.results.pots.reduce(function (a, p) { return a + p.amount; }, 0) : 0;
     if (potWon) { $('#pot-n').textContent = num(potWon); var pc = document.querySelector('#pot .chip'); if (pc) pc.src = 'img/chip-' + chipArt(potWon) + '.png'; }
     var hero = T.players[0];
     S.chips = hero.stack;
+    if (S.mode === 'tour' && S.tour) {
+      S.tour.hero = hero.stack;
+      for (var si = 1; si < T.seatCount; si++) S.tour.stacks[si] = T.players[si].stack;
+      S.tour.hands++;
+      if (S.tour.hands % S.tour.every === 0) S.tour.level++;
+    }
     save();
     var won = hero.won || 0;
     var lost = hero.contributed || 0;
@@ -987,12 +1048,24 @@
     });
   }
 
+  // the last hand's line, carried onto the sheet: the sheet covers the coach strip,
+  // so the explanation of the hand he just lost has to travel with it
+  function lastHandLine() {
+    var line = $('#coach-line');
+    return line ? line.textContent.trim() : '';
+  }
   function showBust() {
     // one sheet at a time: the dashboard or the menu must not sit under it
     document.querySelectorAll('.sheet').forEach(function (el) { el.hidden = true; });
     $('#raise-panel').hidden = true;
     $('#sheet-bust').hidden = false;
     $('#m-chips').textContent = num(S.chips);
+    var last = $('#bust-last');
+    if (last) {
+      var txt = lastHandLine();
+      last.textContent = txt;
+      last.hidden = !txt;
+    }
   }
 
   /* exported for the second half of this file */
@@ -1003,6 +1076,7 @@
     setTable: function (t) { T = t; }, cardEl: cardEl, positionOf: positionOf,
     BB: BB, START_CHIPS: START_CHIPS,
     adviceAmount: adviceAmount, openSeatPop: openSeatPop,
+    startTournament: startTournament, showTourBust: showTourBust, tourLevel: tourLevel,
     explainResult: explainResult, duelInfo: duelInfo, boardRunOut: boardRunOut
   };
 })();
@@ -1183,6 +1257,9 @@
     if (pop && !pop.hidden && !pop.contains(e.target) && !(e.target.closest && e.target.closest('.seat'))) pop.hidden = true;
   });
 
+  var mtour = document.querySelector('#m-tour');
+  if (mtour) mtour.addEventListener('click', function () { closeSheet('sheet-menu'); P.startTournament(); });
+
   var mdrill = document.querySelector('#m-drill');
   if (mdrill) mdrill.addEventListener('click', function () {
     closeSheet('sheet-menu');
@@ -1215,8 +1292,9 @@
     });
   });
   $('#b-rebuy').addEventListener('click', function () {
-    P.S.chips = P.START_CHIPS; P.save();
     closeSheet('sheet-bust');
+    if (P.S.mode === 'tour') { P.startTournament(); return; }
+    P.S.chips = P.START_CHIPS; P.save();
     P.buildTable(); P.newHand();
   });
   document.addEventListener('keydown', function (e) {
@@ -1370,7 +1448,7 @@
       if (st.eq !== null && st.eq !== undefined) {
         html += '<div class="rp-eq">فرصتك كانت ' + (st.eq < 1 ? 'أقل من ١٪' : C.arNum(st.eq) + '٪') +
           (st.opps !== undefined ? ' ضد ' + oppWord2(st.opps) : '') +
-          ' — لو خصومك بإيدين عادية</div>';
+          ' — على أساس إن إيد كل خصم عادية</div>';
       }
       if (at > 0) {
         var prev = stops[at - 1];

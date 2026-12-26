@@ -52,7 +52,8 @@ html, body {
   border-bottom: 1px solid #17251d;
 }
 #hub { color: var(--gold); text-decoration: none; font-size: 26px; line-height: 1; padding: 0 6px 4px; }
-#top-mid { flex: 1; display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--dim); }
+#top-mid { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+#top-mid b, #top-mid span { white-space: nowrap; }
 #top-mid b { color: var(--gold); font-size: 14px; }
 #b-chart, #b-menu {
   width: 34px; height: 30px; border-radius: 8px; border: 1px solid #263a2f;
@@ -628,6 +629,13 @@ html, body {
 /* at 360 the board keeps a clear band of felt on every side */
 @media (max-width: 400px) {
   #cards { transform: scale(.88); transform-origin: center; }
+  /* the top bar at 360: the dashboard button keeps its icon and gives back the words,
+     so the blinds, the level and the hand number all fit on one line */
+  #top { gap: 6px; padding: 0 6px; }
+  #b-chart { width: 34px; font-size: 0; }
+  #b-chart::before { content: '📊'; font-size: 15px; }
+  #top-mid { font-size: 12px; gap: 6px; }
+  #top-mid b { font-size: 12.5px; }
 }
 
 /* the session goal, visible in the dashboard */
@@ -683,6 +691,10 @@ html, body {
 /* drill: inert empty slots, and the score at the end */
 .rp-slot { display: inline-block; width: 26px; height: 36px; border-radius: 4px; background: rgba(255,255,255,.04); }
 .dr-score { font-size: 22px; font-weight: 800; color: #f0d79a; margin: 6px 0 8px; }
+
+/* tournament: a seat with no chips */
+.seat.out { opacity: .38; }
+.seat.out .pact.out { opacity: 1; background: #5a2a2a; color: #ffd9d9; }
 
 /* standing patch: air under the review on short phones */
 @media (max-width: 959px) and (max-height: 720px) {

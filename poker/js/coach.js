@@ -353,7 +353,7 @@
     'كوادر: أربع كروت بنفس الرقم.',
     'ستريت فلاش: خمس كروت أرقامهم ورا بعض وكلهم من نفس النوع.'
   ];
-  var AR_RANKS = ['٢','٣','٤','٥','٦','٧','٨','٩','١٠','جاك','كوين','كينج','آس'];
+  var AR_RANKS = ['2','3','4','5','6','7','8','9','10','جاك','كوين','كينج','آس'];
   function explainContest(winning, losing) {
     if (winning.score === losing.score) return 'أحسن خمس كروت عندكم نفس القوة، فبتتقاسموا الشيب في الجزء ده.';
     if (winning.cat !== losing.cat) return 'التجميعة دي ترتيبها أعلى من تجميعة الإيد التانية، حتى لو الإيد التانية فيها كارت لوحده أعلى.';
@@ -366,12 +366,14 @@
     return '';
   }
   function arDigits(s) { return String(s).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
-  function arNum(n) { return arDigits(Math.round(n || 0)); }
+  // Western digits on purpose: Arabic-Indic 5 (٥) is a circle and reads as a zero,
+  // and every number on the table - pot, stacks, blinds - is written the Western way
+  function arNum(n) { return String(Math.round(n || 0)); }
   var CAT_AR = ['كارت عالي', 'زوج', 'زوجين', 'تلاتة', 'ستريت', 'فلاش', 'فول هاوس', 'كوادر', 'ستريت فلاش'];
   function describeArabic(made) { return HAND_AR[made.cat] || ''; }
 
   // The hand he is holding, named: "زوج آس", "زوجين، آس وتسعة", not the definition.
-  var RANK_AR = ['٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '١٠', 'جاك', 'كوين', 'كينج', 'آس'];
+  var RANK_AR = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'جاك', 'كوين', 'كينج', 'آس'];
   var RANK_AR_NAME = ['اثنين', 'تلاتة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'تمانية', 'تسعة', 'عشرة', 'جاك', 'كوين', 'كينج', 'آس'];
   function handNameAr(made, hole, board) {
     if (!made) return '';
