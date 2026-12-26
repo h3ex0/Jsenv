@@ -1183,7 +1183,7 @@
     recordHand(info, won, lost);
     var text = C.review(info);
     var net = won - lost;
-    showBanner('<h2>مراجعة الإيد</h2><b>' + iso((net > 0 ? '+' : '') + (net || 0).toLocaleString('en-US')) + ' شيب صافي</b><div id="review-duel"></div><div id="review-body"></div>', true);
+    showBanner('<h2>مراجعة الإيد</h2><b>' + iso((net > 0 ? '+' : '') + (net || 0).toLocaleString('en-US')) + ' شيب صافي</b><div id="review-duel"></div><div id="review-body"></div><div id="review-more" hidden>اسحب ⌄</div>', true);
     var duel = duelInfo();
     var duelBox = $('#review-duel');
     if (duel) {
@@ -1232,27 +1232,41 @@
     // a hand can produce more text than the panel can show, so the bottom edge has to
     // say "there is more" while there is: a fade on the body and a one-word hint that
     // goes away the moment he reaches the end
-    var more = document.createElement('div');
-    more.id = 'review-more';
-    more.textContent = 'اسحب ⌄';
-    $('#banner').appendChild(more);
     var rbEl = $('#review-body');
-    function syncMore() {
-      if (!rbEl) return;
-      var over = rbEl.scrollHeight > rbEl.clientHeight + 1;
-      var atEnd = rbEl.scrollTop + rbEl.clientHeight >= rbEl.scrollHeight - 4;
-      rbEl.classList.toggle('scrolls', over && !atEnd);
-      more.hidden = !(over && !atEnd);
-    }
-    rbEl.addEventListener('scroll', syncMore);
-    syncMore();
+    if (rbEl) rbEl.addEventListener('scroll', syncReviewScroll);
+    requestAnimationFrame(syncReviewScroll);
+    setTimeout(syncReviewScroll, 60);
+    syncReviewScroll();
   }
 
-  function markReviewScroll() {
+  /* One computation decides both the fade and the hint, and it runs on every scroll,
+     on resize and after every render. If either element is missing it says so out
+     loud - a hint that silently does not exist is worse than no hint at all. */
+  function syncReviewScroll() {
     var rb = $('#review-body');
+    var more = $('#review-more');
     if (!rb) return;
-    rb.classList.toggle('scrolls', rb.scrollHeight > rb.clientHeight + 1);
+    if (!more) {
+      // self-healing: if a review was built without the hint, put it back rather than
+      // leaving a body that scrolls with nothing saying so
+      console.warn('syncReviewScroll: #review-more missing, recreating it');
+      var bn = $('#banner');
+      if (bn) {
+        more = document.createElement('div');
+        more.id = 'review-more';
+        more.textContent = 'اسحب ⌄';
+        bn.appendChild(more);
+      }
+    }
+    var over = rb.scrollHeight > rb.clientHeight + 1;
+    var atEnd = rb.scrollTop + rb.clientHeight >= rb.scrollHeight - 4;
+    var show = over && !atEnd;
+    rb.classList.toggle('scrolls', show);
+    if (more) more.hidden = !show;
   }
+  window.__syncReviewScroll = syncReviewScroll;
+
+  function markReviewScroll() { syncReviewScroll(); }
 
   // the board as it would have run out, from the cards still in the deck
   function boardRunOut() {
