@@ -418,7 +418,9 @@
   function arDigits(s) { return String(s).replace(/[0-9]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[+d]; }); }
   // Western digits on purpose: Arabic-Indic 5 (٥) is a circle and reads as a zero,
   // and every number on the table - pot, stacks, blinds - is written the Western way
-  function arNum(n) { return String(Math.round(n || 0)); }
+  // every number that lands in an Arabic sentence is wrapped in a left-to-right
+  // isolate, so its sign, its separators and its digits keep their own order
+  function arNum(n) { return iso(String(Math.round(n || 0))); }
   // numbers inside Arabic sentences keep their own direction, so a sign or a
   // thousands separator never lands on the wrong side
   function iso(s) { return '\u2066' + s + '\u2069'; }

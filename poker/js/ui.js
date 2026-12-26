@@ -92,7 +92,8 @@
   }
 
   /* ---------- money ---------- */
-  function num(n) { return (n || 0).toLocaleString('en-US'); }
+  // numbers in Arabic sentences keep their own direction (see iso below)
+  function num(n) { return '\u2066' + (n || 0).toLocaleString('en-US') + '\u2069'; }
 
   // the biggest chip in a stack, as a picture: gold 1000, purple 500, green 100, red 25, white 5
   function chipArt(n) {
@@ -868,7 +869,7 @@
     recordHand(info, won, lost);
     var text = C.review(info);
     var net = won - lost;
-    showBanner('<h2>مراجعة الإيد</h2><b>' + iso((net > 0 ? '+' : '') + num(net)) + ' شيب صافي</b><div id="review-duel"></div><div id="review-body"></div>', true);
+    showBanner('<h2>مراجعة الإيد</h2><b>' + iso((net > 0 ? '+' : '') + (net || 0).toLocaleString('en-US')) + ' شيب صافي</b><div id="review-duel"></div><div id="review-body"></div>', true);
     var duel = duelInfo();
     var duelBox = $('#review-duel');
     if (duel) {
@@ -1186,7 +1187,7 @@
       '<div class="sum-grid">' +
         '<div><b>' + h.length + '</b><span>' + (h.length === 1 ? 'إيد' : 'إيدين') + '</span></div>' +
         '<div><b>' + won + '</b><span>كسبتها</span></div>' +
-        '<div><b>' + (net >= 0 ? '+' : '') + num(net) + '</b><span>شيب</span></div>' +
+        '<div><b>' + iso((net >= 0 ? '+' : '') + (net || 0).toLocaleString('en-US')) + '</b><span>شيب</span></div>' +
       '</div>' +
       (best && best.net > 0 ? '<p class="fine">أحسن إيد: ' + best.hole + ' — ' + (best.madeAr || best.made) + '، ' + iso('+' + num(best.net)) + '.</p>' : '') +
       '<p class="fine">الإيد الجاية لما تكون جاهز.</p>' +
@@ -1332,9 +1333,9 @@
     if (!el) return;
     var g = P.S.goals || { showdowns: 0, wins: 0 };
     var txt = g.showdowns < 3
-      ? 'هدف الجلسة: 3 مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من 3.'
+      ? 'هدف الجلسة: 3 مواجهات مكشوفة — وصلت ' + C.arNum(g.showdowns) + ' من ' + C.arNum(3) + '.'
       : g.wins < 3
-        ? 'هدف الجلسة: 3 إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من 3.'
+        ? 'هدف الجلسة: 3 إيدات تكسبها — كسبت ' + C.arNum(g.wins) + ' من ' + C.arNum(3) + '.'
         : 'خلصت أهداف الجلسة (' + C.arNum(g.showdowns) + ' مواجهات، ' + C.arNum(g.wins) + ' كسبت).';
     el.textContent = txt;
     el.hidden = false;
