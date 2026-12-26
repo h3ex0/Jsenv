@@ -517,9 +517,13 @@ html, body {
   .banner-next { height: 40px; }
 }
 
-/* short phones with the review up: the table keeps its seats clear of the board */
+/* short phones with the review up: the review is the thing being read, so it gets
+   a scroll of its own and the table is scaled down far enough that the board row
+   never lands on a seat */
 @media (max-width: 959px) and (max-height: 720px) {
-  #app:has(#banner:not([hidden])) #felt { transform: scale(.86); }
+  #app:has(#banner:not([hidden])) #felt { transform: scale(.74); }
+  #app:has(#banner:not([hidden])) #banner { max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #app:has(#banner:not([hidden])) #felt-wrap { padding: 2px 6px; }
 }
 
 /* the coach line needs room to breathe under a wrapped sentence */
