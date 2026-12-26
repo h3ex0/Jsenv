@@ -382,9 +382,19 @@
     set.forEach(function (c) { var r = E.rankOf(c); counts[r] = (counts[r] || 0) + 1; });
     var byCount = Object.keys(counts).map(Number).sort(function (a, b) { return counts[b] - counts[a] || b - a; });
     var c = made.cat;
-    if (c === 1) return 'زوج ' + RANK_AR_NAME[byCount[0]];
-    if (c === 2) return 'زوجين، ' + RANK_AR_NAME[byCount[0]] + ' و' + RANK_AR_NAME[byCount[1]];
-    if (c === 3) return 'تلاتة ' + RANK_AR_NAME[byCount[0]];
+    // the cards outside the main grouping decide a lot of hands, so they are named:
+    // two sets of trips are not a tie, the kicker is the difference
+    var usedRanks = c === 1 ? [byCount[0]] : c === 2 ? [byCount[0], byCount[1]]
+      : c === 3 ? [byCount[0]] : c === 6 ? [byCount[0], byCount[1]]
+      : c === 7 ? [byCount[0]] : [];
+    var kickers = byCount.filter(function (r) { return usedRanks.indexOf(r) < 0; });
+    function kk(n) {
+      var out = kickers.slice(0, n).map(function (r) { return RANK_AR_NAME[r]; });
+      return out.length ? out.join(' و') : '';
+    }
+    if (c === 1) return 'زوج ' + RANK_AR_NAME[byCount[0]] + (kickers.length ? '، والكيكر ' + kk(1) : '');
+    if (c === 2) return 'زوجين، ' + RANK_AR_NAME[byCount[0]] + ' و' + RANK_AR_NAME[byCount[1]] + (kickers.length ? '، والخامس ' + kk(1) : '');
+    if (c === 3) return 'تلاتة ' + RANK_AR_NAME[byCount[0]] + (kickers.length ? '، والكيكر ' + kk(2) : '');
     if (c === 6) return 'فول هاوس، ' + RANK_AR_NAME[byCount[0]] + ' على ' + RANK_AR_NAME[byCount[1]];
     if (c === 7) return 'كوادر ' + RANK_AR_NAME[byCount[0]];
     if (c === 4 || c === 5 || c === 8) {
