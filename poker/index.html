@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1410">
 <title>Texas Hold'em - Coach on the Table</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
 <div id="app">
@@ -130,6 +130,7 @@
       </div>
       <div class="menu-row"><span>Your chips</span><b id="m-chips">0</b></div>
       <div class="menu-row"><span>Hands played</span><b id="m-hands">0</b></div>
+      <button type="button" id="m-drill" class="wide">Drill mode · تدرّب على قرار 🎯</button>
       <button type="button" id="m-guide" class="wide">Guide: read your hand 📖</button>
       <button type="button" id="m-help" class="wide">How to play</button>
       <button type="button" id="m-reset" class="wide ghost">Start over</button>
@@ -142,6 +143,16 @@
     <b id="sp-name"></b>
     <div id="sp-style" dir="rtl"></div>
     <div id="sp-stats" dir="rtl"></div>
+  </div>
+
+  <div id="sheet-drill" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head">
+        <h2>Drill · قرار واحد</h2>
+        <button type="button" class="x" data-close="sheet-drill">✕</button>
+      </div>
+      <div id="drill-body" dir="rtl"></div>
+    </div>
   </div>
 
   <div id="sheet-replay" class="sheet" hidden>
@@ -211,11 +222,12 @@
 
 </div>
 
-<script src="js/glossary.js?v=35"></script>
-<script src="js/guide.js?v=35"></script>
-<script src="js/engine.js?v=35"></script>
-<script src="js/coach.js?v=35"></script>
-<script src="js/ai.js?v=35"></script>
-<script src="js/ui.js?v=35"></script>
+<script src="js/glossary.js?v=37"></script>
+<script src="js/guide.js?v=37"></script>
+<script src="js/drill.js?v=37"></script>
+<script src="js/engine.js?v=37"></script>
+<script src="js/coach.js?v=37"></script>
+<script src="js/ai.js?v=37"></script>
+<script src="js/ui.js?v=37"></script>
 </body>
 </html>

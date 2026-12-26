@@ -1017,7 +1017,7 @@
   function openSheet(id) {
     // one sheet at a time, except the small term card which rides on top of the table
     if (id !== 'term-pop') {
-      ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-start', 'sheet-bust', 'sheet-guide', 'sheet-replay'].forEach(function (o) {
+      ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-start', 'sheet-bust', 'sheet-guide', 'sheet-replay', 'sheet-drill'].forEach(function (o) {
         if (o !== id) $('#' + o).hidden = true;
       });
     }
@@ -1025,7 +1025,7 @@
   }
   function closeSheet(id) { $('#' + id).hidden = true; }
   function closeAll() {
-    ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-bust', 'sheet-guide', 'sheet-replay'].forEach(function (id) { closeSheet(id); });
+    ['sheet-chart', 'sheet-menu', 'sheet-help', 'sheet-bust', 'sheet-guide', 'sheet-replay', 'sheet-drill'].forEach(function (id) { closeSheet(id); });
   }
 
   /* actions */
@@ -1183,6 +1183,9 @@
     if (pop && !pop.hidden && !pop.contains(e.target) && !(e.target.closest && e.target.closest('.seat'))) pop.hidden = true;
   });
 
+  var mdrill = document.querySelector('#m-drill');
+  if (mdrill) mdrill.addEventListener('click', function () { closeSheet('sheet-menu'); drillAt = 0; renderDrill(); openSheet('sheet-drill'); });
+
   $('#m-guide').addEventListener('click', function () {
     closeSheet('sheet-menu');
     renderGuide();
@@ -1254,6 +1257,60 @@
       btn.addEventListener('click', function () {
         var rec = (P.S.history || []).filter(function (r) { return String(r.n) === btn.dataset.n; })[0];
         if (rec) openReplay(rec);
+      });
+    });
+  }
+
+  /* ---------- the drill ---------- */
+  var drillAt = 0, drillDone = 0, drillRight = 0;
+  function drillVerdict(spot, eq) {
+    var need = spot.toCall / (spot.pot + spot.toCall);
+    if (eq > 0.72) return { act: 'raise', need: need };
+    if (eq >= need + 0.06) return { act: 'call', need: need };
+    return { act: 'fold', need: need };
+  }
+  function renderDrill() {
+    var body = document.querySelector('#drill-body');
+    if (!body || !window.PokerDrill) return;
+    var spot = window.PokerDrill[drillAt % window.PokerDrill.length];
+    var hole = spot.hole.map(function (c) { return E.parseCard(c); });
+    var board = spot.board.map(function (c) { return E.parseCard(c); });
+    var eq = E.equity(hole, board, spot.opps, 2500);
+    var v = drillVerdict(spot, eq);
+    var set = C.best5(hole.concat(board)) || [];
+    var ids = {};
+    set.forEach(function (c) { ids[c] = 1; });
+    var html = '<div class="dr-head">موقف ' + C.arNum((drillAt % window.PokerDrill.length) + 1) + ' من ' + C.arNum(window.PokerDrill.length) + '</div>';
+    html += '<div class="rp-row"><span class="rp-label">إيدك</span><div class="rp-cards">';
+    hole.forEach(function (c) { html += '<span class="rp-card on">' + P.cardEl(c, 'sm').outerHTML + '</span>'; });
+    html += '</div></div>';
+    html += '<div class="rp-row"><span class="rp-label">الأرض</span><div class="rp-cards">';
+    for (var i = 0; i < 5; i++) {
+      html += i < board.length ? '<span class="rp-card' + (ids[board[i]] ? ' on' : '') + '">' + P.cardEl(board[i], 'sm').outerHTML + '</span>'
+        : '<span class="rp-card empty"><span class="card sm"></span></span>';
+    }
+    html += '</div></div>';
+    html += '<div class="dr-price">البوت ' + C.arNum(spot.pot) + ' · مطلوب منك ' + C.arNum(spot.toCall) + ' · ' + C.arNum(spot.opps) + ' خصوم</div>';
+    html += '<div class="dr-ask">إيه القرار الصح؟</div>';
+    html += '<div class="dr-btns"><button type="button" data-act="fold">ارمي</button><button type="button" data-act="call">كوّن</button><button type="button" data-act="raise">ارفع</button></div>';
+    html += '<div id="dr-result" hidden></div>';
+    body.innerHTML = html;
+    body.querySelectorAll('.dr-btns button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var picked = btn.dataset.act;
+        var right = picked === v.act;
+        drillDone++; if (right) drillRight++;
+        var res = document.getElementById('dr-result');
+        res.hidden = false;
+        res.className = 'dr-res ' + (right ? 'ok' : 'no');
+        var names = { fold: 'ارمي', call: 'كوّن', raise: 'ارفع' };
+        res.innerHTML =
+          '<div class="dr-verdict">' + (right ? 'صح' : 'الصح: ' + names[v.act]) + '</div>' +
+          '<div class="dr-math">فرصتك ' + C.arNum(Math.round(eq * 100)) + '٪ ضد ' + C.arNum(spot.opps) + ' خصوم، والكول محتاج ' + C.arNum(Math.round(v.need * 100)) + '٪.</div>' +
+          '<div class="dr-why">' + spot.why + '</div>' +
+          '<button type="button" class="dr-next">الموقف اللي بعده ›</button>';
+        res.querySelector('.dr-next').addEventListener('click', function () { drillAt++; renderDrill(); });
+        body.querySelectorAll('.dr-btns button').forEach(function (x) { x.disabled = true; });
       });
     });
   }
