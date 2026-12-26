@@ -173,17 +173,25 @@
 
   function chart() {
     var out = [];
-    for (var a = 12; a >= 0; a--) {
-      for (var b = 12; b >= 0; b--) {
-        var hi = Math.max(a, b), lo = Math.min(a, b);
-        for (var i = 0; i < (hi === lo ? 1 : 2); i++) {
-          var suited = hi === lo ? false : i === 0;
-          var s = chen(hi, lo, suited);
-          out.push({ hi: hi, lo: lo, suited: suited, key: handKey(hi, lo, suited), chen: s, tier: tierOf(s) });
+    // 169 hands: 13 pairs plus each of the 78 rank combinations twice, suited and
+    // offsuit. Walking hi/lo only once each way is what keeps it at 169 - the old
+    // loop walked both orderings and pushed four entries for every non-pair.
+    for (var hi = 12; hi >= 0; hi--) {
+      for (var lo = hi; lo >= 0; lo--) {
+        if (hi === lo) {
+          var sp = chen(hi, lo, false);
+          out.push({ hi: hi, lo: lo, suited: false, key: handKey(hi, lo, false), chen: sp, tier: tierOf(sp) });
+        } else {
+          var ss = chen(hi, lo, true), so = chen(hi, lo, false);
+          out.push({ hi: hi, lo: lo, suited: true, key: handKey(hi, lo, true), chen: ss, tier: tierOf(ss) });
+          out.push({ hi: hi, lo: lo, suited: false, key: handKey(hi, lo, false), chen: so, tier: tierOf(so) });
         }
       }
     }
-    out.sort(function (x, y) { return y.chen - x.chen; });
+    out.sort(function (x, y) {
+      // strongest first; ties broken by the grid's own order so the rank is stable
+      return y.chen - x.chen || y.hi - x.hi || y.lo - x.lo || (x.suited === y.suited ? 0 : x.suited ? -1 : 1);
+    });
     out.forEach(function (h, i) { h.rank = i + 1; });
     return out;
   }
