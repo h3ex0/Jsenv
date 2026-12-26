@@ -65,7 +65,7 @@
   var PLACES = {
     6: [
       { x: 50, y: 88 }, // hero
-      { x: 15, y: 72 }, { x: 10, y: 30 }, { x: 50, y: 11 }, { x: 90, y: 30 }, { x: 85, y: 72 }
+      { x: 17, y: 72 }, { x: 14, y: 30 }, { x: 50, y: 11 }, { x: 86, y: 30 }, { x: 83, y: 72 }
     ],
     9: [
       { x: 50, y: 90 },
@@ -77,12 +77,12 @@
   // on a short phone the table is wide and low, so the seats sit across the top
   // and along the sides instead of stacking down the middle
   var PLACES_SHORT = {
-    6: [{ x: 50, y: 88 }, { x: 19, y: 76 }, { x: 12, y: 36 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 88, y: 36 }]
+    6: [{ x: 50, y: 88 }, { x: 21, y: 76 }, { x: 16, y: 36 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 84, y: 36 }]
   };
   /* Under 380px the side seats sat on the rail, with the stack and the style tag touching it.
      They move in two points each on those phones only; wider phones keep the table they have. */
   var PLACES_NARROW = {
-    6: [{ x: 50, y: 88 }, { x: 21, y: 70 }, { x: 14, y: 38 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 86, y: 38 }]
+    6: [{ x: 50, y: 88 }, { x: 23, y: 70 }, { x: 18, y: 38 }, { x: 31, y: 15 }, { x: 69, y: 15 }, { x: 82, y: 38 }]
   };
   function placeOf(seat) {
     var short = window.innerHeight <= 720 && PLACES_SHORT[T.seatCount];
@@ -411,7 +411,13 @@
     if (!fw || !fh) return;
     var pad = 6;
     Array.prototype.forEach.call(box.children, function (el) {
+      // a name or style tag can be wider than the 74px seat box, and the felt clips
+      // anything past its rail, so measure the widest visible child too
       var w = el.offsetWidth || 74, h = el.offsetHeight || 60;
+      Array.prototype.forEach.call(el.children, function (c) {
+        if (window.getComputedStyle(c).position === 'absolute') return;
+        if (c.offsetWidth > w) w = c.offsetWidth;
+      });
       var mx = w / 2 + pad, my = h / 2 + pad;
       var x = (parseFloat(el.dataset.px) / 100) * fw;
       var y = (parseFloat(el.dataset.py) / 100) * fh;
