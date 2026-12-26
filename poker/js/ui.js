@@ -28,7 +28,9 @@
           stacks: p.tour.stacks.slice(),
           level: typeof p.tour.level === 'number' ? p.tour.level : 0,
           hands: typeof p.tour.hands === 'number' ? p.tour.hands : 0,
-          every: typeof p.tour.every === 'number' ? p.tour.every : 10
+          every: typeof p.tour.every === 'number' ? p.tour.every : 10,
+          mid: p.tour.mid === true,
+          preHand: typeof p.tour.preHand === 'number' ? p.tour.preHand : p.tour.hero
         };
         S.mode = 'tour';
       }
@@ -141,6 +143,12 @@
       T.players[0].stack = S.chips;
       // the bots top up when they bust, the same way the player can
       for (var i = 1; i < T.seatCount; i++) if (T.players[i].stack < BB) T.players[i].stack = START_CHIPS;
+    }
+    if (S.mode === 'tour' && S.tour) {
+      // a hand in flight is never saved as progress: if he leaves now he comes back to
+      // the stack he had when it was dealt, and the hand is dealt again from the start
+      S.tour.mid = true;
+      S.tour.preHand = S.tour.hero;
     }
     T.startHand();
     S.hands++;
@@ -410,7 +418,7 @@
     if (!felt || !box) return;
     var fw = felt.clientWidth, fh = felt.clientHeight;
     if (!fw || !fh) return;
-    var pad = 6;
+    var pad = 8;
     Array.prototype.forEach.call(box.children, function (el) {
       // a name or style tag can be wider than the 74px seat box, and the felt clips
       // anything past its rail, so measure the widest visible child too
@@ -419,20 +427,55 @@
         if (window.getComputedStyle(c).position === 'absolute') return;
         if (c.offsetWidth > w) w = c.offsetWidth;
       });
-      // the dealer button hangs off the top-left corner of the portrait, outside the
-      // seat's own box, so it needs its own clearance or it ends up on the rail
-      var db = el.querySelector('.dbtn');
-      var topExtra = db ? 12 : 0, sideExtra = db ? 8 : 0;
-      var mx = w / 2 + pad + sideExtra, my = h / 2 + pad;
+      // the dealer button and the bet badge hang outside the seat's own box, so the
+      // whole group is measured, not just the seat, or the badge ends up on the rail
+      var extraTop = 0, extraBottom = 0, extraSide = 0;
+      var sr = el.getBoundingClientRect();
+      Array.prototype.forEach.call(el.children, function (c) {
+        if (window.getComputedStyle(c).position !== 'absolute') return;
+        var cr = c.getBoundingClientRect();
+        if (!cr.width && !cr.height) return;
+        extraTop = Math.max(extraTop, sr.top - cr.top);
+        extraBottom = Math.max(extraBottom, cr.bottom - sr.bottom);
+        extraSide = Math.max(extraSide, sr.left - cr.left, cr.right - sr.right);
+      });
+      var hw = w / 2 + pad + extraSide;
+      var ht = h / 2 + pad + extraTop;
+      var hb = h / 2 + pad + extraBottom;
       var x = (parseFloat(el.dataset.px) / 100) * fw;
       var y = (parseFloat(el.dataset.py) / 100) * fh;
-      x = Math.min(Math.max(x, mx), Math.max(mx, fw - mx));
-      y = Math.min(Math.max(y, my + topExtra), Math.max(my + topExtra, fh - my));
+      // the rail is an ellipse, not a rectangle: a seat that fits the box can still
+      // sit under the curve, so walk it toward the middle until the whole group is
+      // inside the shape the player actually sees
+      var rx = 0.46 * fw, ry = 0.30 * fh;
+      function inside(px, py) {
+        var pts = [[px - hw, py - ht], [px + hw, py - ht], [px - hw, py + hb], [px + hw, py + hb]];
+        for (var i = 0; i < pts.length; i++) {
+          var qx = pts[i][0], qy = pts[i][1];
+          if (qx < pad || qy < pad || qx > fw - pad || qy > fh - pad) return false;
+          var cx = qx < rx ? rx : (qx > fw - rx ? fw - rx : qx);
+          var cy = qy < ry ? ry : (qy > fh - ry ? fh - ry : qy);
+          var dx = (qx - cx) / rx, dy = (qy - cy) / ry;
+          if (dx * dx + dy * dy > 1) return false;
+        }
+        return true;
+      }
+      var cx0 = fw / 2, cy0 = fh / 2;
+      for (var step = 0; step < 60 && !inside(x, y); step++) {
+        x += (cx0 - x) * 0.06;
+        y += (cy0 - y) * 0.06;
+      }
       el.style.left = x + 'px';
       el.style.top = y + 'px';
     });
   }
   window.__fitSeats = fitSeats;
+  (function watchFelt() {
+    if (!window.ResizeObserver) return;
+    var felt = $('#felt');
+    if (!felt) return;
+    new ResizeObserver(function () { fitSeats(); }).observe(felt);
+  })();
 
   function actionLabel(a) {
     return { fold: 'FOLD', check: 'CHECK', call: 'CALL', raise: 'RAISE', bet: 'BET', allin: 'ALL IN', sb: 'SB', bb: 'BB' }[a] || a;
@@ -842,6 +885,7 @@
     var hero = T.players[0];
     S.chips = hero.stack;
     if (S.mode === 'tour' && S.tour) {
+      S.tour.mid = false;
       S.tour.hero = hero.stack;
       for (var si = 1; si < T.seatCount; si++) S.tour.stacks[si] = T.players[si].stack;
       S.tour.hands++;
@@ -1811,10 +1855,14 @@
     var bstart = document.querySelector('#b-start');
     if (bstart) bstart.textContent = 'كمّل البطولة';
     // coming back to a live tournament: say where he stands, not a generic welcome
-    var L = function (s) { return '\u2066' + s + '\u2069'; };
-    P.showCoach('بطولتك لسه شغالة: مستوى ' + L(C.arNum((P.S.tour.level || 0) + 1)) + '، والـblinds ' +
-      L(C.arNum(lv.sb)) + ' / ' + L(C.arNum(lv.bb)) + '، ومعاك ' + L(C.arNum(P.S.tour.hero)) +
-      ' شيب. كمّل لما تحب.', null, null);
+    var back = 'بطولتك لسه شغالة: مستوى ' + C.arNum((P.S.tour.level || 0) + 1) + '، والـblinds ' +
+      C.arNum(lv.sb) + ' / ' + C.arNum(lv.bb) + '، ومعاك ' + C.arNum(P.S.tour.hero) + ' شيب.';
+    if (P.S.tour.mid) {
+      back += ' الإيد اللي كنت فيها اتلغت لأنك سيبته، فرجعلك الشيب اللي كان معاك قبلها.';
+      P.S.tour.mid = false;
+      P.save();
+    }
+    P.showCoach(back + ' كمّل لما تحب.', null, null);
   }
   P.render();
   if (P.S.mode === 'tour' && P.S.tour && P.S.tour.hero <= 0) {

@@ -350,7 +350,7 @@
         action = 'fold'; lines.push('إيد ضعيفة قصاد بيت، fold وحافظ على شيبك.');
       }
       eq = Math.min(0.9, s / 20);
-      detail.push('حساب Chen بيدي كل إيد من 20: الـpairs والكروت الكبيرة واللي من نفس اللون بتاخد أعلى درجة.');
+      detail.push('حساب Chen بيدي كل إيد من 20: البيرز والكروت الكبيرة واللي من نفس اللون بتاخد أعلى درجة.');
       detail.push('مكانك: ' + posAr(pos) + '. اللي بيتكلم آخر بيشوف كل حاجة قبله.');
     } else {
       var d = describe(hole, board);
@@ -420,7 +420,7 @@
   // and every number on the table - pot, stacks, blinds - is written the Western way
   // every number that lands in an Arabic sentence is wrapped in a left-to-right
   // isolate, so its sign, its separators and its digits keep their own order
-  function arNum(n) { return iso(String(Math.round(n || 0))); }
+  function arNum(n) { return iso((Math.round(n || 0)).toLocaleString('en-US')); }
   // numbers inside Arabic sentences keep their own direction, so a sign or a
   // thousands separator never lands on the wrong side
   function iso(s) { return '\u2066' + s + '\u2069'; }

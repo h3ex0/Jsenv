@@ -235,6 +235,9 @@ html, body {
   display: flex; gap: 8px;
   padding: 0 8px calc(8px + var(--safe-bottom));
 }
+/* the row mirrors with the app, but each button's label is English and reads left to
+   right: "Raise to 1,072", never "Raise 1,072 to" */
+#actions button { direction: ltr; }
 .act {
   flex: 1;
   height: 52px;
