@@ -503,7 +503,7 @@
     tag.className = 'hero-tag';
     var nm = document.createElement('span');
     nm.className = 'nm';
-    nm.textContent = 'You';
+    nm.textContent = 'إنت';   // the coach calls him إنت, so the seat says the same
     tag.appendChild(nm);
     var st = document.createElement('b');
     st.appendChild(chipImg(p.stack));
@@ -1530,7 +1530,7 @@
     list.innerHTML = h.map(function (r) {
       return '<div class="hrow ' + (r.won ? 'up' : 'down') + '">' +
         '<div class="hcards"><b>' + r.hole + '</b><span>' + (r.board ? r.board : 'من غير فلوب') + '</span></div>' +
-        '<div class="hmid"><b>' + r.made + '</b><span>' + (r.acts || 'من غير حركة') + '</span></div>' +
+        '<div class="hmid"><b>' + (r.madeAr || r.made) + '</b><span>' + (r.acts || 'من غير حركة') + '</span></div>' +
         '<div class="hnet">' + (r.net >= 0 ? '+' : '') + P.num(r.net) + '</div>' +
         (r.replay ? '<button type="button" class="hreplay" data-n="' + r.n + '">شوف ›</button>' : '') +
         '</div>';

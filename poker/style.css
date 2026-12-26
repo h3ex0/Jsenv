@@ -267,7 +267,8 @@ html, body {
   border-radius: 16px 16px 0 0;
   padding: 14px 14px calc(16px + var(--safe-bottom));
 }
-.rp-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; font-size: 13px; color: var(--dim); }
+/* "Raise to" is English, so it reads left to right with its number: "Raise to 50" */
+.rp-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; font-size: 13px; color: var(--dim); direction: ltr; }
 .rp-top b { font-size: 22px; color: var(--gold); }
 #rp-slider { width: 100%; accent-color: #e8b44a; height: 30px; }
 .rp-presets { display: flex; gap: 6px; margin: 6px 0 12px; }
@@ -683,10 +684,13 @@ html, body {
 #replay-body { padding: 4px 0 8px; overflow-x: hidden; }
 .rp-head { color: #e8b44a; font-size: 13px; margin-bottom: 8px; }
 .rp-cards { display: grid; grid-auto-flow: column; justify-content: start; align-items: center; gap: 5px; direction: ltr; }
+/* the replayer dims the cards outside the highlight. Scoped to the replayer, because
+   .rp-card is also the raise sheet's own card and this rule was making that sheet
+   see-through: the sheet's background is opaque, its opacity was 0.55 */
 .rp-row .rp-card { opacity: .55; }
-.rp-card.on { opacity: 1; }
-.rp-card.on .card { outline: 2px solid #e8b44a; outline-offset: 1px; }
-.rp-card.empty { opacity: .25; }
+.rp-row .rp-card.on { opacity: 1; }
+.rp-row .rp-card.on .card { outline: 2px solid #e8b44a; outline-offset: 1px; }
+.rp-row .rp-card.empty { opacity: .25; }
 .rp-sep { color: #9fb8a8; font-size: 12px; }
 .rp-made { margin-top: 8px; font-size: 13px; color: #dbe9df; }
 .rp-eq { margin-top: 4px; font-size: 13px; color: #f0d79a; font-weight: 700; }
