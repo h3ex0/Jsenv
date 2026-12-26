@@ -97,7 +97,8 @@
     T = new E.Table({ seats: S.seats, sb: SB, bb: BB, startStack: START_CHIPS, rng: Math.random });
     T.players[0].name = 'You';
     for (var i = 1; i < S.seats; i++) T.players[i].style = AI.pick(i, S.seats);
-    T.players[0].stack = S.chips;
+    // in a tournament the table starts from the tournament stack, never from the cash pile
+    T.players[0].stack = (S.mode === 'tour' && S.tour) ? S.tour.hero : S.chips;
   }
 
   function newHand() {
@@ -110,11 +111,14 @@
     if (S.mode === 'tour' && S.tour) {
       var lv = tourLevel();
       T.sb = lv.sb; T.bb = lv.bb;
-      if (S.tour.hero <= 0) { showTourBust(); return; }
+      // a hero with no chips never gets a hand, even if the stored tournament stack
+      // says otherwise: the table is the truth, the saved number is a copy
+      var heroChips = Math.min(S.tour.hero, T.players[0].stack);
+      if (heroChips <= 0) { S.tour.hero = 0; showTourBust(); return; }
       T.players[0].stack = S.tour.hero;
       for (var ti = 1; ti < T.seatCount; ti++) T.players[ti].stack = S.tour.stacks[ti] || 0;
     } else {
-      if (S.chips < BB) { showBust(); return; }
+      if (Math.min(S.chips, T.players[0].stack) < BB) { showBust(); return; }
       T.players[0].stack = S.chips;
       // the bots top up when they bust, the same way the player can
       for (var i = 1; i < T.seatCount; i++) if (T.players[i].stack < BB) T.players[i].stack = START_CHIPS;
