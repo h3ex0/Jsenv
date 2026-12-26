@@ -426,6 +426,13 @@ html, body {
 .kicker-side.win .kicker-cap span { color: var(--good); font-weight: 700; }
 .kicker-note { font-size: 11px; color: #9fb8aa; margin-top: 8px; line-height: 1.6; }
 
+/* tendencies on the seats. At nine seats on a phone the tag is the cheapest thing to
+   give up for height - he can still read it in the seat popup, and the card backs,
+   which tell him who is still in the hand, stay */
+@media (max-width: 379px) {
+  .seat.tight .tend { display: none; }
+}
+
 /* tendencies on the seats */
 .seat .tend {
   font-size: 8px; letter-spacing: .5px; color: #6f8a7b; margin-top: 1px;

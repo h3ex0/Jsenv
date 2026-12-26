@@ -402,12 +402,12 @@
       }
       if (p.bet > 0) {
         var bet = document.createElement('div');
-        // keep the badge away from the board: up for top seats, out for the middle, down for the bottom
-        // away from the board, and never off the edge of the screen
+        // the badge points away from the board, whichever way that is: the pot pill and
+        // a bet badge must never share a band, at any seat count
+        var dx = place.x - 50, dy = place.y - 44;
         var dir;
-        if (place.y >= 50) dir = 'down';
-        else if (place.x >= 25 && place.x <= 75) dir = place.x < 50 ? 'out-l' : 'out-r';
-        else dir = 'down';
+        if (Math.abs(dy) >= Math.abs(dx)) dir = dy < 0 ? 'up' : 'down';
+        else dir = dx < 0 ? 'out-l' : 'out-r';
         bet.className = 'bet ' + dir;
         bet.textContent = num(p.bet);
         el.appendChild(bet);
