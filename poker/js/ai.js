@@ -10,10 +10,10 @@
   'use strict';
 
   var STYLES = [
-    { id: 'tight', name: 'حريص', open: 7, aggr: 0.32, bluff: 0.04, callBias: -0.03 },
-    { id: 'solid', name: 'متوازن', open: 6, aggr: 0.45, bluff: 0.08, callBias: 0 },
-    { id: 'loose', name: 'مغامر', open: 5, aggr: 0.55, bluff: 0.14, callBias: 0.04 },
-    { id: 'aggro', name: 'شرس', open: 5, aggr: 0.7, bluff: 0.2, callBias: 0.02 }
+    { id: 'tight', name: 'حريص', open: 6, aggr: 0.32, bluff: 0.04, callBias: -0.03 },
+    { id: 'solid', name: 'متوازن', open: 5, aggr: 0.45, bluff: 0.08, callBias: 0 },
+    { id: 'loose', name: 'مغامر', open: 4, aggr: 0.55, bluff: 0.14, callBias: 0.04 },
+    { id: 'aggro', name: 'شرس', open: 4, aggr: 0.7, bluff: 0.2, callBias: 0.02 }
   ];
 
   function pick(seat, seatCount) {
@@ -51,7 +51,7 @@
         return { action: 'call' };
       }
       if (toCall === 0) return { action: 'check' };
-      if (toCall <= table.bb && rng() < 0.18) return { action: 'call' };
+      if (toCall <= table.bb && rng() < 0.4) return { action: 'call' };
       return { action: 'fold' };
     }
 
