@@ -44,6 +44,7 @@
   var lastAdvice = null;
   var lastBot = null;
   var decisions = [];
+  var LEAKS_ON = false;   // flip on once the leak finder has been verified in real play
   var handEq = {};   // his win chance at each street of the hand being played, keyed 0-3
   // the engine names streets in words, the UI numbers them
   var STREET_IDX = { preflop: 0, flop: 1, turn: 2, river: 3 };
@@ -218,9 +219,27 @@
     return 'middle';
   }
 
+  // where the hero is sitting, for the leak finder: the same order the bots use
+  function heroPos() {
+    if (!T) return 'MP';
+    var seats = T.seatCount, bb = T.bbSeat;
+    if (bb === undefined || bb < 0) return 'MP';
+    var d = (0 - bb + seats) % seats;
+    return d === 0 ? 'BB' : d === 1 ? 'UTG' : d === 2 ? 'MP' : d === 3 ? 'CO' : d === 4 ? 'BTN' : 'SB';
+  }
+
   function heroAct(action, amount) {
     if (!T || T.over || T.actor !== 0) return;
-    var before = { action: action, amount: amount, advice: lastAdvice ? lastAdvice.action : null };
+    var legalNow = T.legal(0);
+    var siNow = streetIndex(T.street);
+    var eqNow = handEq[siNow] && typeof handEq[siNow].eq === 'number' ? handEq[siNow].eq : null;
+    var chNow = null;
+    if (T.players[0].hole.length === 2) {
+      var r1 = E.rankOf(T.players[0].hole[0]), r2 = E.rankOf(T.players[0].hole[1]);
+      chNow = C.chen(Math.max(r1, r2), Math.min(r1, r2), E.suitOf(T.players[0].hole[0]) === E.suitOf(T.players[0].hole[1]));
+    }
+    var before = { action: action, amount: amount, advice: lastAdvice ? lastAdvice.action : null,
+                   street: T.street, pos: heroPos(), toCall: legalNow.toCall, pot: T.pot, eq: eqNow, chen: chNow };
     try { T.act(0, action, amount); }
     catch (e) { return; }
     decisions.push(before);
@@ -691,25 +710,25 @@
     if (!T || T.over) return;
     var p = T.players[0];
     if (!p.hole.length) return;
+    // the teaching sentence is Arabic: the poker words stay English because that is
+    // how the game is spoken, but the explanation he learns from is in his language
     var txt;
     if (T.board.length < 3) {
       var hi = Math.max(E.rankOf(p.hole[0]), E.rankOf(p.hole[1]));
       var lo = Math.min(E.rankOf(p.hole[0]), E.rankOf(p.hole[1]));
       var suited = E.suitOf(p.hole[0]) === E.suitOf(p.hole[1]);
       var ch = C.chen(hi, lo, suited);
-      var word = { raise: 'a premium hand', call: 'a playable hand', marginal: 'a marginal hand', fold: 'a weak hand' }[C.tierOf(ch)];
-      txt = 'You hold ' + C.cardsText(p.hole) + ' - ' + word + '. Pot ' + num(T.pot) + '.';
+      var word = { raise: 'إيد قوية، ارفعها', call: 'إيد تنفع تلعبها', marginal: 'إيد متوسطة', fold: 'إيد ضعيفة' }[C.tierOf(ch)];
+      txt = 'معاك ' + C.cardsText(p.hole) + ' ' + (suited ? 'من نفس اللون' : 'من لونين') + '، ' + word + '. الـpot فيه ' + num(T.pot) + '.';
     } else {
       var d = C.describe(p.hole, T.board);
-      var beats = d.cat > 0 ? ' It beats ' + d.beats.charAt(0).toLowerCase() + d.beats.slice(1) + '.' : '';
-      txt = 'You have ' + d.name + ' - ' + d.detail + '.' + beats;
+      txt = 'معاك ' + C.handNameAr(d, p.hole, T.board) + '. الـpot فيه ' + num(T.pot) + '.';
       var dr = C.drawInfo(p.hole, T.board);
-      if (dr) txt += ' ' + dr.text + '.';
-      txt += ' Pot ' + num(T.pot) + '.';
+      if (dr) txt += ' ولسه عندك فرصة تتحسن على الكارت الجاي.';
     }
     var legal = T.actor === 0 ? T.legal(0) : null;
     if (legal && legal.toCall > 0) {
-      txt += ' It costs ' + num(legal.toCall) + ' to stay in.';
+      txt += ' الـcall محتاج ' + num(legal.toCall) + '.';
     }
     var opp = opponentLine();
     if (opp) txt += ' ' + opp;
@@ -723,12 +742,12 @@
     if (!p) return '';
     var name = p.name;
     var a = lastBot.action;
-    if (a === 'fold') return name + ' folded - that hand is out.';
-    if (a === 'check') return name + ' checked, so no bet from ' + name + '.';
-    if (a === 'call') return name + ' called ' + num(lastBot.amount) + ' to stay in.';
+    if (a === 'fold') return name + ' fold، إيده خرجت من الجولة.';
+    if (a === 'check') return name + ' check، فمفيش بيت منه.';
+    if (a === 'call') return name + ' call بـ' + num(lastBot.amount) + ' عشان يكمل.';
     if (a === 'allin' || a === 'raise' || a === 'bet') {
       var to = lastBot.to || lastBot.amount;
-      return name + (a === 'allin' ? ' went all in for ' : a === 'bet' ? ' bet ' : ' raised to ') + num(to) + '.';
+      return name + (a === 'allin' ? ' all in بـ' : a === 'bet' ? ' bet بـ' : ' raise لـ') + num(to) + '.';
     }
     return '';
   }
@@ -817,12 +836,21 @@
         '<div class="duel-side' + (duel.win === 'theirs' ? ' win' : '') + '"><span>' + duel.rival + '</span><b>' + duel.theirs + '</b></div>' +
         '<p class="duel-verdict">' + duel.verdict + '</p>';
     }
+    // the leak finder is built but not yet verified in real play: it stays switched
+    // off so nothing unverified reaches the table
+    if (LEAKS_ON) recordLeaks();
     var reviewBody = $('#review-body');
     explainResult().forEach(function (line) {
       var p = document.createElement('p');
       p.lang = 'ar'; p.dir = 'rtl'; p.textContent = line;
       reviewBody.appendChild(p);
     });
+    var leak = LEAKS_ON ? leakLine() : '';
+    if (leak) {
+      var lp = document.createElement('p');
+      lp.className = 'leak-line'; lp.lang = 'ar'; lp.dir = 'rtl'; lp.textContent = leak;
+      reviewBody.appendChild(lp);
+    }
     // the review scrolls inside the sheet: mark it when it does, so only then does
     // its last line fade out rather than ending on a hard cut
     markReviewScroll();
@@ -920,6 +948,60 @@
       txt += ' فرصتك نزلت' + (name ? ' مع ' + name : '') + ' — الكارت ده قوّى إيد الخصم أو بوّظ إيدك.';
     } else txt += ' فرصتك فضلت زي ما هي تقريبًا.';
     return txt;
+  }
+
+  /* ---------- the leak finder ----------
+     It watches the decisions he actually made, keeps only the last twenty hands,
+     and names the mistake he repeats most, in one sentence he can use next hand. */
+  var LEAK_TEXT = {
+    oop: function (n) { return 'ملحوظة: بتكول من أول الكراسي بإيد ضعيفة (' + C.arNum(n) + ' مرات في آخر 20 إيد). استنى إيد أحسن قبل ما تحط فلوس.'; },
+    chase: function (n) { return 'ملحوظة: بتكول على درو والسعر مش مستاهل (' + C.arNum(n) + ' مرات). لو نسبة اللي محتاجه أعلى من فرصتك، الفولد أوفر.'; },
+    foldbest: function (n) { return 'ملحوظة: بتفولد على بيت صغير وإيدك كويسة (' + C.arNum(n) + ' مرات). لما التكلفة صغيرة كده، الكول غالباً أحسن.'; },
+    loose: function (n) { return 'ملحوظة: بتلعب إيدين كتير (' + C.arNum(n) + ' من آخر 20 إيد). جرب تستنى إيد قوية بدل ما تدخل بأي حاجة.'; }
+  };
+
+  function leakKindOf(d) {
+    if (d.street === 'preflop' && d.action === 'call' && d.chen !== null && d.chen < 6 &&
+        (d.pos === 'UTG' || d.pos === 'MP' || d.pos === 'SB')) return 'oop';
+    if (d.street !== 'preflop' && d.action === 'call' && d.toCall > 0 && d.eq !== null && d.pot > 0) {
+      var need = 100 * d.toCall / (d.pot + d.toCall);
+      if (d.eq < need - 6) return 'chase';
+    }
+    if (d.street !== 'preflop' && d.action === 'fold' && d.toCall > 0 && d.pot > 0 &&
+        d.toCall <= d.pot * 0.3 && d.eq !== null && d.eq >= 45) return 'foldbest';
+    return null;
+  }
+
+  function recordLeaks() {
+    if (!S.leaks) S.leaks = [];
+    if (!S.vpip) S.vpip = [];
+    decisions.forEach(function (d) {
+      var k = leakKindOf(d);
+      if (k) S.leaks.push({ k: k, h: S.hands });
+      if (d.street === 'preflop' && (d.action === 'call' || d.action === 'raise' || d.action === 'allin')) {
+        S.vpip.push(S.hands);
+      }
+    });
+    var since = S.hands - 20;
+    S.leaks = S.leaks.filter(function (l) { return l.h >= since; });
+    S.vpip = S.vpip.filter(function (h) { return h >= since; });
+    S.handsSeen = Math.min(20, (S.handsSeen || 0) + 1);
+  }
+
+  function leakLine() {
+    if (!S.leaks) return '';
+    var counts = {};
+    S.leaks.forEach(function (l) { counts[l.k] = (counts[l.k] || 0) + 1; });
+    // the loose one is about how often he enters a pot, not about a single decision
+    var vp = S.vpip ? S.vpip.length : 0;
+    var handsInWindow = S.handsSeen || 0;
+    if (handsInWindow >= 12 && vp >= 11) counts.loose = vp;
+    var best = null;
+    Object.keys(counts).forEach(function (k) {
+      if (counts[k] >= 3 && (!best || counts[k] > counts[best])) best = k;
+    });
+    if (!best) return '';
+    return LEAK_TEXT[best](counts[best]);
   }
 
   function goalLine() {

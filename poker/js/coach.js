@@ -215,6 +215,10 @@
              ar: 'فولد: الإيد دي بتخسر فلوس على المدى الطويل.' }
   };
 
+  // the coach strip speaks Arabic, the details panel keeps the English explanation
+  function posAr(p) {
+    return { blinds: 'البلاندز', early: 'أول الكراسي', middle: 'وسط الكراسي', late: 'آخر الكراسي' }[p] || 'وسط الكراسي';
+  }
   function positionLabel(p) {
     return { blinds: 'the blinds', early: 'early position', middle: 'middle position', late: 'late position' }[p] || 'middle position';
   }
@@ -276,7 +280,7 @@
     var action = 'check', amount = 0, eq = 0;
     var callPot = ctx.callPot == null ? pot : ctx.callPot;
     var potOdds = toCall > 0 ? toCall / (callPot + toCall) : 0;
-    var price = toCall > 0 ? toCall + ' chips to call. Pot odds: ' + Math.round(potOdds * 100) + '% break-even share of the pot you can win.' : '';
+    var price = toCall > 0 ? 'الـcall محتاج ' + toCall + ' شيب. الـpot odds: ' + Math.round(potOdds * 100) + '٪ يعني محتاج تكسب بنسبة زي دي عشان الكول يبقى صح.' : '';
 
     if (ctx.street === 'preflop') {
       var hi = Math.max(E.rankOf(hole[0]), E.rankOf(hole[1]));
@@ -288,11 +292,11 @@
       var facingRaise = ctx.raisedBefore && toCall > 0;
       var pair = hi === lo;
 
-      lines.push('You hold ' + cardsText(hole) + ' - ' + (pair ? 'a pocket pair.' : suited ? 'suited, so a flush is likelier.' : 'offsuit.'));
+      lines.push('معاك ' + cardsText(hole) + '، ' + (pair ? 'pair من إيدك.' : suited ? 'من نفس اللون، فالفلاش أقرب.' : 'من لونين.'));
       detail.push('Starting-hand score: ' + s + ' of 20. This is a rough guide, not a rule.');
 
       if (facingRaise) {
-        lines.push((ctx.raiser ? ctx.raiser : 'An opponent') + ' raised to ' + ctx.currentBet + '. ' + price);
+        lines.push((ctx.raiser ? ctx.raiser : 'حد قصادك') + ' raise لـ ' + ctx.currentBet + '. ' + price);
         var expensive = toCall >= ctx.stack * 0.25 || ctx.currentBet >= ctx.bigBlind * 8;
         if (s >= 12 && !expensive && ctx.canRaise !== false) { action = 'raise'; amount = ctx.minRaiseTo; }
         else if (s >= (expensive ? 14 : 8)) { action = 'call'; }
@@ -300,13 +304,13 @@
         detail.push('A raise puts more chips at risk. A large raise calls for a stronger starting hand; the raiser may still be bluffing.');
       } else if (s >= openFrom) {
         action = 'raise'; amount = Math.round(ctx.bigBlind * (s >= 11 ? 3 : 2.5));
-        lines.push('Strong hand from ' + positionLabel(pos) + ' - raise to ' + amount + ' instead of just calling.');
+        lines.push('إيد قوية من ' + posAr(pos) + '، ارفع لـ ' + amount + ' بدل ما تعمل call.');
       } else if (s >= openFrom - 2 && (pos === 'late' || pos === 'blinds')) {
-        action = 'call'; lines.push('Medium hand, cheap to see a flop from ' + positionLabel(pos) + '.');
+        action = 'call'; lines.push('إيد متوسطة، ورخيصة تشوف فلوب من ' + posAr(pos) + '.');
       } else if (toCall === 0) {
-        action = 'check'; lines.push('Weak hand - check and see a free flop.');
+        action = 'check'; lines.push('إيد ضعيفة، اعمل check وخد فلوب ببلاش.');
       } else {
-        action = 'fold'; lines.push('Weak hand facing a bet - fold and keep your chips.');
+        action = 'fold'; lines.push('إيد ضعيفة قصاد بيت، fold وحافظ على شيبك.');
       }
       eq = Math.min(0.9, s / 20);
       detail.push('Chen formula scores starting hands out of 20: pairs, high cards and suited cards score highest.');
@@ -315,10 +319,10 @@
       var d = describe(hole, board);
       eq = E.equity(hole, board, opps, 260);
       var draw = drawInfo(hole, board);
-      lines.push('You have ' + d.name + ' - ' + d.detail + '.');
-      if (draw) lines.push(draw.text + '.');
+      lines.push('معاك ' + handNameAr(d, hole, board) + '.');
+      if (draw) lines.push('وعندك درو لسه ممكن يتحسن على الكارت الجاي.');
       if (toCall > 0) {
-        lines.push(price + ' Estimated equity against random hands: ' + Math.round(eq * 100) + '%.');
+        lines.push(price + ' فرصتك تكسب ضد ' + (opps === 1 ? 'خصم واحد' : opps === 2 ? 'خصمين' : opps + ' خصوم') + ': ' + Math.round(eq * 100) + '٪.');
         if (eq > 0.72) { action = 'raise'; amount = Math.round(pot * 0.7); }
         else if (eq >= potOdds + 0.06) { action = 'call'; }
         else { action = 'fold'; }
@@ -329,9 +333,9 @@
       if (d.cat === 0) detail.push('High card can still beat a lower high-card hand.');
       detail.push('Loses to: ' + d.loses + '.');
       var tex = boardTexture(board);
-      if (tex) (board.length === 3 ? lines : detail).push('The board: ' + tex + '.');
+      if (tex) detail.push('The board: ' + tex + '.');
       var label = madeLabel(hole, board);
-      if (label && d.cat === 1) lines.push('That is ' + label + '.');
+      if (label && d.cat === 1) detail.push('That is ' + label + '.');
       if (draw) detail.push('You are drawing: ' + draw.text + '.');
       detail.push('Equity from 260 random run-outs against ' + opps + ' opponent' + (opps > 1 ? 's' : '') + '.');
     }
@@ -346,7 +350,10 @@
       raise: 'Verdict: raise' + (amount ? ' to ' + amount : '') + ' - make them pay to stay.'
     }[action];
 
-    if (ctx.street === 'preflop' && ctx.raisedBefore && toCall) lines.push('Coach tip: ' + action + (action === 'raise' ? ' to ' + amount : '') + '.');
+    if (ctx.street === 'preflop' && ctx.raisedBefore && toCall) {
+      var tipAr = action === 'raise' ? 'ارفع لـ ' + amount : action === 'call' ? 'اعمل call' : action === 'fold' ? 'اعمل fold' : 'اعمل check';
+      lines.push('نصيحتي هنا: ' + tipAr + '.');
+    }
     return { action: action, amount: amount, equity: eq, potOdds: potOdds, lines: lines, detail: detail, verdict: verdict };
   }
 
