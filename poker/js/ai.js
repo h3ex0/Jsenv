@@ -37,7 +37,7 @@
     return 'SB';
   }
   // how much tighter (plus) or wider (minus) than the seat's baseline the hand is played
-  var POS_TIGHT = { UTG: 2.8, MP: 2.2, CO: 1.7, BTN: 1.0, SB: 2.4, BB: 1.9 };
+  var POS_TIGHT = { UTG: 2.5, MP: 2.15, CO: 1.3, BTN: 0.6, SB: 2.0, BB: 1.5 };
 
   function decide(table, seat, rng) {
     rng = rng || Math.random;
@@ -67,7 +67,7 @@
       else if (raised && pos === 'SB') blindDisc = -0.5;
       var need = style.open + (raised ? 2 : 0) + tight + blindDisc;
       var noise = (rng() - 0.5) * 0.06;
-      if (s >= need + 1.2 && rng() < 0.62 + style.aggr * 0.35) {
+      if (s >= need + 1.6 && rng() < 0.62 + style.aggr * 0.35) {
         return raiseTo(table, seat, legal, pot * (0.9 + rng() * 0.4) + toCall * 2);
       }
       if (s >= need || (s >= need - 2 && toCall <= table.bb && rng() < 0.5)) {
