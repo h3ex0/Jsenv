@@ -17,6 +17,8 @@
       if (typeof p.chips === 'number') S.chips = p.chips;
       if (typeof p.hands === 'number') S.hands = p.hands;
       if (p.seats === 6 || p.seats === 9) S.seats = p.seats;
+      if (p.read && typeof p.read.acts === 'number') S.read = { acts: p.read.acts, aggr: p.read.aggr,
+        showdowns: p.read.showdowns || 0, real: p.read.real || 0 };
       if (Array.isArray(p.history)) S.history = p.history;
       if (typeof p.since === 'number') S.since = p.since;
       // the mode and the tournament travel with the save: a reload in the middle of a
@@ -115,6 +117,7 @@
 
   /* ---------- table lifecycle ---------- */
   function buildTable() {
+    AI.setRead(S.read || null);
     T = new E.Table({ seats: S.seats, sb: SB, bb: BB, startStack: START_CHIPS, rng: Math.random });
     T.players[0].name = 'You';
     for (var i = 1; i < S.seats; i++) T.players[i].style = AI.pick(i, S.seats);
@@ -255,6 +258,11 @@
                    street: T.street, pos: heroPos(), toCall: legalNow.toCall, pot: T.pot, eq: eqNow, chen: chNow };
     try { T.act(0, action, amount); }
     catch (e) { return; }
+    // what the table sees: how often he puts money in, and (below) what he shows
+    if (!S.read) S.read = { acts: 0, aggr: 0, showdowns: 0, real: 0 };
+    S.read.acts++;
+    if (action === 'raise' || action === 'bet' || action === 'allin') S.read.aggr++;
+    AI.setRead(S.read);
     decisions.push(before);
     document.querySelector('#raise-panel').hidden = true;
     render();
@@ -675,7 +683,9 @@
     if (!p.hole.length || T.over || live < 1) { box.hidden = true; return; }
     var key = p.hole.join(',') + '|' + T.board.join(',') + '|' + live;
     if (key !== eqCache.key) {
-      eqCache = { key: key, eq: E.equity(p.hole, T.board, live, 2500, seeded(key)) };
+      // 5,000 runouts, cached per street: about 6ms on a desktop, so one recompute per
+      // street costs less than a frame, and two hands compared side by side agree
+      eqCache = { key: key, eq: E.equity(p.hole, T.board, live, 5000, seeded(key)) };
     }
     var pc = Math.round(eqCache.eq * 100);
     // never a bare zero: 0% reads as "you cannot win", when the truth is "almost never"
@@ -702,7 +712,7 @@
         exact.id = 'eq-exact';
         det.appendChild(exact);
       }
-      exact.textContent = 'التقدير الدقيق: ' + C.arNum((eqCache.eq * 100).toFixed(1)) + '٪ من 600 توزيع للكروت الجاية.';
+      exact.textContent = 'التقدير الدقيق: ' + C.arNum((eqCache.eq * 100).toFixed(1)) + '٪ من ' + C.arNum(5000) + ' توزيع للكروت الجاية.';
     }
   }
 
@@ -896,7 +906,15 @@
     var lost = hero.contributed || 0;
     if (!S.goals) S.goals = { showdowns: 0, wins: 0, hands: 0 };
     S.goals.hands = S.hands;
-    if (!T.results.byFold && !hero.folded) S.goals.showdowns++;
+    if (!T.results.byFold && !hero.folded) {
+      S.goals.showdowns++;
+      // did he have a real hand when the cards went over? that is what turns an
+      // aggressive player from "strong" into "betting too much"
+      if (!S.read) S.read = { acts: 0, aggr: 0, showdowns: 0, real: 0 };
+      S.read.showdowns++;
+      var madeCat = C.describe(hero.hole, T.board);
+      if (madeCat && madeCat.cat >= 1) S.read.real++;
+    }
     if (won > lost) S.goals.wins++;
     var info = { hero: hero, board: T.board, won: won, lost: lost, byFold: T.results.byFold };
     if (!T.results.byFold) {
@@ -1271,6 +1289,7 @@
   window.__poker = {
     get T() { return T; }, S: S, save: save, newHand: newHand, buildTable: buildTable,
     heroAct: heroAct, render: render, idleCoach: idleCoach, showCoach: showCoach,
+    readPressure: function (r) { if (r !== undefined) AI.setRead(r); return AI.readPressure(); },
     clearTimers: clearTimers, later: later, num: num, placeOf: placeOf,
     setTable: function (t) { T = t; }, cardEl: cardEl, positionOf: positionOf,
     BB: BB, START_CHIPS: START_CHIPS,
@@ -1568,7 +1587,7 @@
     var spot = window.PokerDrill[drillAt % window.PokerDrill.length];
     var hole = spot.hole.map(function (c) { return E.parseCard(c); });
     var board = spot.board.map(function (c) { return E.parseCard(c); });
-    var eq = E.equity(hole, board, spot.opps, 2500);
+    var eq = E.equity(hole, board, spot.opps, 5000);
     var v = drillVerdict(spot, eq);
     var set = C.best5(hole.concat(board)) || [];
     var ids = {};

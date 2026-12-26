@@ -39,8 +39,22 @@
   // how much tighter (plus) or wider (minus) than the seat's baseline the hand is played
   var POS_TIGHT = { UTG: 2.5, MP: 2.15, CO: 1.3, BTN: 0.6, SB: 2.0, BB: 1.5 };
 
+  /* What the table has noticed about the player: how often he bets and raises, and how
+     often he shows up with a real hand when the cards are turned over. Not his cards -
+     the same read a person builds after a few orbits. */
+  var READ = null;
+  function setRead(r) { READ = r || null; }
+  function readPressure() {
+    if (!READ || READ.acts < 20) return 0;
+    var aggr = READ.aggr / Math.max(1, READ.acts);
+    var real = READ.showdowns ? READ.real / READ.showdowns : 0.5;
+    var over = (aggr - 0.45) * 2.2 + (0.55 - real) * 1.2;
+    return Math.max(0, Math.min(1, over));
+  }
+
   function decide(table, seat, rng) {
     rng = rng || Math.random;
+    var press = readPressure();
     var p = table.players[seat];
     var legal = table.legal(seat);
     var style = p.style || pick(seat, table.seatCount);
@@ -89,7 +103,7 @@
     if (liveOpponents === 0) return toCall > 0 ? { action: 'call' } : { action: 'check' };
 
     if (toCall === 0) {
-      if (eq > 0.55 || (rng() < style.bluff && table.board.length >= 3)) {
+      if (eq > 0.55 || (rng() < style.bluff * (1 - 0.6 * press) && table.board.length >= 3)) {
         var size = pot * (0.45 + style.aggr * 0.35);
         return raiseTo(table, seat, legal, size);
       }
@@ -98,11 +112,13 @@
 
     // a bet has to be answered with a real edge, not with any pair: the old
     // thresholds called with almost anything and the table never folded
-    if (edge > 0.30 && rng() < 0.40 + style.aggr * 0.40) {
+    // against a player the table has read as betting too much, the bar for calling
+    // comes down and the bar for raising comes down a little: they look him up wider
+    if (edge > 0.30 - 0.10 * press && rng() < 0.40 + style.aggr * 0.40) {
       return raiseTo(table, seat, legal, pot * (0.6 + rng() * 0.5) + toCall);
     }
-    if (edge > 0.14) return { action: 'call' };
-    if (edge > 0.06 && rng() < 0.2) return { action: 'call' };
+    if (edge > 0.14 - 0.07 * press) return { action: 'call' };
+    if (edge > 0.06 - 0.04 * press && rng() < 0.2 + 0.25 * press) return { action: 'call' };
     return { action: 'fold' };
   }
 
@@ -120,5 +136,5 @@
     return { action: 'raise', amount: target };
   }
 
-  return { STYLES: STYLES, pick: pick, decide: decide };
+  return { STYLES: STYLES, pick: pick, decide: decide, setRead: setRead, readPressure: readPressure };
 });
