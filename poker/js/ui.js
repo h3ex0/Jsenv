@@ -1272,6 +1272,8 @@
   function renderDrill() {
     var body = document.querySelector('#drill-body');
     if (!body || !window.PokerDrill) return;
+    var total = window.PokerDrill.length;
+    if (drillAt > 0 && drillAt % total === 0) { renderDrillScore(body, total); return; }
     var spot = window.PokerDrill[drillAt % window.PokerDrill.length];
     var hole = spot.hole.map(function (c) { return E.parseCard(c); });
     var board = spot.board.map(function (c) { return E.parseCard(c); });
@@ -1287,10 +1289,10 @@
     html += '<div class="rp-row"><span class="rp-label">الأرض</span><div class="rp-cards">';
     for (var i = 0; i < 5; i++) {
       html += i < board.length ? '<span class="rp-card' + (ids[board[i]] ? ' on' : '') + '">' + P.cardEl(board[i], 'sm').outerHTML + '</span>'
-        : '<span class="rp-card empty"><span class="card sm"></span></span>';
+        : '<span class="rp-slot"></span>';
     }
     html += '</div></div>';
-    html += '<div class="dr-price">البوت ' + C.arNum(spot.pot) + ' · مطلوب منك ' + C.arNum(spot.toCall) + ' · ' + C.arNum(spot.opps) + ' خصوم</div>';
+    html += '<div class="dr-price">البوت ' + C.arNum(spot.pot) + ' · مطلوب منك ' + C.arNum(spot.toCall) + ' · ' + oppWord2(spot.opps) + '</div>';
     html += '<div class="dr-ask">إيه القرار الصح؟</div>';
     html += '<div class="dr-btns"><button type="button" data-act="fold">ارمي</button><button type="button" data-act="call">كوّن</button><button type="button" data-act="raise">ارفع</button></div>';
     html += '<div id="dr-result" hidden></div>';
@@ -1312,6 +1314,19 @@
         res.querySelector('.dr-next').addEventListener('click', function () { drillAt++; renderDrill(); });
         body.querySelectorAll('.dr-btns button').forEach(function (x) { x.disabled = true; });
       });
+    });
+  }
+
+  function renderDrillScore(body, total) {
+    var pct = drillDone ? Math.round(drillRight / drillDone * 100) : 0;
+    body.innerHTML = '<div class="dr-head">خلصت ' + C.arNum(total) + ' مواقف</div>' +
+      '<div class="dr-score">' + C.arNum(drillRight) + ' من ' + C.arNum(drillDone) + ' صح — ' + C.arNum(pct) + '٪</div>' +
+      '<div class="dr-why">' + (pct >= 75 ? 'مستواك كويس. جرّب تاني وأسرع، أو ارجع للطاولة وطبّق.' :
+        pct >= 40 ? 'نص الطريق. أهم حاجة إنك تسأل نفسك سؤالين: فرصتي كام، والكول محتاج كام؟' :
+        'لسه بتتعلم، وده طبيعي. راجع الدليل الأول وبعدين ارجع للتدريب.') + '</div>' +
+      '<button type="button" class="dr-next" id="dr-restart">تدرّب تاني ›</button>';
+    body.querySelector('#dr-restart').addEventListener('click', function () {
+      drillAt = 0; drillDone = 0; drillRight = 0; renderDrill();
     });
   }
 
