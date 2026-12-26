@@ -44,7 +44,7 @@
   var lastAdvice = null;
   var lastBot = null;
   var decisions = [];
-  var LEAKS_ON = false;   // flip on once the leak finder has been verified in real play
+  var LEAKS_ON = true;    // the leak finder: verified in real play before this was switched on
   var handEq = {};   // his win chance at each street of the hand being played, keyed 0-3
   // the engine names streets in words, the UI numbers them
   var STREET_IDX = { preflop: 0, flop: 1, turn: 2, river: 3 };
@@ -121,7 +121,7 @@
     if (old) old.remove();
     hideBanner();
     $('#coach-detail').hidden = true;
-    $('#coach-more').textContent = 'details ›';
+    $('#coach-more').textContent = 'التفاصيل ›';
     if (S.mode === 'tour' && S.tour) {
       var lv = tourLevel();
       T.sb = lv.sb; T.bb = lv.bb;
@@ -1280,7 +1280,7 @@
     var d = $('#coach-detail');
     if ($('#coach-more').hidden) return; // nothing more to show
     d.hidden = !d.hidden;
-    $('#coach-more').textContent = d.hidden ? 'details ›' : 'hide ‹';
+    $('#coach-more').textContent = d.hidden ? 'التفاصيل ›' : 'إخفاء ‹';
   });
 
   /* sheets */

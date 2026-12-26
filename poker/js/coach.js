@@ -241,6 +241,9 @@
       if (rs[i] === rs[i - 1] + 1) { run++; bestRun = Math.max(bestRun, run); } else run = 1;
     }
     if (bestRun >= 3) parts.push('الكروت قريبة من بعض، فالستريت ممكن');
+    // a low board is a true and useful thing to say when nothing else fits
+    var top = Math.max.apply(null, rs);
+    if (!parts.length && top <= 8) parts.push('كروت الأرض كلها صغيرة، فالإيد القوية فيها مش سهلة');
     if (!parts.length) parts.push('مفيش حاجة واضحة');
     return parts.join('، و');
   }
