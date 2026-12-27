@@ -1,0 +1,65 @@
+# Poker multiplayer - how it works and how to turn it on
+
+The poker page is static on GitHub Pages, so nothing on it can be trusted.
+Everything that decides a hand lives in Postgres:
+
+- `poker_start_hand()` shuffles a 52-card deck inside the database, deals two cards
+  to each seat and posts the blinds.
+- `poker_act()` validates the action against the current bet and minimum raise,
+  moves the chips, deals the flop/turn/river, runs the side pots and the showdown,
+  and awards the pot.
+- Each call is one transaction with the hand row locked (`for update`), so two
+  players acting at the same moment cannot corrupt a hand.
+- `poker_state()` is the only thing the page reads. It returns the public table
+  (seats, stacks, pot, board, whose turn, action log) plus the caller's own two
+  cards and nobody else's.
+
+The cards are protected by row-level security, not by the page:
+
+| table | who can read it |
+|---|---|
+| `poker_hole_cards` | only rows where `user_id = auth.uid()` |
+| `poker_deck` (undealt deck) | nobody - no policy at all; only the functions read it |
+| `poker_hands`, `poker_hand_seats`, `poker_actions` | players seated at that table |
+| `poker_tables`, `poker_seats`, `poker_profiles` | signed-in users (names, stacks, codes) |
+
+A player opening the browser console, copying the anon key, or calling the REST API
+directly gets their own two cards and nothing else. The anon key is public by design;
+the service key is never used by this design and must never be put in the page or the repo.
+
+## Turning it on (about five minutes)
+
+1. Project. In the Supabase dashboard, pick the organisation and create a project
+   (or use an existing one). Region: closest to Egypt, `eu-central-1` or `me-central-1`.
+2. Schema. Open SQL Editor, paste all of `supabase/schema.sql`, run it.
+   It only creates `poker_*` objects; it does not touch anything else in the project.
+   Re-running it is safe.
+3. Auth. Authentication -> Providers -> Email must be on. Magic links are the only
+   sign-in the page uses; no passwords.
+   Then Authentication -> URL Configuration:
+   - Site URL: `https://h3ex0.github.io/Jsenv/poker/mp.html`
+   - Redirect URLs: add `https://h3ex0.github.io/Jsenv/poker/mp.html`
+   Without the redirect entry the emailed link lands on the site root and the page
+   never gets its session.
+4. Keys. Project Settings -> API: copy `Project URL` and the `anon public` key into
+   `js/supabase-config.js`. Nothing else goes in that file.
+5. Realtime. The schema adds the poker tables to the `supabase_realtime` publication
+   when it exists. If realtime is off the page still works: it re-reads the table
+   every 3 seconds.
+6. Deploy. Commit `mp.html`, `js/mp.js`, `js/supabase-config.js`, `supabase/` and the
+   one new menu line in `index.html`, push, open
+   `https://h3ex0.github.io/Jsenv/poker/mp.html`.
+
+## Playing
+
+- One player opens the page, signs in with an email, picks a name, "اعمل طاولة جديدة".
+- "دعوة" shares a link with the table code: `.../mp.html?code=ABC123`.
+- The others open the link, sign in with their own email, and land on the seat.
+- Any seated player presses "ابدأ إيد" once two players have chips.
+- If your chips are gone, take a fresh stack between hands.
+
+## What this version deliberately does not have
+
+Chat, tournaments, blind ladders, spectator mode, and a turn clock. A player who walks
+away holds the table until the others reload; the fix for that is a timeout on the
+server side, not in the page.

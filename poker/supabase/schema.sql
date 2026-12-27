@@ -1,0 +1,908 @@
+-- Poker multiplayer: server-side game for the Jsenv poker page.
+-- Everything that must be trusted lives here. The page never deals and never
+-- sees another player's cards. Run this once in the Supabase SQL editor.
+-- Re-runnable: it drops and recreates the poker objects only.
+
+create table if not exists public.poker_profiles (
+  user_id      uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null check (char_length(display_name) between 1 and 24),
+  created_at   timestamptz not null default now()
+);
+
+create table if not exists public.poker_tables (
+  id             uuid primary key default gen_random_uuid(),
+  code           text not null unique,
+  name           text not null check (char_length(name) between 1 and 40),
+  host_id        uuid not null references auth.users(id) on delete cascade,
+  max_seats      int  not null default 6 check (max_seats between 2 and 9),
+  small_blind    int  not null default 10 check (small_blind > 0),
+  big_blind      int  not null default 20 check (big_blind > 0),
+  starting_stack int  not null default 2000 check (starting_stack > 0),
+  status         text not null default 'waiting' check (status in ('waiting','playing','closed')),
+  created_at     timestamptz not null default now(),
+  last_activity  timestamptz not null default now()
+);
+
+create table if not exists public.poker_seats (
+  table_id  uuid not null references public.poker_tables(id) on delete cascade,
+  seat      int  not null check (seat between 0 and 8),
+  user_id   uuid references auth.users(id) on delete set null,
+  stack     int  not null default 0 check (stack >= 0),
+  joined_at timestamptz not null default now(),
+  primary key (table_id, seat)
+);
+create unique index if not exists poker_seats_one_per_user on public.poker_seats (table_id, user_id) where user_id is not null;
+
+create table if not exists public.poker_hands (
+  id          uuid primary key default gen_random_uuid(),
+  table_id    uuid not null references public.poker_tables(id) on delete cascade,
+  hand_no     int  not null,
+  street      text not null default 'preflop' check (street in ('preflop','flop','turn','river','done')),
+  button_seat int  not null,
+  sb_seat     int,
+  bb_seat     int,
+  board       text[] not null default '{}',
+  pot         int  not null default 0,
+  current_bet int  not null default 0,
+  min_raise   int  not null default 0,
+  turn_seat   int,
+  deck_pos    int  not null default 0,
+  results     jsonb,
+  created_at  timestamptz not null default now(),
+  finished_at timestamptz,
+  unique (table_id, hand_no)
+);
+
+create table if not exists public.poker_hand_seats (
+  hand_id      uuid not null references public.poker_hands(id) on delete cascade,
+  seat         int  not null,
+  user_id      uuid not null,
+  start_stack  int  not null,
+  stack        int  not null,
+  bet          int  not null default 0,
+  contributed  int  not null default 0,
+  folded       boolean not null default false,
+  all_in       boolean not null default false,
+  has_acted    boolean not null default false,
+  raise_rights boolean not null default true,
+  last_action  text,
+  primary key (hand_id, seat)
+);
+
+-- The undealt deck. No policy at all: not readable by any client, only by the
+-- SECURITY DEFINER functions below (which run as the table owner).
+create table if not exists public.poker_deck (
+  hand_id uuid not null references public.poker_hands(id) on delete cascade,
+  pos     int  not null,
+  card    text not null,
+  primary key (hand_id, pos)
+);
+
+-- A player's own two cards. RLS: you can select your rows and nothing else.
+create table if not exists public.poker_hole_cards (
+  hand_id uuid not null references public.poker_hands(id) on delete cascade,
+  seat    int  not null,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  cards   text[] not null check (array_length(cards,1) = 2),
+  primary key (hand_id, seat)
+);
+
+create table if not exists public.poker_actions (
+  id         bigserial primary key,
+  hand_id    uuid not null references public.poker_hands(id) on delete cascade,
+  seq        int  not null,
+  seat       int,
+  user_id    uuid,
+  street     text not null,
+  action     text not null,
+  amount     int  not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists poker_actions_hand on public.poker_actions (hand_id, seq);
+
+-- ---------------------------------------------------------------- helpers
+create or replace function public.poker_is_seated(p_table uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.poker_seats s
+                 where s.table_id = p_table and s.user_id = auth.uid());
+$$;
+
+create or replace function public.poker_score(p_cat int, p_tie int[]) returns int
+language sql immutable as $$
+  select p_cat * 759375
+       + coalesce(p_tie[1],0) * 50625 + coalesce(p_tie[2],0) * 3375
+       + coalesce(p_tie[3],0) * 225   + coalesce(p_tie[4],0) * 15
+       + coalesce(p_tie[5],0);
+$$;
+
+create or replace function public.poker_straight_high(p_mask int) returns int
+language plpgsql immutable as $$
+declare hi int; m int; wheel int;
+begin
+  for hi in reverse 12..4 loop
+    m := ((1 << (hi + 1)) - 1) # ((1 << (hi - 4)) - 1);
+    if (p_mask & m) = m then return hi; end if;
+  end loop;
+  wheel := (1 << 12) | (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3);
+  if (p_mask & wheel) = wheel then return 3; end if;
+  return -1;
+end $$;
+
+-- Score 5 to 7 cards; higher is better. Same category order as the game's
+-- engine, but this one ranks a full house above a flush (7 cards can hold both).
+create or replace function public.poker_eval7(p_cards text[]) returns int
+language plpgsql immutable as $$
+declare
+  rc int[] := array_fill(0, array[13]);
+  sc int[] := array_fill(0, array[4]);
+  mask int := 0;
+  fmask int := 0;
+  fr int[] := '{}';
+  flush_suit int := -1;
+  i int; r int; su int; st int; t int;
+  quads int := -1;
+  trips int[] := '{}';
+  pairs int[] := '{}';
+  kick int[] := '{}';
+begin
+  for i in 1 .. array_length(p_cards, 1) loop
+    r  := position(substr(p_cards[i], 1, 1) in '23456789TJQKA') - 1;
+    su := position(substr(p_cards[i], 2, 1) in 'shdc') - 1;
+    if r < 0 or su < 0 then raise exception 'bad card %', p_cards[i]; end if;
+    rc[r + 1] := rc[r + 1] + 1;
+    sc[su + 1] := sc[su + 1] + 1;
+    mask := mask | (1 << r);
+  end loop;
+
+  for i in 1 .. 4 loop
+    if sc[i] >= 5 then flush_suit := i - 1; end if;
+  end loop;
+
+  if flush_suit >= 0 then
+    for i in 1 .. array_length(p_cards, 1) loop
+      su := position(substr(p_cards[i], 2, 1) in 'shdc') - 1;
+      if su = flush_suit then
+        r := position(substr(p_cards[i], 1, 1) in '23456789TJQKA') - 1;
+        fmask := fmask | (1 << r);
+        fr := fr || r;
+      end if;
+    end loop;
+    st := public.poker_straight_high(fmask);
+    if st >= 0 then return public.poker_score(8, array[st]); end if;
+  end if;
+
+  for r in reverse 12 .. 0 loop
+    t := rc[r + 1];
+    if t = 4 then quads := r;
+    elsif t = 3 then trips := trips || r;
+    elsif t = 2 then pairs := pairs || r;
+    end if;
+  end loop;
+
+  if quads >= 0 then
+    select max(g.x) into i from generate_series(0, 12) as g(x)
+      where g.x <> quads and rc[g.x + 1] > 0;
+    return public.poker_score(7, array[quads, i]);
+  end if;
+  if array_length(trips, 1) >= 2 then
+    return public.poker_score(6, array[trips[1], trips[2]]);
+  end if;
+  if array_length(trips, 1) = 1 and array_length(pairs, 1) >= 1 then
+    return public.poker_score(6, array[trips[1], pairs[1]]);
+  end if;
+
+  if flush_suit >= 0 then
+    select array_agg(g.x order by g.x desc) into fr from unnest(fr) as g(x);
+    return public.poker_score(5, fr[1:5]);
+  end if;
+
+  st := public.poker_straight_high(mask);
+  if st >= 0 then return public.poker_score(4, array[st]); end if;
+
+  if array_length(trips, 1) = 1 then
+    select array_agg(g.x order by g.x desc) into kick from generate_series(0, 12) as g(x)
+      where g.x <> trips[1] and rc[g.x + 1] > 0;
+    return public.poker_score(3, array[trips[1], kick[1], kick[2]]);
+  end if;
+  if array_length(pairs, 1) >= 2 then
+    select array_agg(g.x order by g.x desc) into kick from generate_series(0, 12) as g(x)
+      where g.x <> pairs[1] and g.x <> pairs[2] and rc[g.x + 1] > 0;
+    return public.poker_score(2, array[pairs[1], pairs[2], kick[1]]);
+  end if;
+  if array_length(pairs, 1) = 1 then
+    select array_agg(g.x order by g.x desc) into kick from generate_series(0, 12) as g(x)
+      where g.x <> pairs[1] and rc[g.x + 1] > 0;
+    return public.poker_score(1, array[pairs[1], kick[1], kick[2], kick[3]]);
+  end if;
+  select array_agg(g.x order by g.x desc) into kick from generate_series(0, 12) as g(x)
+    where rc[g.x + 1] > 0;
+  return public.poker_score(0, kick[1:5]);
+end $$;
+
+-- ---------------------------------------------------------------- RLS
+alter table public.poker_profiles    enable row level security;
+alter table public.poker_tables      enable row level security;
+alter table public.poker_seats       enable row level security;
+alter table public.poker_hands       enable row level security;
+alter table public.poker_hand_seats  enable row level security;
+alter table public.poker_deck        enable row level security;
+alter table public.poker_hole_cards  enable row level security;
+alter table public.poker_actions     enable row level security;
+
+drop policy if exists poker_profiles_read on public.poker_profiles;
+create policy poker_profiles_read on public.poker_profiles for select to authenticated using (true);
+drop policy if exists poker_profiles_self on public.poker_profiles;
+create policy poker_profiles_self on public.poker_profiles for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists poker_tables_read on public.poker_tables;
+create policy poker_tables_read on public.poker_tables for select to authenticated using (true);
+
+drop policy if exists poker_seats_read on public.poker_seats;
+create policy poker_seats_read on public.poker_seats for select to authenticated
+  using (user_id = auth.uid() or public.poker_is_seated(table_id));
+
+drop policy if exists poker_hands_read on public.poker_hands;
+create policy poker_hands_read on public.poker_hands for select to authenticated
+  using (public.poker_is_seated(table_id));
+
+drop policy if exists poker_hand_seats_read on public.poker_hand_seats;
+create policy poker_hand_seats_read on public.poker_hand_seats for select to authenticated
+  using (exists (select 1 from public.poker_hands h
+                 where h.id = hand_id and public.poker_is_seated(h.table_id)));
+
+-- The point of the whole design: you see your own cards, never anyone else's.
+drop policy if exists poker_hole_cards_own on public.poker_hole_cards;
+create policy poker_hole_cards_own on public.poker_hole_cards for select to authenticated
+  using (user_id = auth.uid());
+
+drop policy if exists poker_actions_read on public.poker_actions;
+create policy poker_actions_read on public.poker_actions for select to authenticated
+  using (exists (select 1 from public.poker_hands h
+                 where h.id = hand_id and public.poker_is_seated(h.table_id)));
+
+-- poker_deck gets no policy on purpose: nothing can select from it but the
+-- SECURITY DEFINER functions below.
+
+-- Supabase grants new tables to anon/authenticated by default. Strip that first:
+-- without this a player could update their own seat row and set their stack.
+do $$ begin
+  execute 'revoke all on public.poker_profiles, public.poker_tables, public.poker_seats,
+           public.poker_hands, public.poker_hand_seats, public.poker_deck,
+           public.poker_hole_cards, public.poker_actions from authenticated';
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on public.poker_profiles, public.poker_tables, public.poker_seats,
+             public.poker_hands, public.poker_hand_seats, public.poker_deck,
+             public.poker_hole_cards, public.poker_actions from anon';
+  end if;
+  execute 'revoke all on sequence public.poker_actions_id_seq from authenticated';
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on sequence public.poker_actions_id_seq from anon';
+  end if;
+end $$;
+grant select on public.poker_profiles, public.poker_tables, public.poker_seats,
+                public.poker_hands, public.poker_hand_seats, public.poker_hole_cards,
+                public.poker_actions to authenticated;
+
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    begin alter publication supabase_realtime add table public.poker_tables; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.poker_seats; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.poker_hands; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.poker_hand_seats; exception when duplicate_object then null; end;
+    begin alter publication supabase_realtime add table public.poker_actions; exception when duplicate_object then null; end;
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------- lobby
+create or replace function public.poker_set_name(p_name text) returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid uuid := auth.uid(); v_name text := btrim(p_name);
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  if char_length(v_name) < 1 or char_length(v_name) > 24 then
+    raise exception 'name must be 1 to 24 characters';
+  end if;
+  insert into public.poker_profiles(user_id, display_name) values (v_uid, v_name)
+    on conflict (user_id) do update set display_name = excluded.display_name;
+  return v_name;
+end $$;
+
+create or replace function public.poker_new_code() returns text
+language plpgsql volatile as $$
+declare alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; c text := ''; i int;
+begin
+  for i in 1..6 loop
+    c := c || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1);
+  end loop;
+  return c;
+end $$;
+
+create or replace function public.poker_create_table(
+  p_name text, p_max_seats int default 6, p_small_blind int default 10,
+  p_big_blind int default 20, p_starting_stack int default 2000)
+returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_id uuid; v_code text; v_try int := 0;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  if not exists (select 1 from public.poker_profiles where user_id = v_uid) then
+    raise exception 'pick a name first';
+  end if;
+  loop
+    v_try := v_try + 1;
+    v_code := public.poker_new_code();
+    exit when not exists (select 1 from public.poker_tables where code = v_code);
+    if v_try > 20 then raise exception 'could not make a code'; end if;
+  end loop;
+  insert into public.poker_tables(code, name, host_id, max_seats, small_blind, big_blind, starting_stack)
+    values (v_code, btrim(p_name), v_uid, p_max_seats, p_small_blind, p_big_blind, p_starting_stack)
+    returning id into v_id;
+  insert into public.poker_seats(table_id, seat, user_id, stack)
+    values (v_id, 0, v_uid, p_starting_stack);
+  return jsonb_build_object('table_id', v_id, 'code', v_code, 'seat', 0);
+end $$;
+
+create or replace function public.poker_join(p_code text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_t public.poker_tables;
+  v_seat int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select * into v_t from public.poker_tables where code = upper(btrim(p_code)) for update;
+  if not found then raise exception 'no table with that code'; end if;
+  if v_t.status = 'closed' then raise exception 'that table is closed'; end if;
+
+  select seat into v_seat from public.poker_seats where table_id = v_t.id and user_id = v_uid;
+  if found then
+    return jsonb_build_object('table_id', v_t.id, 'code', v_t.code, 'seat', v_seat);
+  end if;
+
+  select s into v_seat from generate_series(0, v_t.max_seats - 1) s
+    where not exists (select 1 from public.poker_seats p where p.table_id = v_t.id and p.seat = s)
+    order by s limit 1;
+  if v_seat is null then raise exception 'table is full'; end if;
+
+  insert into public.poker_seats(table_id, seat, user_id, stack)
+    values (v_t.id, v_seat, v_uid, v_t.starting_stack);
+  update public.poker_tables set last_activity = now() where id = v_t.id;
+  return jsonb_build_object('table_id', v_t.id, 'code', v_t.code, 'seat', v_seat);
+end $$;
+
+create or replace function public.poker_leave(p_table_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid uuid := auth.uid(); v_seat int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  if exists (select 1 from public.poker_hands h join public.poker_hand_seats hs on hs.hand_id = h.id
+             where h.table_id = p_table_id and h.finished_at is null and hs.user_id = v_uid) then
+    raise exception 'you are in a hand, fold first';
+  end if;
+  delete from public.poker_seats where table_id = p_table_id and user_id = v_uid returning seat into v_seat;
+  update public.poker_tables set last_activity = now() where id = p_table_id;
+  return jsonb_build_object('left', v_seat is not null);
+end $$;
+
+-- ---------------------------------------------------------------- dealing
+create or replace function public.poker_shuffled_deck() returns text[]
+language sql volatile as $$
+  select array_agg(c order by gen_random_uuid())
+  from (select r || s as c
+        from unnest(array['2','3','4','5','6','7','8','9','T','J','Q','K','A']) as a(r),
+             unnest(array['s','h','d','c']) as b(s)) x;
+$$;
+
+create or replace function public.poker_deal_street(p_hand_id uuid) returns text
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_h public.poker_hands;
+  v_next text;
+  v_count int;
+  v_cards text[];
+begin
+  select * into v_h from public.poker_hands where id = p_hand_id for update;
+  if v_h.street = 'preflop' then v_next := 'flop'; v_count := 3;
+  elsif v_h.street = 'flop' then v_next := 'turn'; v_count := 1;
+  elsif v_h.street = 'turn' then v_next := 'river'; v_count := 1;
+  else raise exception 'no more streets after %', v_h.street;
+  end if;
+  select array_agg(card order by pos) into v_cards from public.poker_deck
+    where hand_id = p_hand_id and pos >= v_h.deck_pos and pos < v_h.deck_pos + v_count;
+  if v_cards is null then raise exception 'deck ran out'; end if;
+  update public.poker_hands
+     set street = v_next, board = board || v_cards, deck_pos = deck_pos + v_count
+   where id = p_hand_id;
+  return v_next;
+end $$;
+
+create or replace function public.poker_finish_by_fold(p_hand_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_h public.poker_hands; v_winner int; v_pot int;
+begin
+  select * into v_h from public.poker_hands where id = p_hand_id for update;
+  if v_h.finished_at is not null then return; end if;
+  select seat into v_winner from public.poker_hand_seats
+    where hand_id = p_hand_id and not folded order by seat limit 1;
+  v_pot := v_h.pot;
+  update public.poker_hand_seats set stack = stack + v_pot where hand_id = p_hand_id and seat = v_winner;
+  update public.poker_hands
+     set street = 'done', turn_seat = null, pot = 0, finished_at = now(),
+         results = jsonb_build_object('by_fold', true, 'board', to_jsonb(board),
+           'pots', jsonb_build_array(jsonb_build_object('amount', v_pot, 'winners', to_jsonb(array[v_winner]))),
+           'winners', jsonb_build_array(jsonb_build_object('seat', v_winner, 'amount', v_pot)),
+           'hands', '[]'::jsonb, 'scores', '{}'::jsonb)
+   where id = p_hand_id;
+  update public.poker_seats s set stack = hs.stack
+    from public.poker_hand_seats hs
+   where hs.hand_id = p_hand_id and s.table_id = v_h.table_id and s.seat = hs.seat;
+  update public.poker_tables set status = 'waiting', last_activity = now() where id = v_h.table_id;
+end $$;
+
+create or replace function public.poker_showdown(p_hand_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_h public.poker_hands;
+  v_seats int[]; v_n int; v_i int; v_s int;
+  v_scores jsonb := '{}'::jsonb;
+  v_pots jsonb := '[]'::jsonb;
+  v_winners_all jsonb := '[]'::jsonb;
+  v_hands jsonb := '[]'::jsonb;
+  v_lvl int; v_prev int := 0; v_pending int := 0;
+  v_amount int; v_eligible int[]; v_winners int[]; v_best int;
+  v_share int; v_odd int; v_amt int;
+  v_c int; v_f boolean; v_part int;
+begin
+  select * into v_h from public.poker_hands where id = p_hand_id for update;
+  if v_h.finished_at is not null then return; end if;
+  select array_agg(seat order by seat) into v_seats from public.poker_hand_seats where hand_id = p_hand_id;
+  v_n := array_length(v_seats, 1);
+
+  select coalesce(jsonb_object_agg(hs.seat::text, public.poker_eval7(hc.cards || v_h.board)), '{}'::jsonb)
+    into v_scores
+    from public.poker_hand_seats hs
+    join public.poker_hole_cards hc on hc.hand_id = hs.hand_id and hc.seat = hs.seat
+   where hs.hand_id = p_hand_id and not hs.folded;
+
+  for v_lvl in select distinct contributed from public.poker_hand_seats
+                where hand_id = p_hand_id and contributed > 0 order by 1 loop
+    v_amount := 0; v_eligible := '{}';
+    for v_i in 1 .. v_n loop
+      select contributed, folded into v_c, v_f from public.poker_hand_seats
+        where hand_id = p_hand_id and seat = v_seats[v_i];
+      v_part := least(v_c, v_lvl) - least(v_c, v_prev);
+      if v_part > 0 then v_amount := v_amount + v_part; end if;
+      if not v_f and v_c >= v_lvl then v_eligible := v_eligible || v_seats[v_i]; end if;
+    end loop;
+    if array_length(v_eligible, 1) is null then
+      v_pending := v_pending + v_amount; v_prev := v_lvl; continue;
+    end if;
+    v_best := -1;
+    foreach v_s in array v_eligible loop
+      if (v_scores ->> v_s::text)::int > v_best then v_best := (v_scores ->> v_s::text)::int; end if;
+    end loop;
+    select array_agg(s order by ((s - v_h.button_seat + 9) % 9)) into v_winners
+      from unnest(v_eligible) s where (v_scores ->> s::text)::int = v_best;
+    v_share := (v_amount + v_pending) / array_length(v_winners, 1);
+    v_odd := (v_amount + v_pending) - v_share * array_length(v_winners, 1);
+    for v_i in 1 .. array_length(v_winners, 1) loop
+      v_amt := v_share + case when v_i <= v_odd then 1 else 0 end;
+      update public.poker_hand_seats set stack = stack + v_amt
+        where hand_id = p_hand_id and seat = v_winners[v_i];
+      v_winners_all := v_winners_all || jsonb_build_object('seat', v_winners[v_i], 'amount', v_amt);
+    end loop;
+    v_pots := v_pots || jsonb_build_object('amount', v_amount + v_pending, 'level', v_lvl,
+                                           'winners', to_jsonb(v_winners));
+    v_pending := 0; v_prev := v_lvl;
+  end loop;
+
+  -- chips put in by a player who folded at a level nobody live reached: the
+  -- players left split it rather than it disappearing.
+  if v_pending > 0 then
+    select array_agg(seat order by ((seat - v_h.button_seat + 9) % 9)) into v_winners
+      from public.poker_hand_seats where hand_id = p_hand_id and not folded;
+    v_share := v_pending / array_length(v_winners, 1);
+    v_odd := v_pending - v_share * array_length(v_winners, 1);
+    for v_i in 1 .. array_length(v_winners, 1) loop
+      v_amt := v_share + case when v_i <= v_odd then 1 else 0 end;
+      update public.poker_hand_seats set stack = stack + v_amt
+        where hand_id = p_hand_id and seat = v_winners[v_i];
+      v_winners_all := v_winners_all || jsonb_build_object('seat', v_winners[v_i], 'amount', v_amt);
+    end loop;
+    v_pots := v_pots || jsonb_build_object('amount', v_pending, 'level', 0, 'winners', to_jsonb(v_winners));
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object('seat', hs.seat, 'cards', hc.cards,
+                                               'score', (v_scores ->> hs.seat::text)::int) order by hs.seat), '[]'::jsonb)
+    into v_hands
+    from public.poker_hand_seats hs
+    join public.poker_hole_cards hc on hc.hand_id = hs.hand_id and hc.seat = hs.seat
+   where hs.hand_id = p_hand_id and not hs.folded;
+
+  update public.poker_hands
+     set street = 'done', turn_seat = null, pot = 0, finished_at = now(),
+         results = jsonb_build_object('by_fold', false, 'board', to_jsonb(v_h.board),
+           'pots', v_pots, 'winners', v_winners_all, 'hands', v_hands, 'scores', v_scores)
+   where id = p_hand_id;
+  update public.poker_seats s set stack = hs.stack
+    from public.poker_hand_seats hs
+   where hs.hand_id = p_hand_id and s.table_id = v_h.table_id and s.seat = hs.seat;
+  update public.poker_tables set status = 'waiting', last_activity = now() where id = v_h.table_id;
+end $$;
+
+-- Everyone still in is all-in: no more betting is possible, so the rest of the
+-- board comes out at once and it goes to showdown.
+create or replace function public.poker_runout(p_hand_id uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_street text;
+begin
+  loop
+    select street into v_street from public.poker_hands where id = p_hand_id;
+    exit when v_street in ('river', 'done');
+    perform public.poker_deal_street(p_hand_id);
+  end loop;
+  perform public.poker_showdown(p_hand_id);
+end $$;
+
+create or replace function public.poker_start_hand(p_table_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_t public.poker_tables;
+  v_hand_id uuid; v_hand_no int; v_prev int;
+  v_seats int[]; v_n int; v_i int; v_bi int; v_btn int; v_sb int; v_bb int; v_s int;
+  v_deck text[]; v_pot int; v_bet int; v_turn int; v_actors int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select * into v_t from public.poker_tables where id = p_table_id for update;
+  if not found then raise exception 'no such table'; end if;
+  if not public.poker_is_seated(p_table_id) then raise exception 'not seated at this table'; end if;
+  if exists (select 1 from public.poker_hands where table_id = p_table_id and finished_at is null) then
+    raise exception 'a hand is already running';
+  end if;
+
+  select coalesce(array_agg(seat order by seat), '{}') into v_seats
+    from public.poker_seats where table_id = p_table_id and user_id is not null and stack > 0;
+  v_n := coalesce(array_length(v_seats, 1), 0);
+  if v_n < 2 then raise exception 'need at least two players with chips'; end if;
+
+  select button_seat into v_prev from public.poker_hands
+    where table_id = p_table_id order by hand_no desc limit 1;
+
+  v_btn := null;
+  if v_prev is null then
+    v_btn := v_seats[v_n];
+  else
+    foreach v_s in array v_seats loop
+      if v_s > v_prev then v_btn := v_s; exit; end if;
+    end loop;
+    if v_btn is null then v_btn := v_seats[1]; end if;
+  end if;
+  v_bi := array_position(v_seats, v_btn);
+
+  if v_n = 2 then
+    v_sb := v_btn;
+    v_bb := v_seats[(v_bi % v_n) + 1];
+  else
+    v_sb := v_seats[(v_bi % v_n) + 1];
+    v_bb := v_seats[(array_position(v_seats, v_sb) % v_n) + 1];
+  end if;
+
+  select coalesce(max(hand_no), 0) + 1 into v_hand_no from public.poker_hands where table_id = p_table_id;
+
+  insert into public.poker_hands(table_id, hand_no, street, button_seat, sb_seat, bb_seat, min_raise)
+    values (p_table_id, v_hand_no, 'preflop', v_btn, v_sb, v_bb, v_t.big_blind)
+    returning id into v_hand_id;
+
+  v_deck := public.poker_shuffled_deck();
+  insert into public.poker_deck(hand_id, pos, card)
+    select v_hand_id, d.ord - 1, d.card from unnest(v_deck) with ordinality as d(card, ord);
+
+  insert into public.poker_hand_seats(hand_id, seat, user_id, start_stack, stack)
+    select v_hand_id, s.seat, s.user_id, s.stack, s.stack
+      from public.poker_seats s where s.table_id = p_table_id and s.seat = any(v_seats);
+
+  for v_i in 1 .. v_n loop
+    v_s := v_seats[((v_bi - 1 + v_i) % v_n) + 1];
+    insert into public.poker_hole_cards(hand_id, seat, user_id, cards)
+      select v_hand_id, hs.seat, hs.user_id, array[v_deck[v_i], v_deck[v_n + v_i]]
+        from public.poker_hand_seats hs where hs.hand_id = v_hand_id and hs.seat = v_s;
+  end loop;
+
+  update public.poker_hand_seats
+     set stack = stack - least(v_t.small_blind, stack),
+         bet = least(v_t.small_blind, stack),
+         contributed = least(v_t.small_blind, stack),
+         all_in = (stack - least(v_t.small_blind, stack) = 0),
+         last_action = 'sb'
+   where hand_id = v_hand_id and seat = v_sb;
+  update public.poker_hand_seats
+     set stack = stack - least(v_t.big_blind, stack),
+         bet = least(v_t.big_blind, stack),
+         contributed = least(v_t.big_blind, stack),
+         all_in = (stack - least(v_t.big_blind, stack) = 0),
+         last_action = 'bb'
+   where hand_id = v_hand_id and seat = v_bb;
+
+  select coalesce(sum(contributed), 0) into v_pot from public.poker_hand_seats where hand_id = v_hand_id;
+  select greatest(coalesce(max(bet), 0), v_t.big_blind) into v_bet
+    from public.poker_hand_seats where hand_id = v_hand_id;
+
+  v_turn := null;
+  for v_i in 1 .. v_n loop
+    v_s := v_seats[((array_position(v_seats, v_bb) - 1 + v_i) % v_n) + 1];
+    if exists (select 1 from public.poker_hand_seats hs
+               where hs.hand_id = v_hand_id and hs.seat = v_s
+                 and not hs.folded and not hs.all_in and hs.stack > 0) then
+      v_turn := v_s; exit;
+    end if;
+  end loop;
+
+  update public.poker_hands
+     set pot = v_pot, current_bet = v_bet, turn_seat = v_turn, deck_pos = 2 * v_n
+   where id = v_hand_id;
+  update public.poker_tables set status = 'playing', last_activity = now() where id = p_table_id;
+
+  select count(*) into v_actors from public.poker_hand_seats
+    where hand_id = v_hand_id and not folded and not all_in and stack > 0;
+  if v_actors < 2 then
+    perform public.poker_runout(v_hand_id);
+    return jsonb_build_object('hand_id', v_hand_id, 'hand_no', v_hand_no, 'finished', true);
+  end if;
+  return jsonb_build_object('hand_id', v_hand_id, 'hand_no', v_hand_no, 'turn_seat', v_turn);
+end $$;
+
+create or replace function public.poker_act(p_table_id uuid, p_action text, p_amount int default null)
+returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_h public.poker_hands;
+  v_hs public.poker_hand_seats;
+  v_o public.poker_hand_seats;
+  v_seats int[]; v_n int; v_i int; v_s int;
+  v_action text := lower(btrim(p_action));
+  v_to_call int; v_max_to int; v_target int; v_paid int; v_raise_size int;
+  v_live int; v_next int; v_actors int;
+  v_bet int; v_street text; v_btn int; v_bb int; v_seq int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select * into v_h from public.poker_hands
+    where table_id = p_table_id and finished_at is null for update;
+  if not found then raise exception 'no hand is running'; end if;
+  select * into v_hs from public.poker_hand_seats where hand_id = v_h.id and user_id = v_uid;
+  if not found then raise exception 'you are not in this hand'; end if;
+  if v_h.turn_seat is distinct from v_hs.seat then raise exception 'not your turn'; end if;
+  if v_hs.folded or v_hs.all_in then raise exception 'you cannot act'; end if;
+
+  v_to_call := greatest(0, v_h.current_bet - v_hs.bet);
+  v_max_to := v_hs.bet + v_hs.stack;
+  select coalesce(max(seq), 0) + 1 into v_seq from public.poker_actions where hand_id = v_h.id;
+
+  if v_action = 'fold' then
+    update public.poker_hand_seats
+       set folded = true, has_acted = true, raise_rights = false, last_action = 'fold'
+     where hand_id = v_h.id and seat = v_hs.seat;
+    insert into public.poker_actions(hand_id, seq, seat, user_id, street, action)
+      values (v_h.id, v_seq, v_hs.seat, v_uid, v_h.street, 'fold');
+
+  elsif v_action = 'check' then
+    if v_to_call > 0 then raise exception 'cannot check facing a bet'; end if;
+    update public.poker_hand_seats
+       set has_acted = true, raise_rights = false, last_action = 'check'
+     where hand_id = v_h.id and seat = v_hs.seat;
+    insert into public.poker_actions(hand_id, seq, seat, user_id, street, action)
+      values (v_h.id, v_seq, v_hs.seat, v_uid, v_h.street, 'check');
+
+  elsif v_action = 'call' then
+    v_paid := least(v_to_call, v_hs.stack);
+    update public.poker_hand_seats
+       set stack = stack - v_paid, bet = bet + v_paid, contributed = contributed + v_paid,
+           all_in = (stack - v_paid = 0),
+           last_action = case when stack - v_paid = 0 then 'allin' else 'call' end,
+           has_acted = true, raise_rights = false
+     where hand_id = v_h.id and seat = v_hs.seat;
+    update public.poker_hands set pot = pot + v_paid where id = v_h.id;
+    insert into public.poker_actions(hand_id, seq, seat, user_id, street, action, amount)
+      values (v_h.id, v_seq, v_hs.seat, v_uid, v_h.street, 'call', v_paid);
+
+  elsif v_action in ('raise', 'bet', 'allin') then
+    if v_action = 'allin' then
+      v_target := v_max_to;
+    else
+      if p_amount is null then raise exception 'a raise needs an amount'; end if;
+      v_target := round(p_amount)::int;
+    end if;
+    if v_target > v_max_to then v_target := v_max_to; end if;
+    if v_target <= v_h.current_bet and v_target < v_max_to then
+      raise exception 'raise must beat the current bet';
+    end if;
+    if v_target < v_h.current_bet + v_h.min_raise and v_target < v_max_to then
+      raise exception 'raise below the minimum';
+    end if;
+    if not v_hs.raise_rights and v_target < v_max_to then
+      raise exception 'raising is closed to you this round';
+    end if;
+    v_paid := v_target - v_hs.bet;
+    v_raise_size := v_target - v_h.current_bet;
+    update public.poker_hand_seats
+       set stack = stack - v_paid, bet = v_target, contributed = contributed + v_paid,
+           all_in = (stack - v_paid = 0),
+           last_action = case when stack - v_paid = 0 then 'allin'
+                              when v_h.board <> '{}' then 'bet' else 'raise' end,
+           has_acted = true, raise_rights = false
+     where hand_id = v_h.id and seat = v_hs.seat;
+    if v_raise_size >= v_h.min_raise then
+      update public.poker_hands set min_raise = v_raise_size where id = v_h.id;
+      update public.poker_hand_seats set raise_rights = true where hand_id = v_h.id;
+    end if;
+    update public.poker_hands
+       set current_bet = greatest(current_bet, v_target), pot = pot + v_paid
+     where id = v_h.id;
+    insert into public.poker_actions(hand_id, seq, seat, user_id, street, action, amount)
+      values (v_h.id, v_seq, v_hs.seat, v_uid, v_h.street, v_action, v_paid);
+
+  else
+    raise exception 'unknown action %', p_action;
+  end if;
+
+  select count(*) into v_live from public.poker_hand_seats where hand_id = v_h.id and not folded;
+  if v_live = 1 then
+    perform public.poker_finish_by_fold(v_h.id);
+    return jsonb_build_object('hand_id', v_h.id, 'finished', true);
+  end if;
+
+  select array_agg(seat order by seat) into v_seats from public.poker_hand_seats where hand_id = v_h.id;
+  v_n := array_length(v_seats, 1);
+  select current_bet into v_bet from public.poker_hands where id = v_h.id;
+
+  v_next := null;
+  for v_i in 1 .. v_n loop
+    v_s := v_seats[((array_position(v_seats, v_hs.seat) - 1 + v_i) % v_n) + 1];
+    select * into v_o from public.poker_hand_seats where hand_id = v_h.id and seat = v_s;
+    if not v_o.folded and not v_o.all_in and v_o.stack > 0
+       and (not v_o.has_acted or v_o.bet < v_bet) then
+      v_next := v_s; exit;
+    end if;
+  end loop;
+
+  if v_next is not null then
+    update public.poker_hands set turn_seat = v_next where id = v_h.id;
+    return jsonb_build_object('hand_id', v_h.id, 'turn_seat', v_next);
+  end if;
+
+  update public.poker_hand_seats
+     set bet = 0, has_acted = false, raise_rights = true, last_action = null
+   where hand_id = v_h.id;
+  select big_blind into v_bb from public.poker_tables where id = p_table_id;
+  update public.poker_hands set current_bet = 0, min_raise = v_bb where id = v_h.id;
+
+  select street into v_street from public.poker_hands where id = v_h.id;
+  if v_street = 'river' then
+    perform public.poker_showdown(v_h.id);
+    return jsonb_build_object('hand_id', v_h.id, 'finished', true);
+  end if;
+
+  perform public.poker_deal_street(v_h.id);
+  select street, button_seat into v_street, v_btn from public.poker_hands where id = v_h.id;
+
+  v_next := null;
+  for v_i in 1 .. v_n loop
+    v_s := v_seats[((array_position(v_seats, v_btn) - 1 + v_i) % v_n) + 1];
+    select * into v_o from public.poker_hand_seats where hand_id = v_h.id and seat = v_s;
+    if not v_o.folded and not v_o.all_in and v_o.stack > 0 then v_next := v_s; exit; end if;
+  end loop;
+  update public.poker_hands set turn_seat = v_next where id = v_h.id;
+
+  select count(*) into v_actors from public.poker_hand_seats
+    where hand_id = v_h.id and not folded and not all_in and stack > 0;
+  if v_actors < 2 then
+    perform public.poker_runout(v_h.id);
+    return jsonb_build_object('hand_id', v_h.id, 'finished', true);
+  end if;
+  return jsonb_build_object('hand_id', v_h.id, 'turn_seat', v_next, 'street', v_street);
+end $$;
+
+create or replace function public.poker_state(p_table_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_t public.poker_tables;
+  v_h public.poker_hands;
+  v_my_seat int;
+  v_seats jsonb; v_players jsonb; v_actions jsonb; v_cards text[];
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select * into v_t from public.poker_tables where id = p_table_id;
+  if not found then raise exception 'no such table'; end if;
+  if not public.poker_is_seated(p_table_id) then raise exception 'not seated at this table'; end if;
+  select seat into v_my_seat from public.poker_seats where table_id = p_table_id and user_id = v_uid;
+
+  select coalesce(jsonb_agg(jsonb_build_object('seat', s.seat, 'user_id', s.user_id,
+            'name', coalesce(p.display_name, 'player'), 'stack', s.stack) order by s.seat), '[]'::jsonb)
+    into v_seats
+    from public.poker_seats s left join public.poker_profiles p on p.user_id = s.user_id
+   where s.table_id = p_table_id;
+
+  select * into v_h from public.poker_hands where table_id = p_table_id order by hand_no desc limit 1;
+
+  if v_h.id is not null then
+    select coalesce(jsonb_agg(jsonb_build_object('seat', hs.seat, 'user_id', hs.user_id,
+             'name', coalesce(p.display_name, 'player'), 'stack', hs.stack, 'bet', hs.bet,
+             'folded', hs.folded, 'all_in', hs.all_in, 'has_acted', hs.has_acted,
+             'last_action', hs.last_action) order by hs.seat), '[]'::jsonb)
+      into v_players
+      from public.poker_hand_seats hs left join public.poker_profiles p on p.user_id = hs.user_id
+     where hs.hand_id = v_h.id;
+    select coalesce(jsonb_agg(jsonb_build_object('seq', a.seq, 'seat', a.seat, 'action', a.action,
+             'amount', a.amount, 'street', a.street) order by a.seq), '[]'::jsonb)
+      into v_actions from public.poker_actions a where a.hand_id = v_h.id;
+    select cards into v_cards from public.poker_hole_cards where hand_id = v_h.id and user_id = v_uid;
+  end if;
+
+  return jsonb_build_object(
+    'table', jsonb_build_object('id', v_t.id, 'code', v_t.code, 'name', v_t.name,
+      'max_seats', v_t.max_seats, 'small_blind', v_t.small_blind, 'big_blind', v_t.big_blind,
+      'starting_stack', v_t.starting_stack, 'status', v_t.status, 'host_id', v_t.host_id),
+    'seats', v_seats,
+    'you', jsonb_build_object('seat', v_my_seat, 'cards', to_jsonb(coalesce(v_cards, '{}'::text[]))),
+    'hand', case when v_h.id is null then null else jsonb_build_object(
+      'id', v_h.id, 'hand_no', v_h.hand_no, 'street', v_h.street, 'board', to_jsonb(v_h.board),
+      'pot', v_h.pot, 'current_bet', v_h.current_bet, 'min_raise', v_h.min_raise,
+      'turn_seat', v_h.turn_seat, 'button_seat', v_h.button_seat, 'sb_seat', v_h.sb_seat,
+      'bb_seat', v_h.bb_seat, 'finished', v_h.finished_at is not null,
+      'results', v_h.results, 'players', v_players, 'actions', v_actions) end
+  );
+end $$;
+
+-- ---------------------------------------------------------------- grants
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.proname like 'poker\_%' loop
+    execute format('revoke all on function %s from public', f.sig);
+    if exists (select 1 from pg_roles where rolname = 'anon') then
+      execute format('revoke all on function %s from anon', f.sig);
+    end if;
+    execute format('grant execute on function %s to authenticated', f.sig);
+  end loop;
+end $$;
+
+-- A player whose chips are gone can take a fresh stack between hands.
+create or replace function public.poker_rebuy(p_table_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_t public.poker_tables;
+  v_seat int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  select * into v_t from public.poker_tables where id = p_table_id for update;
+  if not found then raise exception 'no such table'; end if;
+  select seat into v_seat from public.poker_seats where table_id = p_table_id and user_id = v_uid;
+  if v_seat is null then raise exception 'not seated at this table'; end if;
+  if exists (select 1 from public.poker_hands h join public.poker_hand_seats hs on hs.hand_id = h.id
+             where h.table_id = p_table_id and h.finished_at is null and hs.user_id = v_uid) then
+    raise exception 'wait for the hand to finish';
+  end if;
+  update public.poker_seats set stack = v_t.starting_stack
+   where table_id = p_table_id and user_id = v_uid;
+  return jsonb_build_object('stack', v_t.starting_stack);
+end $$;
+
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.proname like 'poker\_%' loop
+    execute format('revoke all on function %s from public', f.sig);
+    if exists (select 1 from pg_roles where rolname = 'anon') then
+      execute format('revoke all on function %s from anon', f.sig);
+    end if;
+    execute format('grant execute on function %s to authenticated', f.sig);
+  end loop;
+end $$;

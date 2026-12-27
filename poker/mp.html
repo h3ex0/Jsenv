@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1410">
+<title>Texas Hold'em - مع أصحابك</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠️</text></svg>">
+<link rel="stylesheet" href="style.css?v=121">
+<style>
+  /* only what this page adds on top of the game's own stylesheet */
+  #top-mid .code { color: var(--gold); font-weight: 700; letter-spacing: 1px; direction: ltr; }
+  #b-share { width: auto; padding: 0 10px; height: 30px; border-radius: 8px; border: 1px solid #263a2f;
+             background: #0f1c16; color: var(--ink); font-size: 12px; }
+  /* the game puts your cards at the very bottom of the felt; here the name+stack
+     tag under them was clipping into the felt's bottom rim */
+  #hero-hand { bottom: 11%; }
+  @media (max-height: 700px) { #hero-hand { bottom: 13%; } }
+  .seat .me { color: var(--gold); }
+  .seat.empty { opacity: .35; }
+  .waitbox { position: absolute; inset: 0; display: flex; align-items: center;
+             justify-content: center; padding: 20px; z-index: 5; }
+  .waitbox .wb-in { display: flex; flex-direction: column; align-items: center; gap: 10px;
+             background: rgba(6,18,12,.9); border: 1px solid #2c4a3a; border-radius: 14px;
+             padding: 14px 18px; max-width: 270px; text-align: center;
+             box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+  .waitbox p { font-size: 13px; color: var(--dim); }
+  .waitbox .wide { margin-top: 0; }
+  #sheet-auth .sheet-in, #sheet-lobby .sheet-in { max-height: 88vh; overflow-y: auto; }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .field label { font-size: 12px; color: var(--dim); }
+  .field input, .field select {
+    width: 100%; padding: 10px; border-radius: 10px; border: 1px solid #263a2f;
+    background: #0f1c16; color: var(--ink); font-size: 15px; font-family: inherit;
+  }
+  .field input[dir=ltr] { text-align: left; }
+  .tables { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .trow { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 10px;
+          background: #0f1c16; border: 1px solid #1d2f26; }
+  .trow b { flex: 1; font-size: 14px; }
+  .trow .c { color: var(--gold); font-size: 12px; direction: ltr; letter-spacing: 1px; }
+  .trow button { padding: 6px 12px; border-radius: 8px; border: 0; background: var(--gold);
+                 color: #1a1206; font-weight: 700; font-size: 13px; }
+  .err { color: #ff8a7a; font-size: 13px; margin-top: 8px; }
+  .ok { color: var(--good); font-size: 13px; margin-top: 8px; }
+  #log { font-size: 12px; color: var(--dim); max-height: 90px; overflow-y: auto; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header id="top" dir="ltr">
+    <a id="hub" href="index.html" aria-label="Back">‹</a>
+    <div id="top-mid"><b id="t-blinds">10 / 20</b><span id="t-name" dir="rtl">طاولة</span><span class="code" id="t-code"></span></div>
+    <button id="b-share" type="button" dir="rtl">دعوة</button>
+    <button id="b-menu" type="button" aria-label="Settings">☰</button>
+  </header>
+
+  <main id="felt-wrap">
+    <div id="felt" dir="ltr">
+      <div id="board">
+        <div id="pot">POT <b id="pot-n">0</b></div>
+        <div id="street">Pre-flop</div>
+        <div id="cards" dir="ltr"></div>
+      </div>
+      <div id="seats"></div>
+      <div id="hero-hand"></div>
+      <div class="waitbox" id="waitbox" hidden>
+        <div class="wb-in">
+          <p id="wait-text">مستنيين لاعب تاني.</p>
+          <button type="button" id="b-start" class="wide go">ابدأ إيد</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <aside id="hand-panel">
+    <div class="hand-readout">
+      <h2>إيدك</h2>
+      <div id="hand-readout-cards"></div>
+      <p id="hand-readout-name">—</p>
+      <p id="hand-readout-stack"></p>
+    </div>
+    <div id="banner" hidden></div>
+  </aside>
+
+  <section id="coach">
+    <button id="coach-main" type="button">
+      <span id="coach-title">الطاولة</span>
+      <span id="coach-line" dir="rtl">سجّل دخولك وابدأ طاولة.</span>
+      <span id="coach-more" hidden>التفاصيل ›</span>
+    </button>
+    <div id="coach-detail" hidden><div id="log"></div></div>
+  </section>
+
+  <section id="actions">
+    <button id="b-fold" class="act fold" type="button">Fold</button>
+    <button id="b-call" class="act call" type="button">Check</button>
+    <button id="b-raise" class="act raise" type="button">Raise</button>
+  </section>
+
+  <div id="raise-panel" hidden>
+    <div class="rp-card">
+      <div class="rp-top"><span>Raise to</span><b id="rp-amount">0</b></div>
+      <div id="rp-hint">—</div>
+      <input id="rp-slider" type="range" min="0" max="100" value="0" step="1">
+      <div class="rp-presets">
+        <button type="button" data-preset="min">أقل</button>
+        <button type="button" data-preset="half">½ البوت</button>
+        <button type="button" data-preset="pot">البوت</button>
+        <button type="button" data-preset="allin">All in</button>
+      </div>
+      <div class="rp-btns">
+        <button type="button" id="rp-cancel" class="ghost">إلغاء</button>
+        <button type="button" id="rp-ok" class="go">تم</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sheet-auth" class="sheet">
+    <div class="sheet-in">
+      <div class="sheet-head"><h2>دخول</h2></div>
+      <p class="fine" dir="rtl">اكتب إيميلك، هيوصلك لينك تدخل بيه. من غير باسوورد.</p>
+      <div class="field"><label for="auth-email">الإيميل</label>
+        <input id="auth-email" type="email" dir="ltr" autocomplete="email" inputmode="email"></div>
+      <button type="button" id="b-send-link" class="wide go">ابعتلي لينك الدخول</button>
+      <p class="err" id="auth-err" hidden></p>
+      <p class="ok" id="auth-ok" hidden></p>
+    </div>
+  </div>
+
+  <div id="sheet-lobby" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head"><h2>الطاولات</h2>
+        <button type="button" class="x" data-close="sheet-lobby">✕</button></div>
+      <div class="field"><label for="lobby-name">اسمك على الطاولة</label>
+        <input id="lobby-name" maxlength="24" dir="rtl"></div>
+      <button type="button" id="b-save-name" class="wide ghost">احفظ الاسم</button>
+      <hr style="border-color:#1d2f26;margin:14px 0">
+      <button type="button" id="b-create" class="wide go">اعمل طاولة جديدة</button>
+      <div class="field" style="margin-top:14px"><label for="join-code">كود طاولة صاحبك</label>
+        <input id="join-code" dir="ltr" maxlength="6" placeholder="ABC123" style="text-transform:uppercase"></div>
+      <button type="button" id="b-join" class="wide">ادخل بالكود</button>
+      <div id="my-tables" class="tables"></div>
+      <p class="err" id="lobby-err" hidden></p>
+    </div>
+  </div>
+
+  <div id="sheet-create" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head"><h2>طاولة جديدة</h2>
+        <button type="button" class="x" data-close="sheet-create">✕</button></div>
+      <div class="field"><label for="c-name">اسم الطاولة</label>
+        <input id="c-name" maxlength="40" dir="rtl" value="طاولة الأصحاب"></div>
+      <div class="field"><label for="c-seats">عدد الكراسي</label>
+        <select id="c-seats"><option>2</option><option>3</option><option>4</option><option>5</option><option selected>6</option><option>7</option><option>8</option><option>9</option></select></div>
+      <div class="field"><label for="c-blinds">البلاندز</label>
+        <select id="c-blinds"><option value="5,10">5 / 10</option><option value="10,20" selected>10 / 20</option><option value="25,50">25 / 50</option></select></div>
+      <div class="field"><label for="c-stack">الشيب اللي تبدأ بيه</label>
+        <select id="c-stack"><option>1000</option><option selected>2000</option><option>5000</option></select></div>
+      <button type="button" id="b-create-go" class="wide go">اعمل الطاولة</button>
+      <p class="err" id="create-err" hidden></p>
+    </div>
+  </div>
+
+</div>
+<script src="js/supabase-config.js?v=1"></script>
+<script type="module" src="js/mp.js?v=1"></script>
+</body>
+</html>
