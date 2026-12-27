@@ -368,9 +368,19 @@ end $$;
 -- ---------------------------------------------------------------- lobby
 create or replace function public.poker_set_name(p_name text) returns text
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_uid uuid := auth.uid(); v_name text := btrim(p_name);
+declare v_uid uuid := auth.uid(); v_name text := btrim(p_name); v_tag text;
 begin
   if v_uid is null then raise exception 'not signed in'; end if;
+  -- every guest who does not type a name still needs a name of his own, or the
+  -- table shows two "ضيف" and nobody can tell who won
+  if v_name = '' or v_name = 'ضيف' or v_name = 'لاعب' then
+    v_tag := upper(right(replace(v_uid::text, '-', ''), 4));
+    v_name := 'ضيف ' || v_tag;
+    if exists (select 1 from public.poker_profiles p
+                where p.display_name = v_name and p.user_id <> v_uid) then
+      v_name := 'ضيف ' || upper(right(replace(v_uid::text, '-', ''), 6));
+    end if;
+  end if;
   if char_length(v_name) < 1 or char_length(v_name) > 24 then
     raise exception 'name must be 1 to 24 characters';
   end if;
@@ -1144,5 +1154,34 @@ begin
       execute format('revoke all on function %s from anon', f.sig);
     end if;
     execute format('grant execute on function %s to authenticated', f.sig);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------- closing the internals
+-- The client only ever needs the table-facing functions. Everything below is called
+-- from inside those functions, where the definer's rights apply, so a signed-in player
+-- must not be able to call them: poker_showdown(hand_id) would let anyone at the table
+-- end a live hand and pay the pot, poker_deal_street() would deal streets on demand.
+-- poker_is_seated stays executable on purpose: the row-level security policies call it,
+-- and a policy runs with the rights of the player asking, so revoking it breaks the
+-- reads it is meant to protect.
+do $$
+declare r record;
+begin
+  for r in select p.oid::regprocedure as sig
+             from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public'
+              and p.proname in ('poker_score', 'poker_straight_high', 'poker_eval7',
+                                'poker_best_five', 'poker_new_code', 'poker_shuffled_deck',
+                                'poker_deal_street', 'poker_finish_by_fold', 'poker_showdown',
+                                'poker_runout', 'poker_ensure_owner')
+  loop
+    execute format('revoke all on function %s from public', r.sig);
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then
+      execute format('revoke all on function %s from authenticated', r.sig);
+    end if;
+    if exists (select 1 from pg_roles where rolname = 'anon') then
+      execute format('revoke all on function %s from anon', r.sig);
+    end if;
   end loop;
 end $$;
