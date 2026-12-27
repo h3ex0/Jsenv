@@ -106,6 +106,8 @@ const num = (n) => (n || 0).toLocaleString('en-US');
 function showSheet(id) {
   /* one sheet at a time: a second one used to open over the first and cover it */
   document.querySelectorAll('.sheet').forEach((el) => { if (el.id !== id) el.hidden = true; });
+  const panel = $('#raise-panel');      /* the raise slider is an overlay too, and would be left floating */
+  if (panel) panel.hidden = true;
   const el = $('#' + id);
   if (el) el.hidden = false;
 }
