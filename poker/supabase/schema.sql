@@ -980,6 +980,62 @@ begin
   end loop;
 end $$;
 
+-- The owner can take a player off the table. It uses the same path as leaving:
+-- fold them through the normal fold first if they are still live in the hand.
+create or replace function public.poker_kick(p_table_id uuid, p_seat int) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_owner uuid;
+  v_target uuid;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  v_owner := public.poker_ensure_owner(p_table_id);
+  if v_owner is distinct from v_uid then raise exception 'only the table owner can do that'; end if;
+  select user_id into v_target from public.poker_seats where table_id = p_table_id and seat = p_seat;
+  if v_target is null then raise exception 'that seat is empty'; end if;
+  if v_target = v_uid then raise exception 'you cannot remove yourself'; end if;
+  perform set_config('request.jwt.claim.sub', v_target::text, true);
+  perform set_config('request.jwt.claims',
+                     json_build_object('sub', v_target::text, 'role', 'authenticated')::text, true);
+  perform public.poker_leave(p_table_id);
+  perform set_config('request.jwt.claim.sub', v_uid::text, true);
+  perform set_config('request.jwt.claims',
+                     json_build_object('sub', v_uid::text, 'role', 'authenticated')::text, true);
+  perform public.poker_ensure_owner(p_table_id);
+  return jsonb_build_object('removed', p_seat);
+end $$;
+
+-- Owner only: everyone still seated starts again on the table's starting stack,
+-- and a fresh hand is dealt. Refused while a hand is running, so no chips can move
+-- in the middle of one.
+create or replace function public.poker_new_game(p_table_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_t public.poker_tables;
+  v_owner uuid;
+  v_seats int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  v_owner := public.poker_ensure_owner(p_table_id);
+  if v_owner is distinct from v_uid then raise exception 'only the table owner can do that'; end if;
+  select * into v_t from public.poker_tables where id = p_table_id for update;
+  if not found then raise exception 'no such table'; end if;
+  if exists (select 1 from public.poker_hands where table_id = p_table_id and finished_at is null) then
+    raise exception 'a hand is running, finish it first';
+  end if;
+  update public.poker_seats set stack = v_t.starting_stack, away_since = null
+   where table_id = p_table_id and user_id is not null;
+  select count(*) into v_seats from public.poker_seats
+   where table_id = p_table_id and user_id is not null;
+  update public.poker_tables set last_activity = now() where id = p_table_id;
+  if v_seats < 2 then
+    return jsonb_build_object('reset', true, 'started', false, 'seats', v_seats);
+  end if;
+  return public.poker_start_hand(p_table_id) || jsonb_build_object('reset', true, 'started', true);
+end $$;
+
 -- A player whose chips are gone can take a fresh stack between hands.
 create or replace function public.poker_rebuy(p_table_id uuid) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$

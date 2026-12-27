@@ -33,6 +33,16 @@
   .show-row .nm { flex: 1; font-size: 13px; }
   .show-row .five { display: flex; gap: 3px; direction: ltr; }
   .seat.empty { opacity: .35; }
+  .seat .kick { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%;
+                background: #7a1f1f; color: #fff; border: 1px solid #c05050; font-size: 13px; line-height: 1;
+                padding: 0; z-index: 6; }
+  #sheet-log #log { font-size: 13px; color: #cfe0d5; max-height: 58vh; overflow-y: auto; direction: rtl; }
+  #log .lg { padding: 3px 0; border-top: 1px solid #16281f; }
+  #log .lg:first-child { border-top: 0; }
+  #log .lg b { color: #eaf4ee; font-weight: 600; }
+  #log .lg .st { color: var(--dim); font-size: 11px; }
+  #log .lg.res { color: var(--gold); }
+  #b-why { margin: 8px 0 2px; }
   .waitbox { position: absolute; inset: 0; display: flex; align-items: center;
              justify-content: center; padding: 20px; z-index: 5; }
   .waitbox .wb-in { display: flex; flex-direction: column; align-items: center; gap: 10px;
@@ -89,6 +99,7 @@
           <p id="wait-text">مستنيين لاعب تاني.</p>
           <button type="button" id="b-rebuy" class="wide go" hidden>اشتري من جديد</button>
           <button type="button" id="b-start" class="wide go">ابدأ إيد</button>
+          <button type="button" id="b-newgame" class="wide ghost" hidden>جيم جديد من أول شيبس</button>
         </div>
       </div>
     </div>
@@ -110,7 +121,7 @@
       <span id="coach-line" dir="rtl">سجّل دخولك وابدأ طاولة.</span>
       <span id="coach-more" hidden>التفاصيل ›</span>
     </button>
-    <div id="coach-detail" hidden><div id="log"></div></div>
+
   </section>
 
   <section id="actions">
@@ -134,6 +145,15 @@
         <button type="button" id="rp-cancel" class="ghost">إلغاء</button>
         <button type="button" id="rp-ok" class="go">تم</button>
       </div>
+    </div>
+  </div>
+
+  <div id="sheet-log" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head"><h2>سجل الإيد</h2>
+        <button type="button" class="x" data-close="sheet-log">✕</button></div>
+      <div id="log"></div>
+      <button type="button" id="b-why" class="wide" hidden>ليه كسب؟</button>
     </div>
   </div>
 
@@ -179,6 +199,17 @@
       <button type="button" id="b-join" class="wide">ادخل بالكود</button>
       <div id="my-tables" class="tables"></div>
       <p class="err" id="lobby-err" hidden></p>
+    </div>
+  </div>
+
+  <div id="sheet-kick" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head"><h2>اطلع لاعب</h2>
+        <button type="button" class="x" data-close="sheet-kick">✕</button></div>
+      <p id="kick-who" dir="rtl" class="fine"></p>
+      <button type="button" id="b-kick-go" class="wide go">اطلع من الطاولة</button>
+      <button type="button" class="wide ghost" data-close="sheet-kick">بلاش</button>
+      <p class="err" id="kick-err" hidden></p>
     </div>
   </div>
 

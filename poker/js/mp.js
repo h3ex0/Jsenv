@@ -224,7 +224,13 @@ $('#b-guest').addEventListener('click', async () => {
   err('auth-err', ''); err('auth-ok', '');
   $('#b-guest').disabled = true;
   const { error } = await sb.auth.signInAnonymously({ options: { data: { display_name: name } } });
-  if (error) { $('#b-guest').disabled = false; return err('auth-err', error.message); }
+  if (error) {
+    $('#b-guest').disabled = false;
+    const m = /rate limit/i.test(error.message)
+      ? 'السيرفر مش قابل ضيوف جداد دلوقتي (حد أقصى للدخول في الساعة). استنى شوية وجرب تاني، أو اعمل حساب بإيميل.'
+      : error.message;
+    return err('auth-err', m);
+  }
   const r = await sb.rpc('poker_set_name', { p_name: name });
   if (r.error) { $('#b-guest').disabled = false; return err('auth-err', r.error.message); }
   $('#lobby-name').value = name;
@@ -292,7 +298,12 @@ async function refresh() {
   if (!tableId || !sb) return;
   const { data, error } = await sb.rpc('poker_state', { p_table_id: tableId });
   if (error) {
-    if (/not seated/i.test(error.message)) { backToLobby(); return; }
+    if (/not seated/i.test(error.message)) {
+      const e = $('#lobby-err');
+      if (e) { e.hidden = false; e.textContent = 'مبقيتش على الطاولة دي. ممكن تدخل بكود تاني.'; }
+      backToLobby();
+      return;
+    }
     coach('مشكلة', error.message);
     return;
   }
@@ -439,6 +450,15 @@ function render() {
       bet.textContent = num(hp.bet);
       el.appendChild(bet);
     }
+    if (S.you.is_owner && seatRow && seatRow.user_id && i !== mySeat) {
+      const kick = document.createElement('button');
+      kick.type = 'button';
+      kick.className = 'kick';
+      kick.textContent = '×';
+      kick.setAttribute('aria-label', 'اطلع ' + (nm || 'اللاعب'));
+      kick.addEventListener('click', (ev) => { ev.stopPropagation(); askKick(i, nm || 'اللاعب'); });
+      el.appendChild(kick);
+    }
     if (hp && hp.last_action && h && !h.finished) {
       const badge = document.createElement('div');
       badge.className = 'pact' + (hp.last_action === 'fold' ? ' fold' : '');
@@ -515,6 +535,8 @@ function renderStatus() {
   const iOwn = !!S.you.is_owner;
   const funded = (S.seats || []).filter((s) => s.user_id && s.stack > 0 && !s.away).length;
   const broke = (S.seats || []).filter((s) => s.user_id && s.stack === 0).map((s) => s.name);
+  const ng = $('#b-newgame');
+  if (ng) ng.hidden = !iOwn || !!(h && !h.finished);
   const rb = $('#b-rebuy');
   if (rb) {
     rb.hidden = !S.you.can_rebuy;
@@ -589,13 +611,52 @@ function renderActions() {
 
 function renderLog() {
   const box = $('#log');
-  const acts = (S.hand && S.hand.actions) || [];
+  const h = S.hand;
+  const acts = (h && h.actions) || [];
   const names = {};
   (S.seats || []).forEach((s) => { names[s.seat] = s.name; });
-  box.innerHTML = acts.slice(-14).map((a) => {
-    const nm = names[a.seat] || ('#' + a.seat);
-    return nm + ': ' + (ACTIONS[a.action] || a.action) + (a.amount ? ' ' + num(a.amount) : '') + ' (' + (STREETS[a.street] || a.street) + ')';
-  }).join('<br>');
+  ((h && h.players) || []).forEach((p) => { if (p.name) names[p.seat] = p.name; });
+  box.innerHTML = '';
+  const line = (html, cls) => {
+    const d = document.createElement('div');
+    d.className = 'lg' + (cls ? ' ' + cls : '');
+    d.innerHTML = html;
+    box.appendChild(d);
+  };
+  if (!acts.length) line(h && h.finished ? 'الإيد خلصت. مفيش حركات في السجل.' : 'لسه مفيش حركات في الإيد دي.');
+  let lastStreet = null;
+  const put = {};                      /* chips each seat has put in on the current street */
+  acts.slice(-60).forEach((a) => {
+    if (a.street !== lastStreet) {
+      lastStreet = a.street;
+      Object.keys(put).forEach((k) => { delete put[k]; });
+      line('<span class="st">' + (STREETS[a.street] || a.street) + '</span>');
+    }
+    const nm = names[a.seat] || ('كرسي ' + (a.seat + 1));
+    const paid = a.amount || 0;
+    if (!(a.seat in put)) {
+      /* pre-flop a seat may already have a blind in before its first action */
+      let seed = 0;
+      if (a.street === 'preflop') {
+        if (a.seat === h.sb_seat) seed = S.table.small_blind;
+        else if (a.seat === h.bb_seat) seed = S.table.big_blind;
+      }
+      put[a.seat] = seed;
+    }
+    put[a.seat] = (put[a.seat] || 0) + paid;
+    const raising = a.action === 'raise' || a.action === 'bet' || a.action === 'allin';
+    /* the log shows chips put in; a raise reads as the level it took the bet to */
+    const shown = raising ? put[a.seat] : paid;
+    const label = raising && a.action !== 'allin' ? (ACTIONS[a.action] || a.action) + ' لـ' : (ACTIONS[a.action] || a.action);
+    line('<b>' + nm + '</b> ' + label + (shown ? ' <b>' + num(shown) + '</b>' : ''));
+  });
+  if (h && h.finished) {
+    const res = h.results || {};
+    const parts = (res.winners || []).map((w) => (names[w.seat] || 'لاعب') + ' ' + num(w.amount));
+    line('خلصت: ' + (parts.join(' · ') || '-') + (res.by_fold ? ' (فولد)' : ''), 'res');
+  }
+  const why = $('#b-why');
+  if (why) why.hidden = !(h && h.finished && h.results && h.results.hands && !h.results.by_fold);
   box.scrollTop = box.scrollHeight;
 }
 
@@ -668,10 +729,12 @@ $('#rp-ok').addEventListener('click', () => {
   act(raiseTo >= maxTo ? 'allin' : 'raise', raiseTo);
 });
 $('#coach-main').addEventListener('click', () => {
+  renderLog();
+  showSheet('sheet-log');
+});
+$('#b-why').addEventListener('click', () => {
   const h = S && S.hand;
-  if (h && h.finished && h.results && h.results.hands && !h.results.by_fold) { renderShowdown(h); showSheet('sheet-show'); return; }
-  const d = $('#coach-detail');
-  d.hidden = !d.hidden;
+  if (h && h.finished && h.results && h.results.hands) { renderShowdown(h); showSheet('sheet-show'); }
 });
 document.querySelectorAll('[data-close]').forEach((b) => {
   b.addEventListener('click', () => hideSheet(b.dataset.close));
@@ -680,6 +743,28 @@ $('#b-rebuy').addEventListener('click', async () => {
   const { error } = await sb.rpc('poker_rebuy', { p_table_id: tableId });
   if (error) { coach('مش عارف', error.message); return; }
   coach('رجعت', 'خدت شيبس جديدة، هتلاقي نفسك في الإيد الجاية.');
+  refresh();
+});
+let kickSeat = null;
+function askKick(seat, name) {
+  kickSeat = seat;
+  $('#kick-who').textContent = 'تطلع ' + name + ' من الطاولة؟ هيتشال من الكراسي، ولو في نص إيد هيتفولد.';
+  $('#kick-err').hidden = true;
+  showSheet('sheet-kick');
+}
+$('#b-kick-go').addEventListener('click', async () => {
+  if (kickSeat === null) return;
+  const { error } = await sb.rpc('poker_kick', { p_table_id: tableId, p_seat: kickSeat });
+  if (error) { const e = $('#kick-err'); e.hidden = false; e.textContent = error.message; return; }
+  hideSheet('sheet-kick');
+  coach('الطاولة', 'اللاعب اتشال من الطاولة.');
+  kickSeat = null;
+  refresh();
+});
+$('#b-newgame').addEventListener('click', async () => {
+  const { error } = await sb.rpc('poker_new_game', { p_table_id: tableId });
+  if (error) { coach('مش دلوقتي', error.message === 'a hand is running, finish it first' ? 'استنى الإيد دي تخلص الأول.' : error.message); return; }
+  coach('جيم جديد', 'كل اللاعبين رجعوا للشيبس الأولى، وإيد جديدة بدأت.');
   refresh();
 });
 $('#b-menu').addEventListener('click', () => showSheet('sheet-lobby'));

@@ -88,6 +88,26 @@ sees "صاحب الطاولة X هو اللي بيبدأ الإيد". Ownership 
 Leaving mid-hand is allowed: your seat is folded first (through the same code path as a
 real fold) and the hand carries on for the others.
 
+The owner also gets two controls, both refused for everyone else by the database, not
+just hidden on the page:
+
+- **اطلع لاعب** - a small x on every other seat. `poker_kick()` folds them through the
+  normal fold if they are still in the hand, frees the seat and hands the table on if
+  needed. You cannot kick yourself, and the kicked player's page tells them they are
+  off the table instead of going blank.
+- **جيم جديد من أول شيبس** - `poker_new_game()` puts every seated player back on the
+  table's starting stack and deals a fresh hand. It is refused while a hand is running,
+  so no chips can move in the middle of one; the button is hidden until the hand ends.
+
+## The hand log
+
+Tapping the coach line opens "سجل الإيد": every action in order, who did it and for how
+much, grouped by street, read straight from `poker_actions` - the same rows the server
+writes, so the log cannot disagree with the hand. A raise reads as the level it took the
+bet to ("رايز لـ 40"); everything else reads as the chips that player put in. The log
+stays readable after the hand ends, with a closing line naming the winner and the amount,
+and a "ليه كسب؟" button that opens the best-five explanation.
+
 ## A player who walks away
 
 The clock is the server's, not the page's. When a turn has been silent for 75 seconds,
