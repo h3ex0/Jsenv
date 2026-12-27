@@ -29,8 +29,10 @@ create table if not exists public.poker_seats (
   user_id   uuid references auth.users(id) on delete set null,
   stack     int  not null default 0 check (stack >= 0),
   joined_at timestamptz not null default now(),
+  away_since timestamptz,          -- set when their turn timed out; not dealt in until they are back
   primary key (table_id, seat)
 );
+alter table public.poker_seats add column if not exists away_since timestamptz;
 create unique index if not exists poker_seats_one_per_user on public.poker_seats (table_id, user_id) where user_id is not null;
 
 create table if not exists public.poker_hands (
@@ -47,11 +49,14 @@ create table if not exists public.poker_hands (
   min_raise   int  not null default 0,
   turn_seat   int,
   deck_pos    int  not null default 0,
+  turn_since  timestamptz not null default now(),  -- when the current turn started
   results     jsonb,
   created_at  timestamptz not null default now(),
   finished_at timestamptz,
   unique (table_id, hand_no)
 );
+
+alter table public.poker_hands add column if not exists turn_since timestamptz not null default now();
 
 create table if not exists public.poker_hand_seats (
   hand_id      uuid not null references public.poker_hands(id) on delete cascade,
@@ -565,7 +570,8 @@ begin
   end if;
 
   select coalesce(array_agg(seat order by seat), '{}') into v_seats
-    from public.poker_seats where table_id = p_table_id and user_id is not null and stack > 0;
+    from public.poker_seats where table_id = p_table_id and user_id is not null and stack > 0
+      and away_since is null;
   v_n := coalesce(array_length(v_seats, 1), 0);
   if v_n < 2 then raise exception 'need at least two players with chips'; end if;
 
@@ -770,7 +776,7 @@ begin
   end loop;
 
   if v_next is not null then
-    update public.poker_hands set turn_seat = v_next where id = v_h.id;
+    update public.poker_hands set turn_seat = v_next, turn_since = now() where id = v_h.id;
     return jsonb_build_object('hand_id', v_h.id, 'turn_seat', v_next);
   end if;
 
@@ -795,7 +801,7 @@ begin
     select * into v_o from public.poker_hand_seats where hand_id = v_h.id and seat = v_s;
     if not v_o.folded and not v_o.all_in and v_o.stack > 0 then v_next := v_s; exit; end if;
   end loop;
-  update public.poker_hands set turn_seat = v_next where id = v_h.id;
+  update public.poker_hands set turn_seat = v_next, turn_since = now() where id = v_h.id;
 
   select count(*) into v_actors from public.poker_hand_seats
     where hand_id = v_h.id and not folded and not all_in and stack > 0;
@@ -822,7 +828,8 @@ begin
   select seat into v_my_seat from public.poker_seats where table_id = p_table_id and user_id = v_uid;
 
   select coalesce(jsonb_agg(jsonb_build_object('seat', s.seat, 'user_id', s.user_id,
-            'name', coalesce(p.display_name, 'player'), 'stack', s.stack) order by s.seat), '[]'::jsonb)
+            'name', coalesce(p.display_name, 'player'), 'stack', s.stack,
+            'away', s.away_since is not null) order by s.seat), '[]'::jsonb)
     into v_seats
     from public.poker_seats s left join public.poker_profiles p on p.user_id = s.user_id
    where s.table_id = p_table_id;
@@ -852,7 +859,7 @@ begin
     'hand', case when v_h.id is null then null else jsonb_build_object(
       'id', v_h.id, 'hand_no', v_h.hand_no, 'street', v_h.street, 'board', to_jsonb(v_h.board),
       'pot', v_h.pot, 'current_bet', v_h.current_bet, 'min_raise', v_h.min_raise,
-      'turn_seat', v_h.turn_seat, 'button_seat', v_h.button_seat, 'sb_seat', v_h.sb_seat,
+      'turn_seat', v_h.turn_seat, 'turn_since', v_h.turn_since, 'button_seat', v_h.button_seat, 'sb_seat', v_h.sb_seat,
       'bb_seat', v_h.bb_seat, 'finished', v_h.finished_at is not null,
       'results', v_h.results, 'players', v_players, 'actions', v_actions) end
   );
@@ -894,6 +901,68 @@ begin
   return jsonb_build_object('stack', v_t.starting_stack);
 end $$;
 
+do $$
+declare f record;
+begin
+  for f in select p.oid::regprocedure as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'public' and p.proname like 'poker\_%' loop
+    execute format('revoke all on function %s from public', f.sig);
+    if exists (select 1 from pg_roles where rolname = 'anon') then
+      execute format('revoke all on function %s from anon', f.sig);
+    end if;
+    execute format('grant execute on function %s to authenticated', f.sig);
+  end loop;
+end $$;
+
+-- A player who closes the browser must not freeze the table. Any seated player's
+-- page may call this, but the server holds the clock: it only folds a player whose
+-- turn has been silent for 75 seconds, and the fold goes through poker_act exactly
+-- as a real fold would, so the pot and the turn order stay correct.
+create or replace function public.poker_timeout(p_table_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_h public.poker_hands;
+  v_hs public.poker_hand_seats;
+  v_wait int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  if not public.poker_is_seated(p_table_id) then raise exception 'not seated at this table'; end if;
+  select * into v_h from public.poker_hands
+    where table_id = p_table_id and finished_at is null for update;
+  if not found then return jsonb_build_object('folded', false); end if;
+  if v_h.turn_seat is null then return jsonb_build_object('folded', false); end if;
+  v_wait := extract(epoch from (now() - v_h.turn_since))::int;
+  if v_wait < 75 then return jsonb_build_object('folded', false, 'wait', v_wait); end if;
+  select * into v_hs from public.poker_hand_seats where hand_id = v_h.id and seat = v_h.turn_seat;
+  if not found then return jsonb_build_object('folded', false); end if;
+
+  update public.poker_seats set away_since = now()
+   where table_id = p_table_id and user_id = v_hs.user_id;
+
+  perform set_config('request.jwt.claim.sub', v_hs.user_id::text, true);
+  perform set_config('request.jwt.claims',
+                     json_build_object('sub', v_hs.user_id::text, 'role', 'authenticated')::text, true);
+  perform public.poker_act(p_table_id, 'fold', null);
+  perform set_config('request.jwt.claim.sub', v_uid::text, true);
+  perform set_config('request.jwt.claims',
+                     json_build_object('sub', v_uid::text, 'role', 'authenticated')::text, true);
+
+  return jsonb_build_object('folded', true, 'seat', v_hs.seat, 'waited', v_wait);
+end $$;
+
+-- Back at the table: clear the away mark so they are dealt in again.
+create or replace function public.poker_sit_in(p_table_id uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  update public.poker_seats set away_since = null
+   where table_id = p_table_id and user_id = v_uid and away_since is not null;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- grants for the functions defined after the first grants block
 do $$
 declare f record;
 begin

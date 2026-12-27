@@ -15,6 +15,7 @@ const PLACES = {
 
 let sb = null, me = null, tableId = null, S = null, channel = null, pollTimer = null, refreshTimer = null, raiseTo = 0;
 let createClient = null;
+let lastTimeoutCall = 0;
 
 function cardEl(card, cls) {
   const d = document.createElement('div');
@@ -153,6 +154,7 @@ async function openTable(id) {
   tableId = id;
   hideSheet('sheet-lobby'); hideSheet('sheet-create'); hideSheet('sheet-auth');
   await refresh();
+  sb.rpc('poker_sit_in', { p_table_id: tableId });
   subscribe();
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(refresh, 3000);
@@ -182,6 +184,20 @@ async function refresh() {
   }
   S = data;
   render();
+  maybeTimeout();
+}
+
+/* If it is someone else's turn and the server has seen 75 seconds of silence,
+   ask the server to fold them. The server holds the clock, not this page. */
+function maybeTimeout() {
+  const h = S && S.hand;
+  if (!h || h.finished || !h.turn_since) return;
+  if (h.turn_seat === S.you.seat) return;
+  const wait = (Date.now() - new Date(h.turn_since).getTime()) / 1000;
+  if (wait < 76) return;
+  if (Date.now() - lastTimeoutCall < 8000) return;
+  lastTimeoutCall = Date.now();
+  sb.rpc('poker_timeout', { p_table_id: tableId }).then(() => refresh());
 }
 
 function backToLobby() {
@@ -237,7 +253,7 @@ function render() {
 
     const nameEl = document.createElement('div');
     nameEl.className = 'nm' + (i === mySeat ? ' me' : '');
-    nameEl.textContent = nm || 'فاضي';
+    nameEl.textContent = (nm || 'فاضي') + ((seatRow && seatRow.away) ? ' · غايب' : '');
     el.appendChild(nameEl);
 
     const st = document.createElement('div');
@@ -349,8 +365,16 @@ function renderStatus() {
   const mine = findMe(h);
   if (turnSeat === mySeat) {
     coach('دورك', 'فولد، ' + (h.current_bet > mine.bet ? 'كول ' + num(Math.min(h.current_bet - mine.bet, mine.stack)) : 'تشيك') + '، أو رايز.');
+    return;
+  }
+  const who = turnPlayer ? turnPlayer.name : 'لاعب';
+  const waited = h.turn_since ? (Date.now() - new Date(h.turn_since).getTime()) / 1000 : 0;
+  if (waited >= 75) {
+    coach('مستني', who + ' مش بيرد، بيتفولد لوحده دلوقتي.');
+  } else if (waited >= 15) {
+    coach('مستني', who + ' مش بيرد · بيتفولد لوحده بعد ' + Math.max(0, Math.round(75 - waited)) + ' ثانية.');
   } else {
-    coach('مستني', 'الدور على ' + (turnPlayer ? turnPlayer.name : 'لاعب') + '.');
+    coach('مستني', 'الدور على ' + who + '.');
   }
 }
 

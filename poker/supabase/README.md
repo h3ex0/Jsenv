@@ -58,8 +58,16 @@ the service key is never used by this design and must never be put in the page o
 - Any seated player presses "ابدأ إيد" once two players have chips.
 - If your chips are gone, take a fresh stack between hands.
 
+## A player who walks away
+
+The clock is the server's, not the page's. When a turn has been silent for 75 seconds,
+any seated player's page may call `poker_timeout()`, which folds that player through the
+same code path as a real fold - the pot and the turn order stay correct - and marks them
+`away` so they are not dealt into the next hand. Their page clears the mark with
+`poker_sit_in()` the moment it loads the table again. So one closed tab costs one hand,
+not the table. The page shows the wait on screen from 15 seconds ("X is not answering,
+folds in Ns"), so nobody sits in front of a silent freeze.
+
 ## What this version deliberately does not have
 
-Chat, tournaments, blind ladders, spectator mode, and a turn clock. A player who walks
-away holds the table until the others reload; the fix for that is a timeout on the
-server side, not in the page.
+Chat, tournaments, blind ladders and spectator mode.
