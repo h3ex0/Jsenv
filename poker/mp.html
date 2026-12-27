@@ -120,10 +120,16 @@
   <div id="sheet-auth" class="sheet">
     <div class="sheet-in">
       <div class="sheet-head"><h2>دخول</h2></div>
-      <p class="fine" dir="rtl">اكتب إيميلك، هيوصلك لينك تدخل بيه. من غير باسوورد.</p>
+      <p class="fine" dir="rtl">بالإيميل والباسوورد. أول مرة؟ اكتب اسمك واعمل حساب جديد.</p>
+      <div class="field"><label for="auth-name">اسمك على الطاولة</label>
+        <input id="auth-name" maxlength="24" dir="rtl" autocomplete="nickname"></div>
       <div class="field"><label for="auth-email">الإيميل</label>
         <input id="auth-email" type="email" dir="ltr" autocomplete="email" inputmode="email"></div>
-      <button type="button" id="b-send-link" class="wide go">ابعتلي لينك الدخول</button>
+      <div class="field"><label for="auth-pass">الباسوورد</label>
+        <input id="auth-pass" type="password" dir="ltr" autocomplete="current-password"></div>
+      <button type="button" id="b-signin" class="wide go">دخول</button>
+      <button type="button" id="b-signup" class="wide">اعمل حساب جديد</button>
+      <button type="button" id="b-send-link" class="wide ghost">ابعتلي لينك دخول على الإيميل بدل الباسوورد</button>
       <p class="err" id="auth-err" hidden></p>
       <p class="ok" id="auth-ok" hidden></p>
     </div>
@@ -165,6 +171,6 @@
 
 </div>
 <script src="js/supabase-config.js?v=1"></script>
-<script type="module" src="js/mp.js?v=1"></script>
+<script type="module" src="js/mp.js?v=2"></script>
 </body>
 </html>

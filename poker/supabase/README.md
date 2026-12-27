@@ -34,8 +34,17 @@ the service key is never used by this design and must never be put in the page o
 2. Schema. Open SQL Editor, paste all of `supabase/schema.sql`, run it.
    It only creates `poker_*` objects; it does not touch anything else in the project.
    Re-running it is safe.
-3. Auth. Authentication -> Providers -> Email must be on. Magic links are the only
-   sign-in the page uses; no passwords.
+3. Auth. Authentication -> Providers -> Email must be on, and "Confirm email" must be
+   OFF. The page signs people in with email + password, which sends no mail at all;
+   a magic link is the second option for whoever prefers it.
+
+   TRADE-OFF, stated on purpose: with "Confirm email" off, an address is not proven -
+   anyone holding the table link can make an account with any email they like. For a
+   friends' poker game that is the right trade. For anything with money in it, it is
+   not: turn confirmation back on and use a real SMTP provider first.
+
+   The magic-link path is limited by Supabase itself to 2 emails per hour per project
+   on the built-in mailer, which is why it is the second option and not the first.
    Then Authentication -> URL Configuration:
    - Site URL: `https://h3ex0.github.io/Jsenv/poker/mp.html`
    - Redirect URLs: add `https://h3ex0.github.io/Jsenv/poker/mp.html`

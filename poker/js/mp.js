@@ -79,8 +79,13 @@ async function start(user) {
 
 async function loadProfile() {
   const { data } = await sb.from('poker_profiles').select('display_name').eq('user_id', me.id).maybeSingle();
-  if (data && data.display_name) $('#lobby-name').value = data.display_name;
-  else $('#lobby-name').value = (me.email || '').split('@')[0] || 'لاعب';
+  const meta = (me.user_metadata && me.user_metadata.display_name) || '';
+  if (data && data.display_name) {
+    $('#lobby-name').value = data.display_name;
+  } else {
+    $('#lobby-name').value = meta || (me.email || '').split('@')[0] || 'لاعب';
+    if (meta) await sb.rpc('poker_set_name', { p_name: meta });
+  }
 }
 
 async function loadLobby() {
@@ -104,6 +109,31 @@ async function loadLobby() {
     box.appendChild(el);
   }
 }
+
+$('#b-signin').addEventListener('click', async () => {
+  const email = ($('#auth-email').value || '').trim();
+  const pass = $('#auth-pass').value || '';
+  if (!email || !pass) return err('auth-err', 'اكتب الإيميل والباسوورد.');
+  err('auth-err', ''); err('auth-ok', '');
+  const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+  if (error) return err('auth-err', error.message);
+});
+
+$('#b-signup').addEventListener('click', async () => {
+  const name = ($('#auth-name').value || '').trim();
+  const email = ($('#auth-email').value || '').trim();
+  const pass = $('#auth-pass').value || '';
+  if (!name) return err('auth-err', 'اكتب اسمك على الطاولة.');
+  if (!email) return err('auth-err', 'اكتب الإيميل.');
+  if (pass.length < 6) return err('auth-err', 'الباسوورد 6 حروف على الأقل.');
+  err('auth-err', ''); err('auth-ok', '');
+  const { data, error } = await sb.auth.signUp({
+    email, password: pass, options: { data: { display_name: name } }
+  });
+  if (error) return err('auth-err', error.message);
+  if (!data.session) return err('auth-ok', 'الحساب اتعمل. محتاج تأكيد الإيميل قبل ما تدخل.');
+  err('auth-ok', 'الحساب اتعمل وداخل.');
+});
 
 $('#b-send-link').addEventListener('click', async () => {
   const email = ($('#auth-email').value || '').trim();
