@@ -16,6 +16,77 @@ const PLACES = {
 let sb = null, me = null, tableId = null, S = null, channel = null, pollTimer = null, refreshTimer = null, raiseTo = 0;
 let createClient = null;
 let lastTimeoutCall = 0;
+let lastHandId = null, lastBoardLen = 0, lastShowHand = null, lastFlyHand = null;
+
+/* Arabic names for a hand, decoded from the very score the database produced -
+   the same numbers the single-player coach reads, so name and cards cannot disagree. */
+const RANK_AR_NAME = ['اثنين', 'تلاتة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'تمانية', 'تسعة', 'عشرة', 'جاك', 'كوين', 'كينج', 'آس'];
+const SCORE_P = [50625, 3375, 225, 15, 1];
+function decodeScore(score) {
+  const cat = Math.floor(score / 759375);
+  let rest = score - cat * 759375;
+  const tie = [];
+  for (let i = 0; i < 5; i++) { const v = Math.floor(rest / SCORE_P[i]); tie.push(v); rest -= v * SCORE_P[i]; }
+  return { cat, tie };
+}
+function nameHand(score) {
+  const { cat, tie } = decodeScore(score);
+  const R = (r) => RANK_AR_NAME[r] || '';
+  if (cat === 8) return 'ستريت فلاش أعلى كارت ' + R(tie[0]);
+  if (cat === 7) return 'كوادر ' + R(tie[0]);
+  if (cat === 6) return 'فول هاوس، ' + R(tie[0]) + ' على ' + R(tie[1]);
+  if (cat === 5) return 'فلاش أعلى كارت ' + R(tie[0]);
+  if (cat === 4) return 'ستريت أعلى كارت ' + R(tie[0]);
+  if (cat === 3) return 'تلاتة ' + R(tie[0]);
+  if (cat === 2) return 'زوجين، ' + R(tie[0]) + ' و' + R(tie[1]);
+  if (cat === 1) return 'زوج ' + R(tie[0]);
+  return 'كارت عالي ' + R(tie[0]);
+}
+function shortHand(score) {
+  const { cat, tie } = decodeScore(score);
+  const R = (r) => RANK_AR_NAME[r] || '';
+  if (cat === 8) return 'ستريت فلاش ' + R(tie[0]);
+  if (cat === 7) return 'كوادر ' + R(tie[0]);
+  if (cat === 6) return 'فول هاوس ' + R(tie[0]);
+  if (cat === 5) return 'فلاش ' + R(tie[0]);
+  if (cat === 4) return 'ستريت ' + R(tie[0]);
+  if (cat === 3) return 'تلاتة ' + R(tie[0]);
+  if (cat === 2) return 'زوجين ' + R(tie[0]) + ' و' + R(tie[1]);
+  if (cat === 1) return 'زوج ' + R(tie[0]);
+  return 'كارت عالي ' + R(tie[0]);
+}
+function setNum(el, value, animate) {
+  if (!el) return;
+  const from = Number(el.dataset.v == null ? value : el.dataset.v);
+  el.dataset.v = value;
+  if (!animate || from === value) { el.textContent = num(value); return; }
+  const t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / 450);
+    el.textContent = num(Math.round(from + (value - from) * k));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function flyPot(winnerSeat) {
+  const pot = $('#pot');
+  const seatEl = document.querySelector('#seats .seat[data-seat="' + winnerSeat + '"]');
+  if (!pot || !seatEl) return;
+  const a = pot.getBoundingClientRect(), b = seatEl.getBoundingClientRect();
+  const chip = document.createElement('div');
+  chip.className = 'flychip';
+  chip.style.left = (a.left + a.width / 2 - 8) + 'px';
+  chip.style.top = (a.top + a.height / 2 - 8) + 'px';
+  document.body.appendChild(chip);
+  requestAnimationFrame(() => {
+    chip.style.transform = 'translate(' + (b.left + b.width / 2 - (a.left + a.width / 2)) + 'px,' +
+                           (b.top + b.height / 2 - (a.top + a.height / 2)) + 'px)';
+    chip.style.opacity = '0.25';
+  });
+  setTimeout(() => chip.remove(), 700);
+  pot.classList.add('won');
+  setTimeout(() => pot.classList.remove('won'), 500);
+}
 
 function cardEl(card, cls) {
   const d = document.createElement('div');
@@ -68,6 +139,7 @@ async function init() {
 }
 
 async function start(user) {
+  if (me && me.id === user.id && tableId) return;   /* init() and onAuthStateChange both fire on load */
   me = user;
   hideSheet('sheet-auth');
   await loadProfile();
@@ -145,6 +217,18 @@ $('#b-send-link').addEventListener('click', async () => {
   });
   if (error) return err('auth-err', error.message);
   err('auth-ok', 'بعتنالك لينك على الإيميل. افتحه من نفس المتصفح وهتدخل لوحدك.');
+});
+
+$('#b-guest').addEventListener('click', async () => {
+  const name = ($('#auth-name').value || '').trim() || 'ضيف';
+  err('auth-err', ''); err('auth-ok', '');
+  $('#b-guest').disabled = true;
+  const { error } = await sb.auth.signInAnonymously({ options: { data: { display_name: name } } });
+  if (error) { $('#b-guest').disabled = false; return err('auth-err', error.message); }
+  const r = await sb.rpc('poker_set_name', { p_name: name });
+  if (r.error) { $('#b-guest').disabled = false; return err('auth-err', r.error.message); }
+  $('#lobby-name').value = name;
+  err('auth-ok', 'داخل كضيف باسم ' + name + '. الجلسة محفوظة في المتصفح ده؛ من جهاز تاني هتكون ضيف جديد.');
 });
 
 $('#b-save-name').addEventListener('click', async () => {
@@ -238,6 +322,43 @@ function backToLobby() {
   loadLobby();
 }
 
+function renderShowdown(h) {
+  const res = h.results || {};
+  const names = {};
+  (S.seats || []).forEach((s) => { names[s.seat] = s.name; });
+  const hands = (res.hands || []).slice().sort((a, b) => b.score - a.score);
+  const winSeats = {};
+  (res.winners || []).forEach((w) => { winSeats[w.seat] = true; });
+  const why = $('#show-why');
+  if (hands.length >= 2) {
+    const best = hands[0];
+    const second = hands.filter((x) => !winSeats[x.seat])[0] || hands[1];
+    why.textContent = (names[best.seat] || 'لاعب') + ' كسب بـ ' + shortHand(best.score)
+      + ' على ' + (names[second.seat] || 'لاعب') + ' (' + shortHand(second.score) + ').';
+  } else if (hands.length === 1) {
+    why.textContent = (names[hands[0].seat] || 'لاعب') + ' لوحده في الشو داون: ' + nameHand(hands[0].score) + '.';
+  } else {
+    why.textContent = '';
+  }
+  const body = $('#show-body');
+  body.innerHTML = '';
+  hands.forEach((row) => {
+    const r = document.createElement('div');
+    r.className = 'show-row' + (winSeats[row.seat] ? ' win' : '');
+    const who = document.createElement('div');
+    who.className = 'who';
+    who.textContent = (names[row.seat] || 'لاعب') + (winSeats[row.seat] ? ' ✓' : '');
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = nameHand(row.score);
+    const five = document.createElement('div');
+    five.className = 'five';
+    (row.best_five || []).forEach((c) => five.appendChild(cardEl(c, 'mini')));
+    r.appendChild(who); r.appendChild(nm); r.appendChild(five);
+    body.appendChild(r);
+  });
+}
+
 function render() {
   if (!S) return;
   const t = S.table, h = S.hand;
@@ -250,8 +371,20 @@ function render() {
 
   const cards = $('#cards');
   cards.innerHTML = '';
+  const sameHand = !!(h && h.id === lastHandId);
+  const prevBoard = sameHand ? lastBoardLen : 0;
+  let winCards = null;
+  if (h && h.finished && h.results && h.results.hands && !h.results.by_fold) {
+    const best = h.results.hands.slice().sort((a, b) => b.score - a.score)[0];
+    if (best && best.best_five) winCards = new Set(best.best_five);
+  }
   if (h) {
-    (h.board || []).forEach((c) => cards.appendChild(cardEl(c)));
+    (h.board || []).forEach((c, idx) => {
+      const el = cardEl(c);
+      if (idx >= prevBoard) { el.classList.add('flipin'); el.style.animationDelay = ((idx - prevBoard) * 90) + 'ms'; }
+      if (winCards && winCards.has(c)) el.classList.add('win');
+      cards.appendChild(el);
+    });
     for (let i = (h.board || []).length; i < 5; i++) cards.appendChild(cardEl(null));
   }
 
@@ -273,6 +406,7 @@ function render() {
       + (isTurn ? ' turn' : '') + (i === mySeat ? ' hero' : '') + ((seatRow && seatRow.user_id) ? '' : ' empty');
     el.style.left = p.x + '%';
     el.style.top = p.y + '%';
+    el.dataset.seat = i;
 
     const av = document.createElement('div');
     av.className = 'av';
@@ -283,12 +417,13 @@ function render() {
 
     const nameEl = document.createElement('div');
     nameEl.className = 'nm' + (i === mySeat ? ' me' : '');
-    nameEl.textContent = (nm || 'فاضي') + ((seatRow && seatRow.away) ? ' · غايب' : '');
+    nameEl.textContent = (nm || 'فاضي') + ((seatRow && seatRow.away) ? ' · غايب' : '')
+      + ((seatRow && seatRow.user_id && seatRow.stack === 0) ? ' · خلص شيبسه' : '');
     el.appendChild(nameEl);
 
     const st = document.createElement('div');
     st.className = 'st';
-    st.textContent = num(hp ? hp.stack : (seatRow ? seatRow.stack : 0));
+    setNum(st, hp ? hp.stack : (seatRow ? seatRow.stack : 0), true);
     el.appendChild(st);
 
     if (hp && !hp.folded && i !== mySeat) {
@@ -352,29 +487,60 @@ function render() {
   renderStatus();
   renderActions();
   renderLog();
+  afterRender(h);
 }
 
 function findMe(h) { return (h.players || []).find((p) => p.seat === S.you.seat) || { bet: 0, stack: 0, folded: true }; }
 
+function afterRender(h) {
+  const wb = $('#waitbox');
+  if (wb) wb.classList.toggle('done', !!(h && h.finished));
+  if (h && h.finished && !(h.results && h.results.by_fold) && h.id !== lastFlyHand) {
+    const w = (h.results && h.results.winners || [])[0];
+    if (w) { lastFlyHand = h.id; flyPot(w.seat); }
+  }
+  if (h && h.finished && h.results && h.results.hands && !h.results.by_fold && h.id !== lastShowHand) {
+    lastShowHand = h.id;
+    renderShowdown(h);
+    showSheet('sheet-show');
+  }
+  lastHandId = h ? h.id : null;
+  lastBoardLen = h ? (h.board || []).length : 0;
+}
+
 function renderStatus() {
   const h = S.hand, mySeat = S.you.seat;
   const box = $('#waitbox');
+  const ownerName = S.table.owner_name || 'لاعب';
+  const iOwn = !!S.you.is_owner;
+  const funded = (S.seats || []).filter((s) => s.user_id && s.stack > 0 && !s.away).length;
+  const broke = (S.seats || []).filter((s) => s.user_id && s.stack === 0).map((s) => s.name);
+  const rb = $('#b-rebuy');
+  if (rb) {
+    rb.hidden = !S.you.can_rebuy;
+    if (S.you.can_rebuy) rb.textContent = 'اشتري من جديد بـ ' + num(S.table.starting_stack);
+  }
   if (!h) {
     const seated = (S.seats || []).filter((s) => s.user_id).length;
     box.hidden = false;
-    $('#wait-text').textContent = seated < 2 ? 'مستنيين لاعب تاني. ابعت الدعوة لصاحبك.' : 'الطاولة جاهزة.';
+    let line = seated < 2 ? 'مستنيين لاعب تاني. ابعت الدعوة لصاحبك.' : 'الطاولة جاهزة.';
+    if (seated >= 2 && funded < 2) line = (broke.join(' و') || 'لاعب') + ' خلص شيبسه. لازم يشتري عشان نكمل.';
+    if (!iOwn) line = 'صاحب الطاولة ' + ownerName + ' هو اللي بيبدأ الإيد.';
+    $('#wait-text').textContent = line;
     const startBtn = $('#b-start');
-    startBtn.hidden = seated < 2;
+    startBtn.hidden = seated < 2 || !iOwn;
     startBtn.textContent = 'ابدأ إيد';
-    coach('الطاولة', seated < 2 ? 'مستنيين لاعب تاني عشان نبدأ.' : 'اضغط ابدأ إيد.');
+    coach('الطاولة', seated < 2 ? 'مستنيين لاعب تاني عشان نبدأ.'
+      : (funded < 2 ? (broke.join(' و') || 'لاعب') + ' خلص شيبسه، مستنيينه يشتري.'
+      : (iOwn ? 'اضغط ابدأ إيد.' : 'صاحب الطاولة ' + ownerName + ' بيبدأ الإيد.')));
     return;
   }
   if (h.finished) {
     const res = h.results || {};
     box.hidden = false;
-    $('#wait-text').textContent = 'الإيد اللي فاتت خلصت.';
+    $('#wait-text').textContent = iOwn ? 'الإيد اللي فاتت خلصت.' : 'مستنيين ' + ownerName + ' يبدأ إيد جديدة.';
     const startBtn = $('#b-start');
-    startBtn.hidden = false;
+    startBtn.hidden = !iOwn;
     startBtn.textContent = 'إيد جديدة';
     if (res.by_fold) {
       const w = (res.winners || [])[0];
@@ -502,10 +668,18 @@ $('#rp-ok').addEventListener('click', () => {
   act(raiseTo >= maxTo ? 'allin' : 'raise', raiseTo);
 });
 $('#coach-main').addEventListener('click', () => {
+  const h = S && S.hand;
+  if (h && h.finished && h.results && h.results.hands && !h.results.by_fold) { renderShowdown(h); showSheet('sheet-show'); return; }
   const d = $('#coach-detail');
   d.hidden = !d.hidden;
 });
 document.querySelectorAll('[data-close]').forEach((b) => {
   b.addEventListener('click', () => hideSheet(b.dataset.close));
+});
+$('#b-rebuy').addEventListener('click', async () => {
+  const { error } = await sb.rpc('poker_rebuy', { p_table_id: tableId });
+  if (error) { coach('مش عارف', error.message); return; }
+  coach('رجعت', 'خدت شيبس جديدة، هتلاقي نفسك في الإيد الجاية.');
+  refresh();
 });
 $('#b-menu').addEventListener('click', () => showSheet('sheet-lobby'));

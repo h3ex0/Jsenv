@@ -112,6 +112,43 @@ language sql stable security definer set search_path = public, pg_temp as $$
                  where s.table_id = p_table and s.user_id = auth.uid());
 $$;
 
+-- Who runs the table. The creator owns it; if the owner's seat is gone, or the
+-- owner has been timed out and marked away while somebody else is present, the
+-- longest-seated present player takes it. A table with players is never ownerless.
+create or replace function public.poker_ensure_owner(p_table_id uuid) returns uuid
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_host uuid; v_new uuid;
+begin
+  select host_id into v_host from public.poker_tables where id = p_table_id;
+  if v_host is null and not exists (select 1 from public.poker_tables where id = p_table_id) then
+    return null;
+  end if;
+  if exists (select 1 from public.poker_seats
+              where table_id = p_table_id and user_id = v_host and away_since is null) then
+    return v_host;
+  end if;
+
+  select host_id into v_host from public.poker_tables where id = p_table_id for update;
+  if exists (select 1 from public.poker_seats
+              where table_id = p_table_id and user_id = v_host and away_since is null) then
+    return v_host;
+  end if;
+
+  select user_id into v_new from public.poker_seats
+   where table_id = p_table_id and user_id is not null and away_since is null
+   order by joined_at, seat limit 1;
+  if v_new is null then
+    select user_id into v_new from public.poker_seats
+     where table_id = p_table_id and user_id is not null
+     order by joined_at, seat limit 1;
+  end if;
+  if v_new is null then return null; end if;
+  if v_new <> v_host then
+    update public.poker_tables set host_id = v_new, last_activity = now() where id = p_table_id;
+  end if;
+  return v_new;
+end $$;
+
 create or replace function public.poker_score(p_cat int, p_tie int[]) returns int
 language sql immutable as $$
   select p_cat * 759375
@@ -222,6 +259,35 @@ begin
   select array_agg(g.x order by g.x desc) into kick from generate_series(0, 12) as g(x)
     where rc[g.x + 1] > 0;
   return public.poker_score(0, kick[1:5]);
+end $$;
+
+-- The five cards that actually make a hand. Same evaluator, so the cards it
+-- returns and the score it reports can never disagree.
+create or replace function public.poker_best_five(p_cards text[]) returns jsonb
+language plpgsql immutable as $$
+declare
+  n int := coalesce(array_length(p_cards, 1), 0);
+  i int; j int; k int; l int; m int;
+  best int := -1; best_cards text[] := null; c text[]; sc int;
+begin
+  if n = 0 then return jsonb_build_object('score', null, 'five', '[]'::jsonb); end if;
+  if n < 5 then
+    return jsonb_build_object('score', public.poker_eval7(p_cards), 'five', to_jsonb(p_cards));
+  end if;
+  for i in 1 .. n - 4 loop
+    for j in i + 1 .. n - 3 loop
+      for k in j + 1 .. n - 2 loop
+        for l in k + 1 .. n - 1 loop
+          for m in l + 1 .. n loop
+            c := array[p_cards[i], p_cards[j], p_cards[k], p_cards[l], p_cards[m]];
+            sc := public.poker_eval7(c);
+            if sc > best then best := sc; best_cards := c; end if;
+          end loop;
+        end loop;
+      end loop;
+    end loop;
+  end loop;
+  return jsonb_build_object('score', best, 'five', to_jsonb(best_cards));
 end $$;
 
 -- ---------------------------------------------------------------- RLS
@@ -375,20 +441,36 @@ begin
   insert into public.poker_seats(table_id, seat, user_id, stack)
     values (v_t.id, v_seat, v_uid, v_t.starting_stack);
   update public.poker_tables set last_activity = now() where id = v_t.id;
+  perform public.poker_ensure_owner(v_t.id);
   return jsonb_build_object('table_id', v_t.id, 'code', v_t.code, 'seat', v_seat);
 end $$;
 
 create or replace function public.poker_leave(p_table_id uuid) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare v_uid uuid := auth.uid(); v_seat int;
+  v_hand uuid; v_hs int; v_turn int; v_live int;
 begin
   if v_uid is null then raise exception 'not signed in'; end if;
-  if exists (select 1 from public.poker_hands h join public.poker_hand_seats hs on hs.hand_id = h.id
-             where h.table_id = p_table_id and h.finished_at is null and hs.user_id = v_uid) then
-    raise exception 'you are in a hand, fold first';
+  -- leaving mid-hand takes you out of the hand first, so the others are never stuck
+  -- waiting on a seat that is gone
+  select h.id, hs.seat, h.turn_seat into v_hand, v_hs, v_turn
+    from public.poker_hands h join public.poker_hand_seats hs on hs.hand_id = h.id
+   where h.table_id = p_table_id and h.finished_at is null and hs.user_id = v_uid
+     and not hs.folded and not hs.all_in
+   limit 1;
+  if v_hand is not null then
+    if v_turn = v_hs then
+      perform public.poker_act(p_table_id, 'fold', null);
+    else
+      update public.poker_hand_seats set folded = true, last_action = 'fold'
+       where hand_id = v_hand and seat = v_hs;
+      select count(*) into v_live from public.poker_hand_seats where hand_id = v_hand and not folded;
+      if v_live = 1 then perform public.poker_finish_by_fold(v_hand); end if;
+    end if;
   end if;
   delete from public.poker_seats where table_id = p_table_id and user_id = v_uid returning seat into v_seat;
   update public.poker_tables set last_activity = now() where id = p_table_id;
+  perform public.poker_ensure_owner(p_table_id);
   return jsonb_build_object('left', v_seat is not null);
 end $$;
 
@@ -521,7 +603,9 @@ begin
   end if;
 
   select coalesce(jsonb_agg(jsonb_build_object('seat', hs.seat, 'cards', hc.cards,
-                                               'score', (v_scores ->> hs.seat::text)::int) order by hs.seat), '[]'::jsonb)
+                                               'score', (v_scores ->> hs.seat::text)::int,
+                                               'best_five', (public.poker_best_five(hc.cards || v_h.board)) -> 'five')
+                               order by hs.seat), '[]'::jsonb)
     into v_hands
     from public.poker_hand_seats hs
     join public.poker_hole_cards hc on hc.hand_id = hs.hand_id and hc.seat = hs.seat
@@ -565,6 +649,9 @@ begin
   select * into v_t from public.poker_tables where id = p_table_id for update;
   if not found then raise exception 'no such table'; end if;
   if not public.poker_is_seated(p_table_id) then raise exception 'not seated at this table'; end if;
+  if public.poker_ensure_owner(p_table_id) is distinct from v_uid then
+    raise exception 'only the table owner starts a hand';
+  end if;
   if exists (select 1 from public.poker_hands where table_id = p_table_id and finished_at is null) then
     raise exception 'a hand is already running';
   end if;
@@ -825,6 +912,8 @@ begin
   select * into v_t from public.poker_tables where id = p_table_id;
   if not found then raise exception 'no such table'; end if;
   if not public.poker_is_seated(p_table_id) then raise exception 'not seated at this table'; end if;
+  perform public.poker_ensure_owner(p_table_id);
+  select * into v_t from public.poker_tables where id = p_table_id;
   select seat into v_my_seat from public.poker_seats where table_id = p_table_id and user_id = v_uid;
 
   select coalesce(jsonb_agg(jsonb_build_object('seat', s.seat, 'user_id', s.user_id,
@@ -853,9 +942,21 @@ begin
   return jsonb_build_object(
     'table', jsonb_build_object('id', v_t.id, 'code', v_t.code, 'name', v_t.name,
       'max_seats', v_t.max_seats, 'small_blind', v_t.small_blind, 'big_blind', v_t.big_blind,
-      'starting_stack', v_t.starting_stack, 'status', v_t.status, 'host_id', v_t.host_id),
+      'starting_stack', v_t.starting_stack, 'status', v_t.status, 'host_id', v_t.host_id,
+      'owner_id', v_t.host_id,
+      'owner_name', coalesce((select p.display_name from public.poker_profiles p
+                               where p.user_id = v_t.host_id), 'player')),
     'seats', v_seats,
-    'you', jsonb_build_object('seat', v_my_seat, 'cards', to_jsonb(coalesce(v_cards, '{}'::text[]))),
+    'you', jsonb_build_object('seat', v_my_seat, 'cards', to_jsonb(coalesce(v_cards, '{}'::text[])),
+      'stack', coalesce((select s.stack from public.poker_seats s
+                          where s.table_id = p_table_id and s.user_id = v_uid), 0),
+      'is_owner', v_t.host_id = v_uid,
+      'can_rebuy', coalesce((select s.stack from public.poker_seats s
+                              where s.table_id = p_table_id and s.user_id = v_uid), 0) = 0
+                   and not exists (select 1 from public.poker_hands h
+                                     join public.poker_hand_seats hs on hs.hand_id = h.id
+                                    where h.table_id = p_table_id and h.finished_at is null
+                                      and hs.user_id = v_uid and not hs.folded and not hs.all_in)),
     'hand', case when v_h.id is null then null else jsonb_build_object(
       'id', v_h.id, 'hand_no', v_h.hand_no, 'street', v_h.street, 'board', to_jsonb(v_h.board),
       'pot', v_h.pot, 'current_bet', v_h.current_bet, 'min_raise', v_h.min_raise,
@@ -892,9 +993,12 @@ begin
   if not found then raise exception 'no such table'; end if;
   select seat into v_seat from public.poker_seats where table_id = p_table_id and user_id = v_uid;
   if v_seat is null then raise exception 'not seated at this table'; end if;
+  -- a folded or all-in player can take the fresh stack straight away; it lands them
+  -- in the next hand, and it cannot touch the hand that is running
   if exists (select 1 from public.poker_hands h join public.poker_hand_seats hs on hs.hand_id = h.id
-             where h.table_id = p_table_id and h.finished_at is null and hs.user_id = v_uid) then
-    raise exception 'wait for the hand to finish';
+             where h.table_id = p_table_id and h.finished_at is null and hs.user_id = v_uid
+               and not hs.folded and not hs.all_in) then
+    raise exception 'you are still in the hand';
   end if;
   update public.poker_seats set stack = v_t.starting_stack
    where table_id = p_table_id and user_id = v_uid;
@@ -939,6 +1043,7 @@ begin
 
   update public.poker_seats set away_since = now()
    where table_id = p_table_id and user_id = v_hs.user_id;
+  perform public.poker_ensure_owner(p_table_id);
 
   perform set_config('request.jwt.claim.sub', v_hs.user_id::text, true);
   perform set_config('request.jwt.claims',
@@ -954,12 +1059,22 @@ end $$;
 -- Back at the table: clear the away mark so they are dealt in again.
 create or replace function public.poker_sit_in(p_table_id uuid) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
-declare v_uid uuid := auth.uid();
+declare v_uid uuid := auth.uid(); v_stack int;
 begin
   if v_uid is null then raise exception 'not signed in'; end if;
   update public.poker_seats set away_since = null
    where table_id = p_table_id and user_id = v_uid and away_since is not null;
-  return jsonb_build_object('ok', true);
+  -- opening the table with no chips is the same as buying back in: you are here, so you get a stack
+  update public.poker_seats s set stack = t.starting_stack
+    from public.poker_tables t
+   where t.id = p_table_id and s.table_id = p_table_id and s.user_id = v_uid and s.stack = 0
+     and not exists (select 1 from public.poker_hands h
+                       join public.poker_hand_seats hs on hs.hand_id = h.id
+                      where h.table_id = p_table_id and h.finished_at is null
+                        and hs.user_id = v_uid and not hs.folded and not hs.all_in);
+  perform public.poker_ensure_owner(p_table_id);
+  select stack into v_stack from public.poker_seats where table_id = p_table_id and user_id = v_uid;
+  return jsonb_build_object('ok', true, 'stack', v_stack);
 end $$;
 
 -- grants for the functions defined after the first grants block

@@ -61,11 +61,32 @@ the service key is never used by this design and must never be put in the page o
 
 ## Playing
 
-- One player opens the page, signs in with an email, picks a name, "اعمل طاولة جديدة".
+- One player opens the page and either signs in with an email or presses
+  "العب كضيف · من غير حساب". A guest picks a name and is straight in: no email, no mail,
+  nothing to confirm. The guest identity lives in that browser's storage - the same
+  browser keeps the same seat after a reload, another browser or a cleared cache is a
+  new guest and a new seat.
+- Anyone seated, guest included, can press "اعمل طاولة جديدة" and gets a code.
 - "دعوة" shares a link with the table code: `.../mp.html?code=ABC123`.
-- The others open the link, sign in with their own email, and land on the seat.
-- Any seated player presses "ابدأ إيد" once two players have chips.
-- If your chips are gone, take a fresh stack between hands.
+- The others open the link, sign in (or come in as a guest), and land on the seat.
+- The table owner presses "ابدأ إيد" once two players have chips.
+- If your chips are gone, the table shows "اشتري من جديد" with the table's starting
+  stack on it; one tap puts you back in the next hand. Opening the table again with no
+  chips does the same thing without the tap.
+
+## Who runs the table
+
+The player who created the table owns it. Only the owner starts a hand; everyone else
+sees "صاحب الطاولة X هو اللي بيبدأ الإيد". Ownership is not a fixed label:
+
+- the owner leaves the table, or is timed out and marked away while somebody else is
+  present, and the longest-seated present player becomes the owner, with no prompt;
+- a guest can own a table exactly like an account holder;
+- the table is never left ownerless while it has players, and `poker_state()` heals a
+  missing owner on every read, so a table cannot be frozen by an owner who vanished.
+
+Leaving mid-hand is allowed: your seat is folded first (through the same code path as a
+real fold) and the hand carries on for the others.
 
 ## A player who walks away
 
