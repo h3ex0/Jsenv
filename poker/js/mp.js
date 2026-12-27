@@ -103,7 +103,12 @@ function cardEl(card, cls) {
   return d;
 }
 const num = (n) => (n || 0).toLocaleString('en-US');
-function showSheet(id) { const el = $('#' + id); if (el) el.hidden = false; }
+function showSheet(id) {
+  /* one sheet at a time: a second one used to open over the first and cover it */
+  document.querySelectorAll('.sheet').forEach((el) => { if (el.id !== id) el.hidden = true; });
+  const el = $('#' + id);
+  if (el) el.hidden = false;
+}
 function hideSheet(id) { const el = $('#' + id); if (el) el.hidden = true; }
 function coach(title, line) { $('#coach-title').textContent = title; $('#coach-line').textContent = line; }
 function err(id, msg) { const el = $('#' + id); if (!el) return; el.textContent = msg || ''; el.hidden = !msg; }

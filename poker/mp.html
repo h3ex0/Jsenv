@@ -203,6 +203,11 @@
         <input id="join-code" dir="ltr" maxlength="6" placeholder="ABC123" style="text-transform:uppercase"></div>
       <button type="button" id="b-join" class="wide">ادخل بالكود</button>
       <div id="my-tables" class="tables"></div>
+      <div id="lobby-players" hidden>
+        <hr style="border-color:#1d2f26;margin:12px 0">
+        <p class="fine" dir="rtl" style="margin-bottom:6px">اللاعبين على الطاولة</p>
+        <div id="lobby-players-list"></div>
+      </div>
       <p class="err" id="lobby-err" hidden></p>
     </div>
   </div>
@@ -222,11 +227,6 @@
     <div class="sheet-in">
       <div class="sheet-head"><h2>طاولة جديدة</h2>
         <button type="button" class="x" data-close="sheet-create">✕</button></div>
-      <div id="lobby-players" hidden>
-        <hr style="border-color:#1d2f26;margin:12px 0">
-        <p class="fine" dir="rtl" style="margin-bottom:6px">اللاعبين على الطاولة</p>
-        <div id="lobby-players-list"></div>
-      </div>
       <div class="field"><label for="c-name">اسم الطاولة</label>
         <input id="c-name" maxlength="40" dir="rtl" value="طاولة الأصحاب"></div>
       <div class="field"><label for="c-seats">عدد الكراسي</label>
@@ -241,7 +241,7 @@
   </div>
 
 </div>
-<script src="js/supabase-config.js?v=3"></script>
-<script type="module" src="js/mp.js?v=3"></script>
+<script src="js/supabase-config.js?v=4"></script>
+<script type="module" src="js/mp.js?v=4"></script>
 </body>
 </html>
