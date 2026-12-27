@@ -146,18 +146,23 @@ async function start(user) {
   showSheet('sheet-lobby');
   await loadLobby();
   const code = new URLSearchParams(location.search).get('code');
-  if (code && !tableId) joinByCode(code);
+  if (code && !tableId) { joinByCode(code); return; }
+  /* a reload in the middle of a hand should land back on the table, not in the lobby */
+  if (!tableId) {
+    let last = null;
+    try { last = localStorage.getItem('mp.lastTable'); } catch (e) { /* private mode */ }
+    if (last) openTable(last);
+  }
 }
 
 async function loadProfile() {
   const { data } = await sb.from('poker_profiles').select('display_name').eq('user_id', me.id).maybeSingle();
+  if (data && data.display_name) { $('#lobby-name').value = data.display_name; return; }
   const meta = (me.user_metadata && me.user_metadata.display_name) || '';
-  if (data && data.display_name) {
-    $('#lobby-name').value = data.display_name;
-  } else {
-    $('#lobby-name').value = meta || (me.email || '').split('@')[0] || 'لاعب';
-    if (meta) await sb.rpc('poker_set_name', { p_name: meta });
-  }
+  const wanted = meta || (me.email || '').split('@')[0] || 'ضيف';
+  /* the name the database keeps is the one to show - for a guest it hands out its own */
+  const r = await sb.rpc('poker_set_name', { p_name: wanted });
+  $('#lobby-name').value = (r.data && typeof r.data === 'string') ? r.data : wanted;
 }
 
 async function loadLobby() {
@@ -220,10 +225,10 @@ $('#b-send-link').addEventListener('click', async () => {
 });
 
 $('#b-guest').addEventListener('click', async () => {
-  const name = ($('#auth-name').value || '').trim() || 'ضيف';
+  const typed = ($('#auth-name').value || '').trim();
   err('auth-err', ''); err('auth-ok', '');
   $('#b-guest').disabled = true;
-  const { error } = await sb.auth.signInAnonymously({ options: { data: { display_name: name } } });
+  const { error } = await sb.auth.signInAnonymously({ options: { data: { display_name: typed || 'ضيف' } } });
   if (error) {
     $('#b-guest').disabled = false;
     const m = /rate limit/i.test(error.message)
@@ -231,8 +236,10 @@ $('#b-guest').addEventListener('click', async () => {
       : error.message;
     return err('auth-err', m);
   }
-  const r = await sb.rpc('poker_set_name', { p_name: name });
+  /* the database hands out the guest name, so two guests never share one */
+  const r = await sb.rpc('poker_set_name', { p_name: typed || 'ضيف' });
   if (r.error) { $('#b-guest').disabled = false; return err('auth-err', r.error.message); }
+  const name = typeof r.data === 'string' ? r.data : (typed || 'ضيف');
   $('#lobby-name').value = name;
   err('auth-ok', 'داخل كضيف باسم ' + name + '. الجلسة محفوظة في المتصفح ده؛ من جهاز تاني هتكون ضيف جديد.');
 });
@@ -272,6 +279,7 @@ async function joinByCode(code) {
 
 async function openTable(id) {
   tableId = id;
+  try { localStorage.setItem('mp.lastTable', id); } catch (e) { /* private mode */ }
   hideSheet('sheet-lobby'); hideSheet('sheet-create'); hideSheet('sheet-auth');
   await refresh();
   sb.rpc('poker_sit_in', { p_table_id: tableId });
@@ -326,9 +334,17 @@ function maybeTimeout() {
 }
 
 function backToLobby() {
+  try { localStorage.removeItem('mp.lastTable'); } catch (e) { /* private mode */ }
   if (channel) { sb.removeChannel(channel); channel = null; }
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   tableId = null; S = null;
+  /* wipe the felt so a player who was taken off the table does not stare at a ghost of it */
+  ['#cards', '#seats', '#hero-hand', '#log'].forEach((sel) => { const el = $(sel); if (el) el.innerHTML = ''; });
+  const wb = $('#waitbox');
+  if (wb) wb.hidden = true;
+  $('#pot-n').textContent = '0';
+  $('#t-code').textContent = '';
+  coach('الطاولة', 'سجّل دخولك وابدأ طاولة.');
   showSheet('sheet-lobby');
   loadLobby();
 }
@@ -767,4 +783,28 @@ $('#b-newgame').addEventListener('click', async () => {
   coach('جيم جديد', 'كل اللاعبين رجعوا للشيبس الأولى، وإيد جديدة بدأت.');
   refresh();
 });
-$('#b-menu').addEventListener('click', () => showSheet('sheet-lobby'));
+function renderLobbyPlayers() {
+  const box = $('#lobby-players');
+  const list = $('#lobby-players-list');
+  if (!box || !list) return;
+  if (!S || !tableId) { box.hidden = true; list.innerHTML = ''; return; }
+  box.hidden = false;
+  list.innerHTML = '';
+  (S.seats || []).filter((x) => x.user_id).forEach((x) => {
+    const row = document.createElement('div');
+    row.className = 'trow';
+    const nm = document.createElement('b');
+    nm.textContent = x.name + (x.seat === S.you.seat ? ' (أنت)' : '');
+    nm.dir = 'rtl';
+    row.appendChild(nm);
+    if (S.you.is_owner && x.seat !== S.you.seat) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'اطلع';
+      btn.addEventListener('click', () => { hideSheet('sheet-lobby'); askKick(x.seat, x.name); });
+      row.appendChild(btn);
+    }
+    list.appendChild(row);
+  });
+}
+$('#b-menu').addEventListener('click', () => { renderLobbyPlayers(); showSheet('sheet-lobby'); });
