@@ -91,6 +91,11 @@
   .waitbox.done .wide { margin: 0; padding: 8px 14px; font-size: 13px; white-space: nowrap; }
   .waitbox .wide { margin-top: 0; }
   #sheet-auth .sheet-in, #sheet-lobby .sheet-in { max-height: 88vh; overflow-y: auto; }
+  /* the lobby's owner controls must be reachable on a 700px phone without scrolling */
+  #sheet-lobby .sheet-in { max-height: 84vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #lobby-players { background: #0f1c16; border: 1px solid #1d2f26; border-radius: 12px; padding: 10px; margin-bottom: 4px; }
+  #lobby-players .botrow { margin-bottom: 6px; }
+  #lobby-players #b-delete { margin-top: 6px; }
   .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
   .field label { font-size: 12px; color: var(--dim); }
   .field input, .field select {
@@ -167,7 +172,7 @@
 
   </section>
 
-  <section id="actions">
+  <section id="actions" hidden>
     <button id="b-fold" class="act fold" type="button">Fold</button>
     <button id="b-call" class="act call" type="button">Check</button>
     <button id="b-raise" class="act raise" type="button">Raise</button>
@@ -246,21 +251,10 @@
     <div class="sheet-in">
       <div class="sheet-head"><h2>الطاولات</h2>
         <button type="button" class="x" data-close="sheet-lobby">✕</button></div>
-      <div class="field"><label for="lobby-name">اسمك على الطاولة</label>
-        <input id="lobby-name" maxlength="24" dir="rtl"></div>
-      <button type="button" id="b-save-name" class="wide ghost">احفظ الاسم</button>
-      <hr style="border-color:#1d2f26;margin:14px 0">
-      <button type="button" id="b-create" class="wide go">اعمل طاولة جديدة</button>
-      <div class="field" style="margin-top:14px"><label for="join-code">كود طاولة صاحبك</label>
-        <input id="join-code" dir="ltr" maxlength="6" placeholder="ABC123" style="text-transform:uppercase"></div>
-      <button type="button" id="b-join" class="wide">ادخل بالكود</button>
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px">
-        <span class="fine" dir="rtl">طاولاتك</span>
-        <button type="button" id="b-refresh-tables" class="x" style="width:auto;padding:0 10px;height:26px;font-size:12px" aria-label="تحديث">تحديث</button>
-      </div>
-      <div id="my-tables" class="tables"></div>
+
+      <!-- the table you are sitting at comes first: its owner actions were at the
+           bottom of a sheet taller than the screen, so they were never seen -->
       <div id="lobby-players" hidden>
-        <hr style="border-color:#1d2f26;margin:12px 0">
         <p class="fine" dir="rtl" style="margin-bottom:6px">اللاعبين على الطاولة</p>
         <div id="lobby-players-list"></div>
         <div id="bot-add" class="botrow" hidden>
@@ -280,7 +274,24 @@
           </div>
         </div>
         <button type="button" id="b-delete" class="wide" hidden>امسح الطاولة</button>
+        <hr style="border-color:#1d2f26;margin:12px 0">
       </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <span class="fine" dir="rtl">طاولاتك</span>
+        <button type="button" id="b-refresh-tables" class="x" style="width:auto;padding:0 10px;height:26px;font-size:12px" aria-label="تحديث">تحديث</button>
+      </div>
+      <div id="my-tables" class="tables"></div>
+
+      <button type="button" id="b-create" class="wide go" style="margin-top:12px">اعمل طاولة جديدة</button>
+      <div class="field" style="margin-top:12px"><label for="join-code">كود طاولة صاحبك</label>
+        <input id="join-code" dir="ltr" maxlength="6" placeholder="ABC123" style="text-transform:uppercase"></div>
+      <button type="button" id="b-join" class="wide">ادخل بالكود</button>
+
+      <div class="field" style="margin-top:14px"><label for="lobby-name">اسمك على الطاولة</label>
+        <input id="lobby-name" maxlength="24" dir="rtl"></div>
+      <button type="button" id="b-save-name" class="wide ghost">احفظ الاسم</button>
+
       <p class="err" id="lobby-err" hidden></p>
     </div>
   </div>
@@ -337,7 +348,7 @@
   </div>
 
 </div>
-<script src="js/supabase-config.js?v=11"></script>
-<script type="module" src="js/mp.js?v=11"></script>
+<script src="js/supabase-config.js?v=12"></script>
+<script type="module" src="js/mp.js?v=12"></script>
 </body>
 </html>

@@ -449,6 +449,10 @@ function backToLobby() {
   renderChatBadge();
   $('#pot-n').textContent = '0';
   $('#t-code').textContent = '';
+  const bar = $('#actions');
+  if (bar) bar.hidden = true;
+  const panel = $('#raise-panel');
+  if (panel) panel.hidden = true;
   coach('الطاولة', 'سجّل دخولك وابدأ طاولة.');
   showSheet('sheet-lobby');
   loadLobby();
@@ -797,6 +801,9 @@ function renderStatus() {
 }
 
 function renderActions() {
+  const bar = $('#actions');
+  if (bar) bar.hidden = !S || !tableId;
+  if (!S || !S.hand) return;
   const h = S.hand, mySeat = S.you.seat;
   const fold = $('#b-fold'), call = $('#b-call'), raise = $('#b-raise');
   const mine = h ? findMe(h) : null;
@@ -860,15 +867,19 @@ function renderLog() {
   box.scrollTop = box.scrollHeight;
 }
 
-$('#b-fold').addEventListener('click', () => act('fold'));
+/* no table loaded means no hand to act on: the bar is hidden, and a tap that still
+   lands on it (before the next paint) must do nothing at all */
+const canAct = () => !!(S && S.hand && tableId);
+$('#b-fold').addEventListener('click', () => { if (canAct()) act('fold'); });
 $('#b-call').addEventListener('click', () => {
+  if (!canAct()) return;
   const h = S.hand, mine = findMe(h);
   act(Math.max(0, h.current_bet - mine.bet) > 0 ? 'call' : 'check');
 });
 $('#b-chat').addEventListener('click', () => { if (!S) return; renderChat(); showSheet('sheet-chat'); });
 $('#b-chat-send').addEventListener('click', sendChat);
 $('#chat-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } });
-$('#b-raise').addEventListener('click', () => openRaise());
+$('#b-raise').addEventListener('click', () => { if (canAct()) openRaise(); });
 $('#b-start').addEventListener('click', async () => {
   const { error } = await sb.rpc('poker_start_hand', { p_table_id: tableId });
   if (error) say('مش هينفع', arErr(error.message));
@@ -884,6 +895,7 @@ $('#b-share').addEventListener('click', async () => {
 });
 
 async function act(action, amount) {
+  if (!tableId || !S || !S.hand) return;      /* no table loaded: the bar is hidden, and a stray tap is inert */
   const { error } = await sb.rpc('poker_act', {
     p_table_id: tableId, p_action: action, p_amount: amount == null ? null : Math.round(amount)
   });
@@ -892,6 +904,7 @@ async function act(action, amount) {
 }
 
 function openRaise() {
+  if (!S || !S.hand) return;
   const h = S.hand, mine = findMe(h);
   const maxTo = mine.bet + mine.stack;
   const minTo = Math.min(maxTo, Math.max(h.current_bet + h.min_raise, mine.bet + 1));
