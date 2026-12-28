@@ -41,6 +41,28 @@
   #b-voice { width: 34px; height: 30px; border-radius: 8px; border: 1px solid #263a2f;
              background: #0f1c16; color: var(--ink); font-size: 15px; padding: 0; }
   #b-voice.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+  #b-voice.muted { border-color: #b3322f; color: #ff9a95; box-shadow: 0 0 0 1px #b3322f inset; }
+  #b-voice.denied { border-color: #8a5a2a; color: #e0a96a; }
+  /* Speaking waves sit under the avatar, in green, so they never fight the gold
+     acting ring that goes around it. Height is set from the real audio level. */
+  .spk { display: flex; align-items: flex-end; gap: 2px; height: 12px; opacity: 0;
+         transition: opacity .16s ease; pointer-events: none; z-index: 4; }
+  /* on a seat the meter sits beside the avatar, clear of the name and the stack */
+  .seat .spk { position: absolute; left: auto; right: 0; bottom: 40px; transform: none; }
+  .spk.on { opacity: 1; }
+  .spk i { display: block; width: 3px; height: 3px; border-radius: 2px; background: #63e39b;
+           box-shadow: 0 0 4px rgba(99,227,155,.55); transition: height .08s linear; }
+  .seat.empty .spk, .seat.folded .spk { display: none; }
+  #hero-hand .spk { position: static; transform: none; margin: 0 6px 0 0; opacity: 1; height: 10px; }
+  .micbadge { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
+              border-radius: 50%; background: #b3322f; color: #fff; border: 1px solid #2a0f0e; }
+  .seat .micbadge { position: absolute; right: 0; bottom: 56px; margin: 0; z-index: 5; }
+  #hero-hand .micbadge { margin: 0 4px; }
+  #mic-pill { position: fixed; left: 12px; right: 12px; top: 104px; margin: 0 auto; max-width: 340px;
+              background: rgba(120,26,24,.95); color: #ffe9e7; border: 1px solid #b3322f; border-radius: 10px;
+              padding: 7px 10px; font-size: 12px; line-height: 1.5; text-align: center; z-index: 44; }
+  #voice-row { display: flex; gap: 8px; margin: 10px 0; }
+  #voice-row button { padding: 0 14px; height: 36px; border-radius: 10px; }
   #b-chat { position: relative; width: 34px; height: 30px; border-radius: 8px; border: 1px solid #263a2f;
             background: #0f1c16; color: var(--ink); font-size: 15px; padding: 0; }
   #b-chat .nb { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; border-radius: 8px;
@@ -169,6 +191,7 @@
 <div id="app">
 
   <div id="toast" hidden></div>
+  <div id="mic-pill" dir="rtl" hidden></div>
 
   <header id="top" dir="ltr">
     <a id="hub" href="index.html" aria-label="Back">‹</a>
@@ -323,6 +346,10 @@
           </div>
         </div>
         <button type="button" id="b-delete" class="wide" hidden>امسح الطاولة</button>
+        <div id="voice-row" hidden>
+          <button type="button" id="b-voice-mute" class="wide" style="flex:1">اقفل المايك</button>
+          <button type="button" id="b-voice-leave">اقفل الفويس</button>
+        </div>
         <hr style="border-color:#1d2f26;margin:12px 0">
       </div>
 
@@ -397,7 +424,7 @@
   </div>
 
 </div>
-<script src="js/supabase-config.js?v=15"></script>
-<script type="module" src="js/mp.js?v=15"></script>
+<script src="js/supabase-config.js?v=17"></script>
+<script type="module" src="js/mp.js?v=17"></script>
 </body>
 </html>

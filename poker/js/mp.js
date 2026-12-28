@@ -497,11 +497,22 @@ function renderShowdown(h) {
   const winSeats = {};
   (res.winners || []).forEach((w) => { winSeats[w.seat] = true; });
   const why = $('#show-why');
+  const mySeat = S && S.you ? S.you.seat : -1;
+  const mine = hands.find((x) => x.seat === mySeat) || null;
   if (hands.length >= 2) {
     const best = hands[0];
-    const second = hands.filter((x) => !winSeats[x.seat])[0] || hands[1];
-    why.textContent = (names[best.seat] || 'لاعب') + ' كسب بـ ' + shortHand(best.score)
-      + ' على ' + (names[second.seat] || 'لاعب') + ' (' + shortHand(second.score) + ').';
+    /* When he was in the showdown the line is about him: what won, and what he held
+       against it. Comparing two other players teaches him nothing about his own hand. */
+    if (winSeats[mySeat]) {
+      why.textContent = 'كسبت بـ ' + shortHand(best.score) + '.';
+    } else if (mine) {
+      why.textContent = (names[best.seat] || 'لاعب') + ' كسب بـ ' + shortHand(best.score)
+        + '، وإنت كان معاك ' + shortHand(mine.score) + '.';
+    } else {
+      const second = hands.filter((x) => !winSeats[x.seat])[0] || hands[1];
+      why.textContent = (names[best.seat] || 'لاعب') + ' كسب بـ ' + shortHand(best.score)
+        + ' على ' + (names[second.seat] || 'لاعب') + ' (' + shortHand(second.score) + ').';
+    }
   } else if (hands.length === 1) {
     why.textContent = (names[hands[0].seat] || 'لاعب') + ' لوحده في الشو داون: ' + nameHand(hands[0].score) + '.';
   } else {
@@ -857,6 +868,10 @@ function afterRender(h) {
   }
   const wb = $('#waitbox');
   if (wb) wb.classList.toggle('done', !!(h && h.finished));
+  /* A new hand starts behind the sheet the last hand's showdown opened: close it, so
+     nothing drawn for the old hand can stand between him and a turn the server has
+     already given him. */
+  if (h && !h.finished) { const sh = $('#sheet-show'); if (sh && !sh.hidden) hideSheet('sheet-show'); }
   if (h && h.finished && !(h.results && h.results.by_fold) && h.id !== lastFlyHand) {
     const w = (h.results && h.results.winners || [])[0];
     if (w) { lastFlyHand = h.id; flyPot(w.seat); }
@@ -950,16 +965,35 @@ function renderStatus() {
     const startBtn = $('#b-start');
     startBtn.hidden = !iOwn;
     startBtn.textContent = 'إيد جديدة';
+    /* The end of a hand is what he learns from, so the line names the hand that won,
+       the hand he held, and what beat it - not just who took the chips. */
+    const names = {};
+    (S.seats || []).forEach((x) => { names[x.seat] = x.name; });
+    const winners = res.winners || [];
+    const hands = (res.hands || []).slice().sort((a, b) => b.score - a.score);
+    const scoreOf = (seat) => { const row = hands.find((x) => x.seat === seat); return row ? row.score : null; };
+    const mineRow = hands.find((x) => x.seat === mySeat) || null;
     if (res.by_fold) {
-      const w = (res.winners || [])[0];
-      const who = (S.seats || []).find((s) => s.seat === (w ? w.seat : -1));
-      statusCoach('الإيد خلصت', 'كسبها ' + (who ? who.name : 'لاعب') + ' بـ ' + num(w ? w.amount : 0) + ' (الباقي فولد).');
+      const w = winners[0];
+      const who = (S.seats || []).find((x) => x.seat === (w ? w.seat : -1));
+      statusCoach('الإيد خلصت', 'كسبها ' + (who ? who.name : 'لاعب') + ' بـ ' + num(w ? w.amount : 0)
+        + ' من غير شو داون، الباقي فولد.');
+      return;
+    }
+    const won = winners.map((w) => {
+      const sc = scoreOf(w.seat);
+      const who = w.seat === mySeat ? '' : (names[w.seat] || 'لاعب') + ' ';
+      return who + num(w.amount) + (sc != null ? ' بـ ' + shortHand(sc) : '');
+    }).join(' · ');
+    if (winners.some((w) => w.seat === mySeat)) {
+      statusCoach(winners.length > 1 ? 'قسمتوها' : 'كسبت', won + '.');
     } else {
-      const parts = (res.winners || []).map((w) => {
-        const who = (S.seats || []).find((s) => s.seat === w.seat);
-        return (who ? who.name : 'لاعب') + ' ' + num(w.amount);
-      });
-      statusCoach('الشو داون', parts.join(' · ') || 'خلصت.');
+      const best = hands[0];
+      const bestName = best ? (names[best.seat] || 'لاعب') : 'لاعب';
+      const bestHand = best ? shortHand(best.score) : '';
+      statusCoach('خسرت', mineRow
+        ? bestName + ' كسب بـ ' + bestHand + '، وإنت كان معاك ' + shortHand(mineRow.score) + '.'
+        : bestName + ' كسب بـ ' + bestHand + '، وإنت كنت فولدت قبل الشو داون.');
     }
     return;
   }
@@ -1041,7 +1075,10 @@ function renderLog() {
   });
   if (h && h.finished) {
     const res = h.results || {};
-    const parts = (res.winners || []).map((w) => (names[w.seat] || 'لاعب') + ' ' + num(w.amount));
+    const parts = (res.winners || []).map((w) => {
+      const row = (res.hands || []).find((x) => x.seat === w.seat);
+      return (names[w.seat] || 'لاعب') + ' ' + num(w.amount) + (row ? ' بـ ' + shortHand(row.score) : '');
+    });
     line('خلصت: ' + (parts.join(' · ') || '-') + (res.by_fold ? ' (فولد)' : ''), 'res');
   }
   const why = $('#b-why');
@@ -1182,7 +1219,8 @@ $('#b-rebuy').addEventListener('click', async () => {
   refresh();
 });
 /* ---------- voice: peer to peer audio, signalled over a private Realtime channel ---------- */
-let voice = { on: false, ch: null, stream: null, peers: new Map(), here: new Set() };
+let voice = { on: false, ch: null, stream: null, peers: new Map(), here: new Set(),
+  state: 'off', muted: false, mutedPeers: new Set(), ctx: null, meters: new Map(), level: new Map() };
 
 function voiceSend(payload) {
   if (voice.ch) voice.ch.send({ type: 'broadcast', event: 'sig', payload: payload });
@@ -1203,6 +1241,7 @@ function voicePeer(uid) {
     a.setAttribute('playsinline', '');
     a.play().catch(() => {});
     voice.here.add(uid);
+    voiceMeter(uid, e.streams[0]);
     renderVoiceMarks();
   };
   voice.peers.set(uid, pc);
@@ -1223,8 +1262,15 @@ async function voiceOffer(uid) {
 async function voiceSignal(p) {
   if (!p || !p.from || p.from === me.id) return;
   if (p.to !== me.id && p.to !== '*') return;
+  if (p.kind === 'mute') {
+    if (p.muted) voice.mutedPeers.add(p.from); else voice.mutedPeers.delete(p.from);
+    paintVoice();
+    return;
+  }
   if (p.kind === 'hello' || p.kind === 'hello-ack') {
     voice.here.add(p.from);
+    if (p.muted) voice.mutedPeers.add(p.from); else voice.mutedPeers.delete(p.from);
+    paintVoice();
     renderVoiceMarks();
     if (me.id < p.from) voiceMaybeOffer(p.from);
     else if (p.kind === 'hello') voiceSend({ kind: 'hello-ack', to: p.from, from: me.id });
@@ -1252,6 +1298,150 @@ async function voiceSignal(p) {
     if (pc) { try { await pc.addIceCandidate(p.candidate); } catch (e) {} }
   }
 }
+/* ---------- voice: who is actually speaking, and the mute switch ----------
+   The waves come from the real signal, not from a guess: an AnalyserNode on every
+   stream (each peer's and his own) reports its level, and the bars only move while
+   that level is above room noise. Muting disables the outgoing track, so the others
+   really stop hearing him, and the state is broadcast so their screens say so. */
+const MIC_ON_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const MIC_OFF_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" fill="currentColor" opacity=".45"/><path d="M6 11a6 6 0 0 0 12 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/><path d="M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".45"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+const MIC_BADGE_SVG = '<svg viewBox="0 0 24 24" width="9" height="9" aria-hidden="true"><path d="M12 4a2 2 0 0 0-2 2v5a2 2 0 0 0 4 0V6a2 2 0 0 0-2-2z" fill="currentColor"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+
+function voiceCtx() {
+  if (!voice.ctx) {
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    try { voice.ctx = new C(); } catch (e) { voice.ctx = null; }
+  }
+  if (voice.ctx && voice.ctx.state === 'suspended') voice.ctx.resume().catch(() => {});
+  return voice.ctx;
+}
+function voiceMeter(uid, stream) {
+  const ctx = voiceCtx();
+  if (!ctx || !stream || !stream.getAudioTracks || !stream.getAudioTracks().length) return;
+  try {
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser();
+    an.fftSize = 512;
+    an.smoothingTimeConstant = 0.55;
+    src.connect(an);   /* analyser only: nothing is played twice through the speakers */
+    voice.meters.set(uid, { an: an, buf: new Float32Array(an.fftSize) });
+  } catch (e) {}
+}
+function voiceLoop() {
+  if (!voice.on) return;
+  const now = Date.now();
+  voice.meters.forEach((m, uid) => {
+    m.an.getFloatTimeDomainData(m.buf);
+    let sum = 0;
+    for (let i = 0; i < m.buf.length; i++) sum += m.buf[i] * m.buf[i];
+    const rms = Math.sqrt(sum / m.buf.length);
+    const cur = voice.level.get(uid) || 0;
+    /* rise at once, fall slowly, and stay at zero under the noise floor so a quiet
+       room does not keep every seat lit */
+    const next = rms > 0.05 ? Math.min(1, cur + 0.55) : Math.max(0, cur - 0.09);
+    voice.level.set(uid, next < 0.04 ? 0 : next);
+  });
+  paintVoice(now);
+}
+let voiceLoopTimer = null;
+function startVoiceLoop() {
+  if (voiceLoopTimer) return;
+  voiceLoopTimer = setInterval(voiceLoop, 90);
+}
+function barsFor(host, before) {
+  let spk = host.querySelector('.spk');
+  if (!spk) {
+    spk = document.createElement('div');
+    spk.className = 'spk';
+    spk.innerHTML = '<i></i><i></i><i></i>';
+    if (before && before.parentNode === host) host.insertBefore(spk, before); else host.appendChild(spk);
+  }
+  return spk;
+}
+function paintBars(spk, lv, now) {
+  const live = lv > 0.08;
+  spk.classList.toggle('on', live);
+  const bars = spk.children;
+  for (let i = 0; i < bars.length; i++) {
+    const wobble = 0.55 + 0.45 * Math.abs(Math.sin(now / 120 + i * 1.7));
+    bars[i].style.height = (live ? Math.round(4 + lv * 16 * wobble) : 3) + 'px';
+  }
+}
+function paintVoice(now) {
+  if (!voice.on) return;
+  const t = now || Date.now();
+  (S && S.seats || []).forEach((x) => {
+    if (!x.user_id || x.is_bot) return;
+    const el = document.querySelector('#seats .seat[data-seat="' + x.seat + '"]');
+    if (!el) return;
+    paintBars(barsFor(el), voice.level.get(x.user_id) || 0, t);
+    let badge = el.querySelector('.micbadge');
+    if (voice.mutedPeers.has(x.user_id)) {
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.className = 'micbadge';
+        badge.innerHTML = MIC_BADGE_SVG;
+        badge.setAttribute('aria-label', 'مايكه مقفول');
+        el.appendChild(badge);
+      }
+    } else if (badge) { badge.remove(); }
+  });
+  const tag = document.querySelector('#hero-hand .hero-tag');
+  if (tag) {
+    paintBars(barsFor(tag, tag.firstChild), voice.level.get(me.id) || 0, t);
+    let badge = tag.querySelector('.micbadge');
+    if (voice.muted) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'micbadge';
+        badge.innerHTML = MIC_BADGE_SVG;
+        badge.setAttribute('aria-label', 'مايكك مقفول');
+        tag.appendChild(badge);
+      }
+    } else if (badge) { badge.remove(); }
+  }
+}
+function renderVoiceBtn() {
+  const btn = $('#b-voice');
+  if (!btn) return;
+  const st = voice.state;
+  btn.classList.toggle('on', st === 'on');
+  btn.classList.toggle('muted', st === 'muted');
+  btn.classList.toggle('denied', st === 'denied');
+  btn.innerHTML = (st === 'muted' || st === 'denied') ? MIC_OFF_SVG : MIC_ON_SVG;
+  const label = st === 'muted' ? 'المايك مقفول'
+    : st === 'denied' ? 'المتصفح رافض المايك'
+    : st === 'on' ? 'المايك شغال' : 'الفويس مقفول';
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+  const pill = $('#mic-pill');
+  if (pill) {
+    if (st === 'muted') {
+      pill.hidden = false;
+      pill.textContent = 'المايك مقفول · محدش على الطاولة بيسمعك. اضغط المايك عشان تفتحه.';
+    } else if (st === 'denied') {
+      pill.hidden = false;
+      pill.textContent = 'المتصفح رافض المايك. افتح إذن المايك من إعدادات الموقع وجرب تاني.';
+    } else pill.hidden = true;
+  }
+  const row = $('#voice-row');
+  if (row) row.hidden = !(st === 'on' || st === 'muted');
+  const mb = $('#b-voice-mute');
+  if (mb) mb.textContent = st === 'muted' ? 'افتح المايك' : 'اقفل المايك';
+}
+function setMuted(m) {
+  if (!voice.on) return;
+  voice.muted = !!m;
+  (voice.stream ? voice.stream.getAudioTracks() : []).forEach((tr) => { tr.enabled = !voice.muted; });
+  voice.state = voice.muted ? 'muted' : 'on';
+  voiceSend({ kind: 'mute', from: me.id, to: '*', muted: voice.muted });
+  renderVoiceBtn();
+  paintVoice();
+  coach(voice.muted ? 'المايك مقفول' : 'المايك شغال',
+    voice.muted ? 'محدش على الطاولة بيسمعك لحد ما تفتحه تاني.' : 'اللي على الطاولة بيسمعوك دلوقتي.');
+}
+
 function renderVoiceMarks() {
   const btn = $('#b-voice');
   if (btn) btn.classList.toggle('on', voice.on);   /* the icon is an SVG in the page, never text */
@@ -1280,10 +1470,14 @@ async function voiceJoin() {
   } catch (e) {
     btn.classList.remove('busy');
     const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    voice.state = denied ? 'denied' : 'off';
+    renderVoiceBtn();
     say('فويس', denied ? 'المتصفح رفض المايك. افتح إذن المايك من إعدادات الموقع وجرب تاني.' : 'مش لاقي مايك شغال.', 9000);
     return;
   }
   voice.stream = stream;
+  voiceMeter(me.id, stream);
+  startVoiceLoop();
   const token = (await sb.auth.getSession()).data.session;
   try { sb.realtime.setAuth(token ? token.access_token : null); } catch (e) {}
   const ch = sb.channel('poker-voice:' + tableId, { config: { private: true, broadcast: { self: false } } });
@@ -1291,9 +1485,11 @@ async function voiceJoin() {
   ch.subscribe((status) => {
     if (status === 'SUBSCRIBED') {
       voice.on = true;
+      voice.state = voice.muted ? 'muted' : 'on';
       btn.classList.remove('busy');
+      renderVoiceBtn();
       renderVoiceMarks();
-      voiceSend({ kind: 'hello', from: me.id, to: '*' });
+      voiceSend({ kind: 'hello', from: me.id, to: '*', muted: voice.muted });
       coach('فويس', 'الفويس شغال. اللي على الطاولة هيسمعوك.');
     } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
       btn.classList.remove('busy');
@@ -1306,7 +1502,7 @@ async function voiceJoin() {
     if (!voice.on || !S) return;
     const humans = (S.seats || []).filter((x) => x.user_id && !x.is_bot && x.user_id !== me.id);
     const missing = humans.some((x) => !voice.peers.has(x.user_id) || voice.peers.get(x.user_id).connectionState === 'failed');
-    if (missing) voiceSend({ kind: 'hello', to: '*', from: me.id });
+    if (missing) voiceSend({ kind: 'hello', to: '*', from: me.id, muted: voice.muted });
     humans.forEach((x) => voiceMaybeOffer(x.user_id));
   }, 5000);
 }
@@ -1316,11 +1512,23 @@ function voiceLeave() {
   voice.peers.clear();
   if (voice.stream) { voice.stream.getTracks().forEach((t) => t.stop()); voice.stream = null; }
   voice.on = false;
+  voice.state = 'off';
+  voice.muted = false;
   if (voice.tick) { clearInterval(voice.tick); voice.tick = null; }
   voice.here.clear();
+  voice.mutedPeers.clear();
+  voice.level.clear();
+  voice.meters.clear();
   renderVoiceMarks();
+  renderVoiceBtn();
+  paintVoice();
 }
-$('#b-voice').addEventListener('click', () => { if (voice.on) { voiceLeave(); coach('فويس', 'قفلت الفويس.'); } else voiceJoin(); });
+$('#b-voice').addEventListener('click', () => {
+  if (!voice.on) { voiceJoin(); return; }
+  setMuted(!voice.muted);
+});
+$('#b-voice-mute').addEventListener('click', () => { if (voice.on) setMuted(!voice.muted); else voiceJoin(); });
+$('#b-voice-leave').addEventListener('click', () => { voiceLeave(); coach('فويس', 'قفلت الفويس.'); });
 
 
 let botTimer = null;

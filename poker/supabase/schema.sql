@@ -1227,7 +1227,8 @@ declare
   v_uid uuid := auth.uid();
   v_h public.poker_hands;
   v_hs public.poker_hand_seats;
-  v_wait int; v_act text;
+  v_wait int; v_act text; v_last text; v_bot boolean := false; v_via text := 'brain';
+  v_seq0 bigint; v_live int; v_next int;
 begin
   if v_uid is null then raise exception 'not signed in'; end if;
   if not public.poker_is_seated(p_table_id) then raise exception 'not seated at this table'; end if;
@@ -1243,6 +1244,71 @@ begin
   /* The clock running out must not cost a player chips he was never asked for: with
      nothing to call it checks, and only a bet or a raise in front of him is folded. */
   v_act := case when greatest(0, v_h.current_bet - v_hs.bet) > 0 then 'fold' else 'check' end;
+
+  /* A bot seat has no user id, so acting as it (below) would raise "not seated" and
+     leave the table frozen on a turn nobody can take. Run the brain instead, and if
+     it does not move - it can decline - apply the clock's own check or fold to that
+     seat through the same apply function a human move uses. */
+  if v_hs.user_id is null then
+    /* the log's high-water mark before the brain runs: a row past it is a move the
+       brain actually made, where the newest row on its own may be an older action */
+    select coalesce(max(seq), 0) into v_seq0 from public.poker_actions where hand_id = v_h.id;
+    begin
+      perform public.poker_bot_act(p_table_id);
+      v_bot := true;
+    exception when others then v_bot := false;
+    end;
+    select a.action into v_last from public.poker_actions a
+     where a.hand_id = v_h.id and a.seq = (select max(seq) from public.poker_actions where hand_id = v_h.id);
+    if not v_bot or not exists (select 1 from public.poker_actions a
+                                 where a.hand_id = v_h.id and a.seat = v_hs.seat and a.seq > v_seq0) then
+      if v_hs.all_in or v_hs.folded or v_hs.stack <= 0 then
+        /* There is nothing left for this seat to decide, so the clock must move on
+           rather than sit on it: hand it to the next live seat, or end the hand when
+           that seat is the last one standing. */
+        select count(*) into v_live from public.poker_hand_seats
+          where hand_id = v_h.id and not folded and not all_in and stack > 0;
+        if v_live <= 1 then
+          perform public.poker_finish_by_fold(v_h.id);
+          v_via := 'finished';
+        else
+          select s.seat into v_next from public.poker_hand_seats s
+            where s.hand_id = v_h.id and s.seat <> v_hs.seat
+              and not s.folded and not s.all_in and s.stack > 0
+            order by s.seat limit 1;
+          update public.poker_hands set turn_seat = v_next, turn_since = now() where id = v_h.id;
+          perform public.poker_run_bots(p_table_id);
+          v_via := 'advanced';
+        end if;
+      else
+        begin
+          perform public.poker_apply_action(p_table_id, v_hs.seat, v_act, null);
+          select a.action into v_last from public.poker_actions a
+           where a.hand_id = v_h.id and a.seq = (select max(seq) from public.poker_actions where hand_id = v_h.id);
+          v_via := 'clock';
+        exception when others then
+          /* the seat can act but the move did not land: drop it so the humans behind
+             it are never stuck waiting on a bot that cannot play */
+          begin
+            perform public.poker_drop_seat(p_table_id, v_hs.seat);
+            v_via := 'dropped';
+          exception when others then v_via := 'stuck';
+          end;
+        end;
+      end if;
+    end if;
+    /* only a row written by this call is the clock's own move: never relabel an
+       older action as automatic */
+    if exists (select 1 from public.poker_actions a
+                where a.hand_id = v_h.id and a.seq > v_seq0) then
+      update public.poker_actions set auto = true
+       where hand_id = v_h.id and seq = (select max(seq) from public.poker_actions where hand_id = v_h.id);
+    end if;
+    return jsonb_build_object('folded', coalesce(v_last, '') = 'fold',
+                              'action', case when v_via in ('finished', 'advanced', 'dropped', 'stuck')
+                                             then v_via else v_last end,
+                              'seat', v_hs.seat, 'waited', v_wait, 'bot', true, 'via', v_via);
+  end if;
 
   update public.poker_seats set away_since = now()
    where table_id = p_table_id and user_id = v_hs.user_id;
