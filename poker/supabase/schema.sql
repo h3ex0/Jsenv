@@ -329,6 +329,15 @@ begin
   return jsonb_build_object('score', best, 'five', to_jsonb(best_cards));
 end $$;
 
+-- Realtime: an UPDATE row carries only the primary key unless the table says
+-- otherwise, and a subscription filtered on table_id cannot match that, so the
+-- hand's own updates (pot, whose turn, the street) never reached the page.
+alter table public.poker_hands      replica identity full;
+alter table public.poker_seats      replica identity full;
+alter table public.poker_chat       replica identity full;
+alter table public.poker_hand_seats replica identity full;
+alter table public.poker_actions    replica identity full;
+
 -- ---------------------------------------------------------------- RLS
 alter table public.poker_profiles    enable row level security;
 alter table public.poker_tables      enable row level security;
@@ -803,6 +812,8 @@ begin
     perform public.poker_runout(v_hand_id);
     return jsonb_build_object('hand_id', v_hand_id, 'hand_no', v_hand_no, 'finished', true);
   end if;
+  perform public.poker_run_bots(p_table_id);
+  select turn_seat into v_turn from public.poker_hands where id = v_hand_id;
   return jsonb_build_object('hand_id', v_hand_id, 'hand_no', v_hand_no, 'turn_seat', v_turn);
 end $$;
 
@@ -901,6 +912,7 @@ begin
   select count(*) into v_live from public.poker_hand_seats where hand_id = v_h.id and not folded;
   if v_live = 1 then
     perform public.poker_finish_by_fold(v_h.id);
+    perform public.poker_run_bots(p_table_id);
     return jsonb_build_object('hand_id', v_h.id, 'finished', true);
   end if;
 
@@ -950,9 +962,39 @@ begin
     where hand_id = v_h.id and not folded and not all_in and stack > 0;
   if v_actors < 2 then
     perform public.poker_runout(v_h.id);
+    perform public.poker_run_bots(p_table_id);
     return jsonb_build_object('hand_id', v_h.id, 'finished', true);
   end if;
+  perform public.poker_run_bots(p_table_id);
   return jsonb_build_object('hand_id', v_h.id, 'turn_seat', v_next, 'street', v_street);
+end $$;
+
+-- Bots act on the database's own clock, not a browser's: after any action (and at
+-- the start of a hand) the turn is handed on until it reaches a human. The flag in
+-- the session stops the chain from re-entering itself, because a bot move goes
+-- through poker_apply_action exactly like a human's.
+create or replace function public.poker_run_bots(p_table_id uuid) returns int
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_i int := 0; v_h public.poker_hands; v_bot int;
+begin
+  if coalesce(current_setting('poker.bot_chain', true), '') = '1' then return 0; end if;
+  perform set_config('poker.bot_chain', '1', true);
+  loop
+    v_i := v_i + 1;
+    exit when v_i > 40;
+    select * into v_h from public.poker_hands where table_id = p_table_id and finished_at is null;
+    exit when not found;
+    exit when v_h.turn_seat is null;
+    select seat into v_bot from public.poker_seats
+     where table_id = p_table_id and seat = v_h.turn_seat and is_bot;
+    exit when v_bot is null;
+    begin
+      perform public.poker_bot_act(p_table_id);
+    exception when others then exit;
+    end;
+  end loop;
+  perform set_config('poker.bot_chain', '', true);
+  return v_i - 1;
 end $$;
 
 -- One place applies an action, so a human move and a bot move cannot drift apart.

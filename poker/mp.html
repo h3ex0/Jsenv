@@ -36,6 +36,8 @@
   .show-row .nm { flex: 1; font-size: 13px; }
   .show-row .five { display: flex; gap: 3px; direction: ltr; }
   .seat.empty { opacity: .35; }
+  #b-voice, #b-chat { display: inline-flex; align-items: center; justify-content: center; }
+  #b-voice svg, #b-chat svg { display: block; }
   #b-voice { width: 34px; height: 30px; border-radius: 8px; border: 1px solid #263a2f;
              background: #0f1c16; color: var(--ink); font-size: 15px; padding: 0; }
   #b-voice.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
@@ -120,8 +122,8 @@
   <header id="top" dir="ltr">
     <a id="hub" href="index.html" aria-label="Back">‹</a>
     <div id="top-mid"><b id="t-blinds">10 / 20</b><span id="t-name" dir="rtl">طاولة</span><span class="code" id="t-code"></span></div>
-    <button id="b-voice" type="button" aria-label="فويس" title="فويس">🎤</button>
-    <button id="b-chat" type="button" aria-label="شات" title="شات">💬<span class="nb" id="chat-badge" hidden>0</span></button>
+    <button id="b-voice" type="button" aria-label="فويس" title="فويس"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 17v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button id="b-chat" type="button" aria-label="شات" title="شات"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="nb" id="chat-badge" hidden>0</span></button>
     <button id="b-share" type="button" dir="rtl">دعوة</button>
     <button id="b-menu" type="button" aria-label="Settings">☰</button>
   </header>
@@ -312,7 +314,7 @@
   </div>
 
 </div>
-<script src="js/supabase-config.js?v=8"></script>
-<script type="module" src="js/mp.js?v=8"></script>
+<script src="js/supabase-config.js?v=9"></script>
+<script type="module" src="js/mp.js?v=9"></script>
 </body>
 </html>

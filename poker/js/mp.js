@@ -336,27 +336,41 @@ async function openTable(id) {
   sb.rpc('poker_sit_in', { p_table_id: tableId });
   subscribe();
   if (pollTimer) clearInterval(pollTimer);
-  pollTimer = setInterval(refresh, 3000);
+  pollTimer = setInterval(refresh, 5000);   /* replaced by subscribe() once the socket reports in */
 }
 
 function subscribe() {
   if (channel) sb.removeChannel(channel);
+  /* Every move writes the hand row, so this one filtered listener carries the action,
+     the street, the pot, the turn and the finished hand. The two unfiltered ones
+     used to wake this client for every table in the project. */
   channel = sb.channel('poker-' + tableId)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_hands', filter: 'table_id=eq.' + tableId }, scheduleRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_seats', filter: 'table_id=eq.' + tableId }, scheduleRefresh)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_hand_seats' }, scheduleRefresh)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_actions' }, scheduleRefresh)
     .on('postgres_changes', { event: 'insert', schema: 'public', table: 'poker_chat', filter: 'table_id=eq.' + tableId }, scheduleRefresh)
-    .subscribe();
+    .subscribe((st) => {
+      /* the socket is the fast path; the timer is only the safety net, and it drops
+         back to 2s the moment the socket is unhealthy, so a dropped connection can
+         never leave the table waiting on the 5s safety net */
+      const healthy = st === 'SUBSCRIBED';
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      pollTimer = setInterval(refresh, healthy ? 5000 : 2000);
+      if (healthy) refresh();
+    });
 }
 function scheduleRefresh() {
   if (refreshTimer) return;
-  refreshTimer = setTimeout(() => { refreshTimer = null; refresh(); }, 150);
+  refreshTimer = setTimeout(() => { refreshTimer = null; refresh(); }, 60);
 }
 
+let refreshSeq = 0, refreshApplied = 0;
 async function refresh() {
   if (!tableId || !sb) return;
+  const mySeq = ++refreshSeq;
   const { data, error } = await sb.rpc('poker_state', { p_table_id: tableId });
+  /* two refreshes can be in flight (the socket and the fallback poll); an older
+     answer must not paint over a newer one */
+  if (mySeq < refreshApplied) return;
   if (error) {
     if (/no such table/i.test(error.message)) {
       const e = $('#lobby-err');
@@ -374,6 +388,7 @@ async function refresh() {
     say('مشكلة', arErr(error.message));
     return;
   }
+  refreshApplied = mySeq;
   S = data;
   render();
   maybeTimeout();
@@ -981,12 +996,17 @@ async function voiceSignal(p) {
 }
 function renderVoiceMarks() {
   const btn = $('#b-voice');
-  if (btn) { btn.classList.toggle('on', voice.on); btn.textContent = voice.on ? '🎙️' : '🎤'; }
+  if (btn) btn.classList.toggle('on', voice.on);   /* the icon is an SVG in the page, never text */
   document.querySelectorAll('#seats .talk').forEach((e) => e.remove());
   (S && S.seats || []).forEach((x) => {
     if (!x.user_id || !voice.here.has(x.user_id)) return;
     const el = document.querySelector('#seats .seat[data-seat="' + x.seat + '"]');
-    if (el) { const d = document.createElement('span'); d.className = 'talk'; d.textContent = '🔊'; el.appendChild(d); }
+    if (el) {
+      const d = document.createElement('span');
+      d.className = 'talk';
+      d.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8a5 5 0 0 1 0 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+      el.appendChild(d);
+    }
   });
 }
 async function voiceJoin() {
@@ -1059,7 +1079,7 @@ function maybeBot() {
     botTimer = null;
     const r = await sb.rpc('poker_bot_act', { p_table_id: tableId });
     if (!r.error) refresh();
-  }, 800);
+  }, 250);
 }
 
 let kickSeat = null;
