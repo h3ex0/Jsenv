@@ -198,6 +198,7 @@ async function start(user) {
   hideSheet('sheet-auth');
   await loadProfile();
   showSheet('sheet-lobby');
+  subscribeLobby();
   await loadLobby();
   const code = new URLSearchParams(location.search).get('code');
   if (code && !tableId) { joinByCode(code); return; }
@@ -217,6 +218,25 @@ async function loadProfile() {
   /* the name the database keeps is the one to show - for a guest it hands out its own */
   const r = await sb.rpc('poker_set_name', { p_name: wanted });
   $('#lobby-name').value = (r.data && typeof r.data === 'string') ? r.data : wanted;
+}
+
+let lobbyChannel = null, lobbyTimer = null;
+function scheduleLobby() {
+  if (lobbyTimer) return;
+  lobbyTimer = setTimeout(() => { lobbyTimer = null; loadLobby(); }, 120);
+}
+/* The lobby list was a one-shot select, so a table made or deleted by someone else
+   never showed up until a reload. It now follows the tables table itself. */
+function subscribeLobby() {
+  if (lobbyChannel) return;
+  lobbyChannel = sb.channel('poker-lobby')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_tables' }, scheduleLobby)
+    .subscribe();
+}
+function unsubscribeLobby() {
+  if (!lobbyChannel) return;
+  sb.removeChannel(lobbyChannel);
+  lobbyChannel = null;
 }
 
 async function loadLobby() {
@@ -306,6 +326,7 @@ $('#b-save-name').addEventListener('click', async () => {
   if (!error) coach('الطاولة', 'اسمك اتسجل: ' + name);
 });
 
+$('#b-refresh-tables').addEventListener('click', async () => { await loadLobby(); coach('الطاولات', 'اتحدثت.'); });
 $('#b-create').addEventListener('click', () => { hideSheet('sheet-lobby'); showSheet('sheet-create'); });
 $('#b-create-go').addEventListener('click', async () => {
   const name = ($('#c-name').value || '').trim() || 'طاولة';
@@ -350,6 +371,7 @@ function subscribe() {
   channel = sb.channel('poker-' + tableId)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_hands', filter: 'table_id=eq.' + tableId }, scheduleRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_seats', filter: 'table_id=eq.' + tableId }, scheduleRefresh)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_tables', filter: 'id=eq.' + tableId }, scheduleRefresh)
     .on('postgres_changes', { event: 'insert', schema: 'public', table: 'poker_chat', filter: 'table_id=eq.' + tableId }, scheduleRefresh)
     .subscribe((st) => {
       /* the socket is the fast path; the timer is only the safety net, and it drops
@@ -1118,6 +1140,12 @@ function renderLobbyPlayers() {
   if (addRow) addRow.hidden = !S.you.is_owner;
   const delBtn = $('#b-delete');
   if (delBtn) delBtn.hidden = !S.you.is_owner;
+  const nameRow = $('#table-name-row');
+  if (nameRow) {
+    nameRow.hidden = !S.you.is_owner;
+    const inp = $('#table-name-in');
+    if (inp && document.activeElement !== inp) inp.value = S.table.name || '';
+  }
   (S.seats || []).filter((x) => x.user_id || x.is_bot).forEach((x) => {
     const row = document.createElement('div');
     row.className = 'trow';
@@ -1125,6 +1153,14 @@ function renderLobbyPlayers() {
     nm.textContent = x.name + (x.seat === S.you.seat ? ' (أنت)' : '');
     nm.dir = 'rtl';
     row.appendChild(nm);
+    if (x.seat === S.you.seat || S.you.is_owner) {
+      const ren = document.createElement('button');
+      ren.type = 'button';
+      ren.textContent = '✎';
+      ren.setAttribute('aria-label', 'غيّر اسم ' + x.name);
+      ren.addEventListener('click', () => askRename(x.seat, x.name));
+      row.appendChild(ren);
+    }
     if (x.is_bot && S.you.is_owner) {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1164,3 +1200,33 @@ $('#b-delete-go').addEventListener('click', async () => {
   coach('الطاولة', 'الطاولة اتقفلت.');
 });
 $('#b-menu').addEventListener('click', () => { renderLobbyPlayers(); showSheet('sheet-lobby'); });
+
+/* ---------- renaming ---------- */
+let renameSeat = null;
+function askRename(seat, name) {
+  renameSeat = seat;
+  $('#rename-who').textContent = 'الكرسي: ' + (name || 'لاعب');
+  $('#rename-in').value = name || '';
+  err('rename-err', '');
+  hideSheet('sheet-lobby');
+  showSheet('sheet-rename');
+  setTimeout(() => { const i = $('#rename-in'); if (i) { i.focus(); i.select(); } }, 60);
+}
+$('#b-rename-go').addEventListener('click', async () => {
+  const name = ($('#rename-in').value || '').trim();
+  if (!name) return err('rename-err', 'اكتب اسم.');
+  const { error } = await sb.rpc('poker_rename_seat', { p_table_id: tableId, p_seat: renameSeat, p_name: name });
+  if (error) return err('rename-err', arErr(error.message));
+  hideSheet('sheet-rename');
+  await refresh();
+  renderLobbyPlayers();
+  coach('الاسم', 'الاسم اتغير.');
+});
+$('#b-rename-table').addEventListener('click', async () => {
+  const name = ($('#table-name-in').value || '').trim();
+  if (!name) return say('الاسم', 'اكتب اسم للطاولة.', 4000);
+  const { error } = await sb.rpc('poker_rename_table', { p_table_id: tableId, p_name: name });
+  if (error) return say('الاسم', arErr(error.message), 6000);
+  await refresh();
+  coach('الطاولة', 'اسم الطاولة اتغير.');
+});

@@ -254,6 +254,10 @@
       <div class="field" style="margin-top:14px"><label for="join-code">كود طاولة صاحبك</label>
         <input id="join-code" dir="ltr" maxlength="6" placeholder="ABC123" style="text-transform:uppercase"></div>
       <button type="button" id="b-join" class="wide">ادخل بالكود</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px">
+        <span class="fine" dir="rtl">طاولاتك</span>
+        <button type="button" id="b-refresh-tables" class="x" style="width:auto;padding:0 10px;height:26px;font-size:12px" aria-label="تحديث">تحديث</button>
+      </div>
       <div id="my-tables" class="tables"></div>
       <div id="lobby-players" hidden>
         <hr style="border-color:#1d2f26;margin:12px 0">
@@ -268,9 +272,28 @@
           </select>
           <button type="button" id="b-add-bot">أضف بوت</button>
         </div>
+        <div class="field" id="table-name-row" hidden>
+          <label for="table-name-in">اسم الطاولة</label>
+          <div style="display:flex;gap:8px">
+            <input id="table-name-in" maxlength="40" dir="rtl" style="flex:1;min-width:0">
+            <button type="button" id="b-rename-table" style="padding:0 14px;border-radius:10px;border:0;background:var(--gold);color:#1a1206;font-weight:700">احفظ</button>
+          </div>
+        </div>
         <button type="button" id="b-delete" class="wide" hidden>امسح الطاولة</button>
       </div>
       <p class="err" id="lobby-err" hidden></p>
+    </div>
+  </div>
+
+  <div id="sheet-rename" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head"><h2>غيّر الاسم</h2>
+        <button type="button" class="x" data-close="sheet-rename">✕</button></div>
+      <p class="fine" dir="rtl" id="rename-who">—</p>
+      <div class="field"><label for="rename-in">الاسم على الطاولة</label>
+        <input id="rename-in" maxlength="24" dir="rtl" autocomplete="off"></div>
+      <button type="button" id="b-rename-go" class="wide go">احفظ الاسم</button>
+      <p class="err" id="rename-err" hidden></p>
     </div>
   </div>
 
@@ -314,7 +337,7 @@
   </div>
 
 </div>
-<script src="js/supabase-config.js?v=10"></script>
-<script type="module" src="js/mp.js?v=10"></script>
+<script src="js/supabase-config.js?v=11"></script>
+<script type="module" src="js/mp.js?v=11"></script>
 </body>
 </html>

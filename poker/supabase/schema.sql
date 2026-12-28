@@ -127,6 +127,7 @@ create index if not exists poker_chat_table on public.poker_chat (table_id, id d
 alter table public.poker_seats add column if not exists is_bot boolean not null default false;
 alter table public.poker_seats add column if not exists bot_level text;
 alter table public.poker_seats add column if not exists bot_name text;
+alter table public.poker_seats add column if not exists seat_name text;
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'poker_seats_bot_level_check') then
     alter table public.poker_seats add constraint poker_seats_bot_level_check
@@ -332,6 +333,7 @@ end $$;
 -- Realtime: an UPDATE row carries only the primary key unless the table says
 -- otherwise, and a subscription filtered on table_id cannot match that, so the
 -- hand's own updates (pot, whose turn, the street) never reached the page.
+alter table public.poker_tables     replica identity full;
 alter table public.poker_hands      replica identity full;
 alter table public.poker_seats      replica identity full;
 alter table public.poker_chat       replica identity full;
@@ -1042,7 +1044,7 @@ begin
   select seat into v_my_seat from public.poker_seats where table_id = p_table_id and user_id = v_uid;
 
   select coalesce(jsonb_agg(jsonb_build_object('seat', s.seat, 'user_id', s.user_id,
-            'name', coalesce(p.display_name, s.bot_name, 'player'), 'stack', s.stack,
+            'name', coalesce(s.seat_name, p.display_name, s.bot_name, 'player'), 'stack', s.stack,
             'is_bot', s.is_bot, 'away', s.away_since is not null) order by s.seat), '[]'::jsonb)
     into v_seats
     from public.poker_seats s left join public.poker_profiles p on p.user_id = s.user_id
@@ -1052,7 +1054,7 @@ begin
 
   if v_h.id is not null then
     select coalesce(jsonb_agg(jsonb_build_object('seat', hs.seat, 'user_id', hs.user_id,
-             'name', coalesce(p.display_name, bs.bot_name, 'player'), 'stack', hs.stack, 'bet', hs.bet,
+             'name', coalesce(bs.seat_name, p.display_name, bs.bot_name, 'player'), 'stack', hs.stack, 'bet', hs.bet,
              'folded', hs.folded, 'all_in', hs.all_in, 'has_acted', hs.has_acted,
              'last_action', hs.last_action) order by hs.seat), '[]'::jsonb)
       into v_players
@@ -1451,6 +1453,51 @@ begin
   if v_owner is distinct from v_uid then raise exception 'only the table owner can do that'; end if;
   delete from public.poker_tables where id = p_table_id;
   return jsonb_build_object('deleted', true);
+end $$;
+
+-- ---------------------------------------------------------------- renaming
+-- A name belongs to the seat, not to the account: the owner can rename any seat
+-- (a bot's included) and a player can rename the seat he is sitting in. Nobody can
+-- rename a seat they are not sitting in, and nobody but the owner can rename another.
+create or replace function public.poker_rename_seat(p_table_id uuid, p_seat int, p_name text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_name text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  v_owner uuid;
+  v_mine int;
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  if not public.poker_is_seated(p_table_id) then raise exception 'not seated at this table'; end if;
+  if v_name = '' then raise exception 'اكتب اسم.'; end if;
+  if char_length(v_name) > 24 then v_name := left(v_name, 24); end if;
+  select seat into v_mine from public.poker_seats
+   where table_id = p_table_id and user_id = v_uid and not is_bot;
+  v_owner := public.poker_ensure_owner(p_table_id);
+  if v_owner is distinct from v_uid and v_mine is distinct from p_seat then
+    raise exception 'only the table owner can rename another seat';
+  end if;
+  if not exists (select 1 from public.poker_seats where table_id = p_table_id and seat = p_seat) then
+    raise exception 'that seat is empty';
+  end if;
+  update public.poker_seats set seat_name = v_name where table_id = p_table_id and seat = p_seat;
+  return jsonb_build_object('seat', p_seat, 'name', v_name);
+end $$;
+
+create or replace function public.poker_rename_table(p_table_id uuid, p_name text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_name text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+begin
+  if v_uid is null then raise exception 'not signed in'; end if;
+  if public.poker_ensure_owner(p_table_id) is distinct from v_uid then
+    raise exception 'only the table owner can rename the table';
+  end if;
+  if v_name = '' then raise exception 'اكتب اسم.'; end if;
+  if char_length(v_name) > 40 then v_name := left(v_name, 40); end if;
+  update public.poker_tables set name = v_name, last_activity = now() where id = p_table_id;
+  return jsonb_build_object('id', p_table_id, 'name', v_name);
 end $$;
 
 -- ---------------------------------------------------------------- table chat
