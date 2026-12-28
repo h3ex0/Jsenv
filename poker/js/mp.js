@@ -425,8 +425,14 @@ async function refresh() {
 function maybeTimeout() {
   const h = S && S.hand;
   if (!h || h.finished || !h.turn_since) return;
-  if (h.turn_seat === S.you.seat) return;
   const wait = (Date.now() - new Date(h.turn_since).getTime()) / 1000;
+  if (wait >= 74 && h.id !== lastTimeoutHand) {
+    lastTimeoutHand = h.id;
+    const who = (S.seats || []).find((x) => x.seat === h.turn_seat);
+    say('الوقت خلص', (h.turn_seat === S.you.seat ? 'وقتك خلص، اتحسبلك فولد.'
+      : (who ? who.name : 'اللاعب') + ' وقته خلص واتحسبله فولد.'), 6000);
+  }
+  if (h.turn_seat === S.you.seat) return;
   if (wait < 76) return;
   if (Date.now() - lastTimeoutCall < 8000) return;
   lastTimeoutCall = Date.now();
@@ -453,6 +459,7 @@ function backToLobby() {
   if (bar) bar.hidden = true;
   const panel = $('#raise-panel');
   if (panel) panel.hidden = true;
+  stopTimer();
   coach('الطاولة', 'سجّل دخولك وابدأ طاولة.');
   showSheet('sheet-lobby');
   loadLobby();
@@ -636,6 +643,8 @@ function render() {
   renderActions();
   renderLog();
   renderChat();
+  paintTimer();
+  startTimer();
   afterRender(h);
 }
 
@@ -730,6 +739,50 @@ function afterRender(h) {
   }
   lastHandId = h ? h.id : null;
   lastBoardLen = h ? (h.board || []).length : 0;
+}
+
+/* ---------- turn countdown ----------
+   The clock lives on the server: poker_timeout folds whoever's turn it is 75 seconds
+   after poker_hands.turn_since. The page only reads that timestamp, so the number it
+   shows is the number the server will act on, and a refresh cannot restart it. */
+const TURN_LIMIT = 75;
+let timerTick = null, lastTimeoutHand = null;
+function secondsLeft() {
+  const h = S && S.hand;
+  if (!h || h.finished || h.turn_seat === null || h.turn_seat === undefined || !h.turn_since) return null;
+  const elapsed = (Date.now() - new Date(h.turn_since).getTime()) / 1000;
+  return Math.max(0, Math.ceil(TURN_LIMIT - elapsed));
+}
+function paintTimer() {
+  const pill = $('#turn-timer'), n = $('#tt-n');
+  const left = secondsLeft();
+  const mineTurn = !!(S && S.hand && S.you && S.hand.turn_seat === S.you.seat);
+  if (pill && n) {
+    if (left === null) { pill.hidden = true; }
+    else {
+      pill.hidden = false;
+      n.textContent = String(left);
+      pill.classList.toggle('low', left <= 10);
+      pill.title = mineTurn ? 'وقتك' : 'وقت اللاعب';
+    }
+  }
+  document.querySelectorAll('#seats .seat .tt').forEach((e) => e.remove());
+  const h = S && S.hand;
+  if (h && !h.finished && h.turn_seat !== null && left !== null) {
+    const seatEl = document.querySelector('#seats .seat[data-seat="' + h.turn_seat + '"]');
+    if (seatEl) {
+      const d = document.createElement('span');
+      d.className = 'tt';
+      d.textContent = String(left);
+      seatEl.appendChild(d);
+    }
+  }
+}
+function startTimer() { if (!timerTick) timerTick = setInterval(paintTimer, 500); }
+function stopTimer() {
+  if (timerTick) { clearInterval(timerTick); timerTick = null; }
+  const pill = $('#turn-timer');
+  if (pill) pill.hidden = true;
 }
 
 function renderStatus() {
@@ -903,24 +956,65 @@ async function act(action, amount) {
   refresh();
 }
 
+let raiseMin = 0, raiseMax = 0;
+/* The chip number on its own says nothing to a player who is learning. The raise is
+   also shown as a share of the pot, which is the number that means something: a raise
+   to 60 when the pot is 40 is 40 chips into a 40 pot, so 100% of the pot. */
+function raisePct() {
+  const h = S && S.hand;
+  if (!h || h.pot <= 0) return '';
+  const add = raiseTo - h.current_bet;
+  const ratio = add / h.pot;
+  /* a normal raise reads as a percentage of the pot; a shove would read as 4950%,
+     so anything past three pots reads as a multiple instead */
+  if (ratio >= 3) return '×' + (Math.round(ratio * 10) / 10) + ' البوت';
+  return Math.round(ratio * 100) + '% من البوت';
+}
+function paintRaise() {
+  const amt = $('#rp-amount');
+  if (amt && document.activeElement !== amt) amt.value = num(raiseTo);
+  const pct = $('#rp-pct');
+  if (pct) pct.textContent = raisePct();
+  const slider = $('#rp-slider');
+  if (slider && String(slider.value) !== String(raiseTo)) slider.value = String(raiseTo);
+}
+function clampRaise(v) {
+  if (!isFinite(v)) return raiseMin;
+  return Math.max(raiseMin, Math.min(raiseMax, Math.round(v)));
+}
 function openRaise() {
   if (!S || !S.hand) return;
   const h = S.hand, mine = findMe(h);
-  const maxTo = mine.bet + mine.stack;
-  const minTo = Math.min(maxTo, Math.max(h.current_bet + h.min_raise, mine.bet + 1));
-  raiseTo = minTo;
+  raiseMax = mine.bet + mine.stack;
+  raiseMin = Math.min(raiseMax, Math.max(h.current_bet + h.min_raise, mine.bet + 1));
+  raiseTo = raiseMin;
   const slider = $('#rp-slider');
-  slider.min = String(minTo);
-  slider.max = String(maxTo);
+  slider.min = String(raiseMin);
+  slider.max = String(raiseMax);
   slider.step = '1';
-  slider.value = String(minTo);
-  $('#rp-amount').textContent = num(raiseTo);
-  $('#rp-hint').textContent = 'من ' + num(minTo) + ' لـ ' + num(maxTo);
+  slider.value = String(raiseMin);
+  $('#rp-hint').textContent = 'من ' + num(raiseMin) + ' لـ ' + num(raiseMax);
+  paintRaise();
   $('#raise-panel').hidden = false;
 }
 $('#rp-slider').addEventListener('input', (e) => {
   raiseTo = +e.target.value;
-  $('#rp-amount').textContent = num(raiseTo);
+  paintRaise();
+});
+/* the same amount, typed. It follows the slider and the slider follows it. */
+$('#rp-amount').addEventListener('input', (e) => {
+  const digits = (e.target.value || '').replace(/[^0-9]/g, '');
+  if (digits !== e.target.value) e.target.value = digits;
+  if (!digits) return;                       /* let him clear it while typing */
+  raiseTo = clampRaise(+digits);
+  const pct = $('#rp-pct');
+  if (pct) pct.textContent = raisePct();
+  const slider = $('#rp-slider');
+  if (slider) slider.value = String(raiseTo);
+});
+$('#rp-amount').addEventListener('blur', () => {
+  raiseTo = clampRaise(+($('#rp-amount').value || 0));
+  paintRaise();
 });
 document.querySelectorAll('#raise-panel [data-preset]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -933,8 +1027,7 @@ document.querySelectorAll('#raise-panel [data-preset]').forEach((btn) => {
     if (preset === 'pot') v = h.current_bet + h.pot;
     if (preset === 'allin') v = maxTo;
     raiseTo = Math.max(minTo, Math.min(maxTo, v));
-    $('#rp-slider').value = String(raiseTo);
-    $('#rp-amount').textContent = num(raiseTo);
+    paintRaise();
   });
 });
 $('#rp-cancel').addEventListener('click', () => { $('#raise-panel').hidden = true; });
