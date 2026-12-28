@@ -832,8 +832,21 @@ function liftHero() {
   if (lift > 0) el.style.bottom = ((parseFloat(getComputedStyle(el).bottom) || 0) + lift) + 'px';
 }
 
+let lastSitIn = 0;
+/* If the server still has me marked away while this page is open and polling, clear it:
+   a timeout or a closed tab must never leave me unable to be dealt in. */
+function selfSitIn() {
+  if (!S || !S.you || !tableId) return;
+  const mine = (S.seats || []).find((x) => x.seat === S.you.seat);
+  if (!mine || !mine.away) return;
+  if (Date.now() - lastSitIn < 8000) return;
+  lastSitIn = Date.now();
+  sb.rpc('poker_sit_in', { p_table_id: tableId });
+}
+
 function afterRender(h) {
   renderVoiceMarks();     /* the seat ring is rebuilt on every refresh */
+  selfSitIn();
   /* chips fly for a new action that put money in, once per action */
   const acts = (h && h.actions) || [];
   const lastAct = acts.length ? acts[acts.length - 1] : null;
@@ -936,6 +949,9 @@ function renderStatus() {
   const iOwn = !!S.you.is_owner;
   const funded = (S.seats || []).filter((s) => taken(s) && s.stack > 0 && !s.away).length;
   const broke = (S.seats || []).filter((s) => taken(s) && s.stack === 0).map((s) => s.name);
+  /* an away seat and a broke seat both stop the deal, and they are not the same thing:
+     saying "his chips ran out" about a player who is merely away is a lie on screen */
+  const awayNames = (S.seats || []).filter((s) => taken(s) && s.away).map((s) => s.name);
   const ng = $('#b-newgame');
   if (ng) ng.hidden = !iOwn || !!(h && !h.finished);
   const rb = $('#b-rebuy');
@@ -947,14 +963,19 @@ function renderStatus() {
     const seated = (S.seats || []).filter((s) => taken(s)).length;
     box.hidden = false;
     let line = seated < 2 ? 'مستنيين لاعب تاني. ابعت الدعوة لصاحبك.' : 'الطاولة جاهزة.';
-    if (seated >= 2 && funded < 2) line = (broke.join(' و') || 'لاعب') + ' خلص شيبسه. لازم يشتري عشان نكمل.';
+    if (seated >= 2 && funded < 2) {
+      line = awayNames.length
+        ? (awayNames.join(' و') + ' غايب عن الطاولة، مش هيتوزعله لحد ما يرجع.')
+        : (broke.join(' و') || 'لاعب') + ' خلص شيبسه. لازم يشتري عشان نكمل.';
+    }
     if (!iOwn) line = 'صاحب الطاولة ' + ownerName + ' هو اللي بيبدأ الإيد.';
     $('#wait-text').textContent = line;
     const startBtn = $('#b-start');
     startBtn.hidden = seated < 2 || !iOwn;
     startBtn.textContent = 'ابدأ إيد';
     statusCoach('الطاولة', seated < 2 ? 'مستنيين لاعب تاني عشان نبدأ.'
-      : (funded < 2 ? (broke.join(' و') || 'لاعب') + ' خلص شيبسه، مستنيينه يشتري.'
+      : (funded < 2 ? (awayNames.length ? awayNames.join(' و') + ' غايب، مستنيينه يرجع.'
+                                        : (broke.join(' و') || 'لاعب') + ' خلص شيبسه، مستنيينه يشتري.')
       : (iOwn ? 'اضغط ابدأ إيد.' : 'صاحب الطاولة ' + ownerName + ' بيبدأ الإيد.')));
     return;
   }

@@ -1310,8 +1310,10 @@ begin
                               'seat', v_hs.seat, 'waited', v_wait, 'bot', true, 'via', v_via);
   end if;
 
-  update public.poker_seats set away_since = now()
-   where table_id = p_table_id and user_id = v_hs.user_id;
+  /* A timeout costs the hand and nothing else. Marking the seat away here used to
+     take the player out of every following hand - their page was still open, but the
+     table stopped dealing to them and looked broken. The seat, the chips and the next
+     hand all stay; only the hand on the clock is lost. */
   perform public.poker_ensure_owner(p_table_id);
 
   perform set_config('request.jwt.claim.sub', v_hs.user_id::text, true);
