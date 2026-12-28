@@ -36,6 +36,16 @@
   .show-row .nm { flex: 1; font-size: 13px; }
   .show-row .five { display: flex; gap: 3px; direction: ltr; }
   .seat.empty { opacity: .35; }
+  #b-voice { width: 34px; height: 30px; border-radius: 8px; border: 1px solid #263a2f;
+             background: #0f1c16; color: var(--ink); font-size: 15px; padding: 0; }
+  #b-voice.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+  .seat .talk { position: absolute; bottom: -4px; left: -4px; font-size: 12px; }
+  .botrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .botrow select { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid #263a2f;
+                   background: #0f1c16; color: var(--ink); font-family: inherit; font-size: 13px; }
+  .botrow button { padding: 8px 12px; border-radius: 8px; border: 0; background: var(--gold);
+                   color: #1a1206; font-weight: 700; font-size: 13px; }
+  #b-delete { background: #7a1f1f; color: #fff; border: 1px solid #c05050; }
   .seat .kick { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%;
                 background: #7a1f1f; color: #fff; border: 1px solid #c05050; font-size: 13px; line-height: 1;
                 padding: 0; z-index: 6; }
@@ -86,6 +96,7 @@
   <header id="top" dir="ltr">
     <a id="hub" href="index.html" aria-label="Back">‹</a>
     <div id="top-mid"><b id="t-blinds">10 / 20</b><span id="t-name" dir="rtl">طاولة</span><span class="code" id="t-code"></span></div>
+    <button id="b-voice" type="button" aria-label="فويس" title="فويس">🎤</button>
     <button id="b-share" type="button" dir="rtl">دعوة</button>
     <button id="b-menu" type="button" aria-label="Settings">☰</button>
   </header>
@@ -207,8 +218,29 @@
         <hr style="border-color:#1d2f26;margin:12px 0">
         <p class="fine" dir="rtl" style="margin-bottom:6px">اللاعبين على الطاولة</p>
         <div id="lobby-players-list"></div>
+        <div id="bot-add" class="botrow" hidden>
+          <select id="bot-level">
+            <option value="easy">بوت إيزي</option>
+            <option value="medium" selected>بوت ميديوم</option>
+            <option value="hard">بوت هارد</option>
+            <option value="extreme">بوت إكستريم</option>
+          </select>
+          <button type="button" id="b-add-bot">أضف بوت</button>
+        </div>
+        <button type="button" id="b-delete" class="wide" hidden>امسح الطاولة</button>
       </div>
       <p class="err" id="lobby-err" hidden></p>
+    </div>
+  </div>
+
+  <div id="sheet-del" class="sheet" hidden>
+    <div class="sheet-in">
+      <div class="sheet-head"><h2>امسح الطاولة</h2>
+        <button type="button" class="x" data-close="sheet-del">✕</button></div>
+      <p class="fine" dir="rtl">الطاولة هتتقفل واللي فيها هيتطرد. مش هينفع ترجع.</p>
+      <button type="button" id="b-delete-go" class="wide go">امسحها</button>
+      <button type="button" class="wide ghost" data-close="sheet-del">بلاش</button>
+      <p class="err" id="del-err" hidden></p>
     </div>
   </div>
 
@@ -241,7 +273,7 @@
   </div>
 
 </div>
-<script src="js/supabase-config.js?v=6"></script>
-<script type="module" src="js/mp.js?v=6"></script>
+<script src="js/supabase-config.js?v=7"></script>
+<script type="module" src="js/mp.js?v=7"></script>
 </body>
 </html>

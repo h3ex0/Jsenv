@@ -313,6 +313,13 @@ async function refresh() {
   if (!tableId || !sb) return;
   const { data, error } = await sb.rpc('poker_state', { p_table_id: tableId });
   if (error) {
+    if (/no such table/i.test(error.message)) {
+      const e = $('#lobby-err');
+      if (e) { e.hidden = false; e.textContent = 'الطاولة دي اتقفلت. ممكن تعمل طاولة جديدة أو تدخل بكود تاني.'; }
+      voiceLeave();
+      backToLobby();
+      return;
+    }
     if (/not seated/i.test(error.message)) {
       const e = $('#lobby-err');
       if (e) { e.hidden = false; e.textContent = 'مبقيتش على الطاولة دي. ممكن تدخل بكود تاني.'; }
@@ -325,6 +332,7 @@ async function refresh() {
   S = data;
   render();
   maybeTimeout();
+  maybeBot();
 }
 
 /* If it is someone else's turn and the server has seen 75 seconds of silence,
@@ -342,6 +350,7 @@ function maybeTimeout() {
 
 function backToLobby() {
   try { localStorage.removeItem('mp.lastTable'); } catch (e) { /* private mode */ }
+  if (voice.on || voice.ch) voiceLeave();
   if (channel) { sb.removeChannel(channel); channel = null; }
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   tableId = null; S = null;
@@ -437,7 +446,8 @@ function render() {
     const isTurn = h && !h.finished && h.turn_seat === i;
     const folded = hp ? hp.folded : false;
     el.className = 'seat' + (maxSeats === 9 ? ' tight' : '') + (folded ? ' folded' : '')
-      + (isTurn ? ' turn' : '') + (i === mySeat ? ' hero' : '') + ((seatRow && seatRow.user_id) ? '' : ' empty');
+      + (isTurn ? ' turn' : '') + (i === mySeat ? ' hero' : '')
+      + ((seatRow && (seatRow.user_id || seatRow.is_bot)) ? '' : ' empty');
     el.style.left = p.x + '%';
     el.style.top = p.y + '%';
     el.dataset.seat = i;
@@ -536,6 +546,7 @@ function render() {
 function findMe(h) { return (h.players || []).find((p) => p.seat === S.you.seat) || { bet: 0, stack: 0, folded: true }; }
 
 function afterRender(h) {
+  renderVoiceMarks();     /* the seat ring is rebuilt on every refresh */
   const wb = $('#waitbox');
   if (wb) wb.classList.toggle('done', !!(h && h.finished));
   if (h && h.finished && !(h.results && h.results.by_fold) && h.id !== lastFlyHand) {
@@ -768,6 +779,160 @@ $('#b-rebuy').addEventListener('click', async () => {
   coach('رجعت', 'خدت شيبس جديدة، هتلاقي نفسك في الإيد الجاية.');
   refresh();
 });
+/* ---------- voice: peer to peer audio, signalled over a private Realtime channel ---------- */
+let voice = { on: false, ch: null, stream: null, peers: new Map(), here: new Set() };
+
+function voiceSend(payload) {
+  if (voice.ch) voice.ch.send({ type: 'broadcast', event: 'sig', payload: payload });
+}
+function seatOf(uid) {
+  return (S && S.seats || []).find((x) => x.user_id === uid) || null;
+}
+function voicePeer(uid) {
+  let pc = voice.peers.get(uid);
+  if (pc) return pc;
+  pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  if (voice.stream) voice.stream.getTracks().forEach((t) => pc.addTrack(t, voice.stream));
+  pc.onicecandidate = (e) => { if (e.candidate) voiceSend({ kind: 'ice', to: uid, from: me.id, candidate: e.candidate }); };
+  pc.ontrack = (e) => {
+    const a = new Audio();
+    a.srcObject = e.streams[0];
+    a.autoplay = true;
+    a.setAttribute('playsinline', '');
+    a.play().catch(() => {});
+    voice.here.add(uid);
+    renderVoiceMarks();
+  };
+  voice.peers.set(uid, pc);
+  return pc;
+}
+function voiceMaybeOffer(uid) {
+  if (!voice.on || !uid || me.id >= uid) return;
+  const pc = voice.peers.get(uid);
+  if (pc && (pc.connectionState === 'connected' || pc.connectionState === 'connecting' || pc.connectionState === 'new')) return;
+  voiceOffer(uid);
+}
+async function voiceOffer(uid) {
+  const pc = voicePeer(uid);
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  voiceSend({ kind: 'offer', to: uid, from: me.id, sdp: pc.localDescription });
+}
+async function voiceSignal(p) {
+  if (!p || !p.from || p.from === me.id) return;
+  if (p.to !== me.id && p.to !== '*') return;
+  if (p.kind === 'hello' || p.kind === 'hello-ack') {
+    voice.here.add(p.from);
+    renderVoiceMarks();
+    if (me.id < p.from) voiceMaybeOffer(p.from);
+    else if (p.kind === 'hello') voiceSend({ kind: 'hello-ack', to: p.from, from: me.id });
+    return;
+  }
+  if (p.kind === 'bye') {
+    voice.here.delete(p.from);
+    const pc = voice.peers.get(p.from);
+    if (pc) { try { pc.close(); } catch (e) {} voice.peers.delete(p.from); }
+    renderVoiceMarks();
+    return;
+  }
+  if (!seatOf(p.from) || (seatOf(p.from) || {}).is_bot) return;   /* only players at this table */
+  if (p.kind === 'offer') {
+    const pc = voicePeer(p.from);
+    await pc.setRemoteDescription(p.sdp);
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    voiceSend({ kind: 'answer', to: p.from, from: me.id, sdp: pc.localDescription });
+  } else if (p.kind === 'answer') {
+    const pc = voice.peers.get(p.from);
+    if (pc) await pc.setRemoteDescription(p.sdp);
+  } else if (p.kind === 'ice') {
+    const pc = voice.peers.get(p.from);
+    if (pc) { try { await pc.addIceCandidate(p.candidate); } catch (e) {} }
+  }
+}
+function renderVoiceMarks() {
+  const btn = $('#b-voice');
+  if (btn) { btn.classList.toggle('on', voice.on); btn.textContent = voice.on ? '🎙️' : '🎤'; }
+  document.querySelectorAll('#seats .talk').forEach((e) => e.remove());
+  (S && S.seats || []).forEach((x) => {
+    if (!x.user_id || !voice.here.has(x.user_id)) return;
+    const el = document.querySelector('#seats .seat[data-seat="' + x.seat + '"]');
+    if (el) { const d = document.createElement('span'); d.className = 'talk'; d.textContent = '🔊'; el.appendChild(d); }
+  });
+}
+async function voiceJoin() {
+  const btn = $('#b-voice');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    coach('فويس', 'المتصفح ده مش بيدعم المايك.');
+    return;
+  }
+  btn.classList.add('busy');
+  let stream = null;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+  } catch (e) {
+    btn.classList.remove('busy');
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    coach('فويس', denied ? 'المتصفح رفض المايك. افتح إذن المايك من إعدادات الموقع وجرب تاني.' : 'مش لاقي مايك شغال.');
+    return;
+  }
+  voice.stream = stream;
+  const token = (await sb.auth.getSession()).data.session;
+  try { sb.realtime.setAuth(token ? token.access_token : null); } catch (e) {}
+  const ch = sb.channel('poker-voice:' + tableId, { config: { private: true, broadcast: { self: false } } });
+  ch.on('broadcast', { event: 'sig' }, (msg) => voiceSignal(msg.payload));
+  ch.subscribe((status) => {
+    if (status === 'SUBSCRIBED') {
+      voice.on = true;
+      btn.classList.remove('busy');
+      renderVoiceMarks();
+      voiceSend({ kind: 'hello', from: me.id, to: '*' });
+      coach('فويس', 'الفويس شغال. اللي على الطاولة هيسمعوك.');
+    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      btn.classList.remove('busy');
+      coach('فويس', 'قناة الفويس مش عايزة تفتح. جرب تاني بعد شوية.');
+    }
+  });
+  voice.ch = ch;
+  if (voice.tick) clearInterval(voice.tick);
+  voice.tick = setInterval(() => {
+    if (!voice.on || !S) return;
+    const humans = (S.seats || []).filter((x) => x.user_id && !x.is_bot && x.user_id !== me.id);
+    const missing = humans.some((x) => !voice.peers.has(x.user_id) || voice.peers.get(x.user_id).connectionState === 'failed');
+    if (missing) voiceSend({ kind: 'hello', to: '*', from: me.id });
+    humans.forEach((x) => voiceMaybeOffer(x.user_id));
+  }, 5000);
+}
+function voiceLeave() {
+  if (voice.ch) { voiceSend({ kind: 'bye', from: me.id, to: '*' }); sb.removeChannel(voice.ch); voice.ch = null; }
+  voice.peers.forEach((pc) => { try { pc.close(); } catch (e) {} });
+  voice.peers.clear();
+  if (voice.stream) { voice.stream.getTracks().forEach((t) => t.stop()); voice.stream = null; }
+  voice.on = false;
+  if (voice.tick) { clearInterval(voice.tick); voice.tick = null; }
+  voice.here.clear();
+  renderVoiceMarks();
+}
+$('#b-voice').addEventListener('click', () => { if (voice.on) { voiceLeave(); coach('فويس', 'قفلت الفويس.'); } else voiceJoin(); });
+
+
+let botTimer = null;
+/* A bot's move is decided in the database, not here. Any seated player's page asks for
+   it, and the function only moves the bot whose turn it actually is, so two pages
+   asking at once cannot double-move. */
+function maybeBot() {
+  const h = S && S.hand;
+  if (!h || h.finished || h.turn_seat === null || h.turn_seat === undefined) return;
+  const seat = (S.seats || []).find((x) => x.seat === h.turn_seat);
+  if (!seat || !seat.is_bot) return;
+  if (botTimer) return;
+  botTimer = setTimeout(async () => {
+    botTimer = null;
+    const r = await sb.rpc('poker_bot_act', { p_table_id: tableId });
+    if (!r.error) refresh();
+  }, 800);
+}
+
 let kickSeat = null;
 function askKick(seat, name) {
   kickSeat = seat;
@@ -797,14 +962,29 @@ function renderLobbyPlayers() {
   if (!S || !tableId) { box.hidden = true; list.innerHTML = ''; return; }
   box.hidden = false;
   list.innerHTML = '';
-  (S.seats || []).filter((x) => x.user_id).forEach((x) => {
+  const addRow = $('#bot-add');
+  if (addRow) addRow.hidden = !S.you.is_owner;
+  const delBtn = $('#b-delete');
+  if (delBtn) delBtn.hidden = !S.you.is_owner;
+  (S.seats || []).filter((x) => x.user_id || x.is_bot).forEach((x) => {
     const row = document.createElement('div');
     row.className = 'trow';
     const nm = document.createElement('b');
     nm.textContent = x.name + (x.seat === S.you.seat ? ' (أنت)' : '');
     nm.dir = 'rtl';
     row.appendChild(nm);
-    if (S.you.is_owner && x.seat !== S.you.seat) {
+    if (x.is_bot && S.you.is_owner) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = 'شيل';
+      btn.addEventListener('click', async () => {
+        const { error } = await sb.rpc('poker_remove_bot', { p_table_id: tableId, p_seat: x.seat });
+        if (error) { coach('البوتات', error.message); return; }
+        await refresh();
+        renderLobbyPlayers();
+      });
+      row.appendChild(btn);
+    } else if (S.you.is_owner && x.seat !== S.you.seat) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = 'اطلع';
@@ -814,4 +994,21 @@ function renderLobbyPlayers() {
     list.appendChild(row);
   });
 }
+$('#b-add-bot').addEventListener('click', async () => {
+  const level = $('#bot-level').value;
+  const { error } = await sb.rpc('poker_add_bot', { p_table_id: tableId, p_level: level });
+  if (error) { coach('البوتات', error.message === 'table is full' ? 'الطاولة مليانة.' : error.message); return; }
+  coach('البوتات', 'البوت قعد على الطاولة.');
+  await refresh();
+  renderLobbyPlayers();
+});
+$('#b-delete').addEventListener('click', () => { hideSheet('sheet-lobby'); $('#del-err').hidden = true; showSheet('sheet-del'); });
+$('#b-delete-go').addEventListener('click', async () => {
+  const { error } = await sb.rpc('poker_delete_table', { p_table_id: tableId });
+  if (error) { const e = $('#del-err'); e.hidden = false; e.textContent = error.message; return; }
+  hideSheet('sheet-del');
+  voiceLeave();
+  backToLobby();
+  coach('الطاولة', 'الطاولة اتقفلت.');
+});
 $('#b-menu').addEventListener('click', () => { renderLobbyPlayers(); showSheet('sheet-lobby'); });
