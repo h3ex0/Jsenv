@@ -14,6 +14,7 @@ const PLACES = {
 };
 
 let sb = null, me = null, tableId = null, S = null, channel = null, pollTimer = null, refreshTimer = null, raiseTo = 0;
+let lastChatId = 0, unread = 0, chatInit = false;
 let createClient = null;
 let lastTimeoutCall = 0;
 let lastHandId = null, lastBoardLen = 0, lastShowHand = null, lastFlyHand = null;
@@ -110,9 +111,52 @@ function showSheet(id) {
   if (panel) panel.hidden = true;
   const el = $('#' + id);
   if (el) el.hidden = false;
+  if (id === 'sheet-chat') { unread = 0; renderChatBadge(); const inp = $('#chat-in'); if (inp && window.matchMedia('(pointer: fine)').matches) inp.focus(); }
+  liftHero();
 }
-function hideSheet(id) { const el = $('#' + id); if (el) el.hidden = true; }
+function hideSheet(id) { const el = $('#' + id); if (el) el.hidden = true; liftHero(); }
 function coach(title, line) { $('#coach-title').textContent = title; $('#coach-line').textContent = line; }
+/* A message that must not be wiped by the next state refresh: the status line is
+   redrawn every poll, so anything the player has to read (a refused mic, a rejected
+   move) also goes up as a toast and holds the coach line for a few seconds. */
+let coachHold = 0, toastTimer = null;
+function toast(msg, ms) {
+  const el = $('#toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.hidden = false;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, ms || 6000);
+}
+function say(title, line, ms) {
+  coach(title, line);
+  coachHold = Date.now() + (ms || 6000);
+  toast(line, ms || 6000);
+}
+function statusCoach(title, line) {
+  if (Date.now() < coachHold) return;
+  coach(title, line);
+}
+const ERR_AR = {
+  'raise below the minimum': 'الرايز ده أقل من الحد الأدنى. افتح الرايز تاني وخد الحد الأدنى الجديد.',
+  'raise must beat the current bet': 'الرايز لازم يكون أعلى من البيت اللي عليك.',
+  'not your turn': 'مش دورك لسه.',
+  'cannot check facing a bet': 'قدامك بيت، مينفعش تشيك.',
+  'raising is closed to you this round': 'الرايز مقفول عليك في الدور ده.',
+  'a raise needs an amount': 'اكتب مبلغ الرايز.',
+  'not seated at this table': 'انت مش على الطاولة دي.',
+  'no hand is running': 'مفيش إيد شغالة دلوقتي.',
+  'a hand is already running': 'في إيد شغالة، خلصها الأول.',
+  'only the table owner starts a hand': 'صاحب الطاولة بس اللي يبدأ الإيد.',
+  'need at least two players with chips': 'محتاج اتنين على الأقل عندهم شيبس.',
+  'table is full': 'الطاولة مليانة.',
+  'not signed in': 'سجّل دخولك الأول.',
+  'you cannot act': 'مش هتقدر تلعب في الإيد دي.',
+  'that seat cannot act': 'الكرسي ده مش بيلعب دلوقتي.',
+  'you are not in this hand': 'انت مش في الإيد دي.',
+  'no such table': 'الطاولة دي مش موجودة.'
+};
+function arErr(msg) { return ERR_AR[msg] || msg; }
 function err(id, msg) { const el = $('#' + id); if (!el) return; el.textContent = msg || ''; el.hidden = !msg; }
 function placeOf(ringIndex, maxSeats) {
   const table = PLACES[maxSeats];
@@ -302,6 +346,7 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_seats', filter: 'table_id=eq.' + tableId }, scheduleRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_hand_seats' }, scheduleRefresh)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'poker_actions' }, scheduleRefresh)
+    .on('postgres_changes', { event: 'insert', schema: 'public', table: 'poker_chat', filter: 'table_id=eq.' + tableId }, scheduleRefresh)
     .subscribe();
 }
 function scheduleRefresh() {
@@ -326,7 +371,7 @@ async function refresh() {
       backToLobby();
       return;
     }
-    coach('مشكلة', error.message);
+    say('مشكلة', arErr(error.message));
     return;
   }
   S = data;
@@ -358,12 +403,18 @@ function backToLobby() {
   ['#cards', '#seats', '#hero-hand', '#log'].forEach((sel) => { const el = $(sel); if (el) el.innerHTML = ''; });
   const wb = $('#waitbox');
   if (wb) wb.hidden = true;
+  const cl = $('#chat-list');
+  if (cl) cl.innerHTML = '';
+  lastChatId = 0; unread = 0; chatInit = false;
+  renderChatBadge();
   $('#pot-n').textContent = '0';
   $('#t-code').textContent = '';
   coach('الطاولة', 'سجّل دخولك وابدأ طاولة.');
   showSheet('sheet-lobby');
   loadLobby();
 }
+
+window.addEventListener('resize', () => { liftHero(); });
 
 function renderShowdown(h) {
   const res = h.results || {};
@@ -540,10 +591,85 @@ function render() {
   renderStatus();
   renderActions();
   renderLog();
+  renderChat();
   afterRender(h);
 }
 
 function findMe(h) { return (h.players || []).find((p) => p.seat === S.you.seat) || { bet: 0, stack: 0, folded: true }; }
+
+/* ---------- table chat ----------
+   The messages come from the database inside poker_state, so a refresh keeps them and
+   only a seated player can read them. A new row nudges the state refresh through
+   Realtime, which checks the same policy before it delivers the row. */
+function renderChat() {
+  const list = $('#chat-list');
+  if (!list) return;
+  const msgs = (S && S.chat) || [];
+  const mySeat = S && S.you ? S.you.seat : -1;
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 48;
+  list.innerHTML = '';
+  msgs.forEach((m) => {
+    const d = document.createElement('div');
+    d.className = 'cm' + (m.seat === mySeat ? ' mine' : '');
+    const who = document.createElement('div');
+    who.className = 'who';
+    who.textContent = (m.name || 'لاعب') + (m.seat === mySeat ? ' (أنت)' : '');
+    const tx = document.createElement('div');
+    tx.className = 'tx';
+    tx.textContent = m.body;
+    d.appendChild(who); d.appendChild(tx);
+    list.appendChild(d);
+  });
+  const empty = $('#chat-empty');
+  if (empty) empty.hidden = msgs.length > 0;
+  const newest = msgs.length ? msgs[msgs.length - 1].id : 0;
+  const sheet = $('#sheet-chat');
+  const closed = !sheet || sheet.hidden;
+  if (chatInit) {
+    const fresh = msgs.filter((m) => m.id > lastChatId && m.seat !== mySeat).length;
+    if (closed && fresh) { unread += fresh; renderChatBadge(); }
+  }
+  lastChatId = Math.max(lastChatId, newest);
+  chatInit = true;
+  if (!closed && atBottom) list.scrollTop = list.scrollHeight;
+}
+function renderChatBadge() {
+  const b = $('#chat-badge');
+  if (!b) return;
+  b.hidden = unread <= 0;
+  b.textContent = unread > 9 ? '9+' : String(unread);
+}
+async function sendChat() {
+  const inp = $('#chat-in');
+  const body = (inp && inp.value || '').trim();
+  if (!body || !tableId) return;
+  inp.value = '';
+  const { error } = await sb.rpc('poker_say', { p_table_id: tableId, p_body: body });
+  if (error) { err('chat-err', error.message); inp.value = body; return; }
+  err('chat-err', '');
+  refresh();
+}
+
+/* The showdown and chat sheets are taller than the strip they cover, and the hero's
+   own cards live in that strip: lift the row above whichever of them is open, but
+   never so far that it climbs into the board. */
+function liftHero() {
+  const el = $('#hero-hand');
+  if (!el) return;
+  el.style.bottom = '';
+  const open = ['#sheet-show', '#sheet-chat'].map((s) => $(s)).filter((x) => x && !x.hidden);
+  if (!open.length) return;
+  const sIn = open[0].querySelector('.sheet-in');
+  if (!sIn) return;
+  const hb = el.getBoundingClientRect(), sb = sIn.getBoundingClientRect();
+  const need = Math.round(hb.bottom - sb.top + 10);
+  if (need <= 0) return;
+  const cards = $('#cards');
+  const cb = cards ? cards.getBoundingClientRect() : null;
+  const maxLift = cb ? Math.max(0, Math.round(hb.top - cb.bottom - 6)) : need;
+  const lift = Math.min(need, maxLift);
+  if (lift > 0) el.style.bottom = ((parseFloat(getComputedStyle(el).bottom) || 0) + lift) + 'px';
+}
 
 function afterRender(h) {
   renderVoiceMarks();     /* the seat ring is rebuilt on every refresh */
@@ -586,7 +712,7 @@ function renderStatus() {
     const startBtn = $('#b-start');
     startBtn.hidden = seated < 2 || !iOwn;
     startBtn.textContent = 'ابدأ إيد';
-    coach('الطاولة', seated < 2 ? 'مستنيين لاعب تاني عشان نبدأ.'
+    statusCoach('الطاولة', seated < 2 ? 'مستنيين لاعب تاني عشان نبدأ.'
       : (funded < 2 ? (broke.join(' و') || 'لاعب') + ' خلص شيبسه، مستنيينه يشتري.'
       : (iOwn ? 'اضغط ابدأ إيد.' : 'صاحب الطاولة ' + ownerName + ' بيبدأ الإيد.')));
     return;
@@ -601,13 +727,13 @@ function renderStatus() {
     if (res.by_fold) {
       const w = (res.winners || [])[0];
       const who = (S.seats || []).find((s) => s.seat === (w ? w.seat : -1));
-      coach('الإيد خلصت', 'كسبها ' + (who ? who.name : 'لاعب') + ' بـ ' + num(w ? w.amount : 0) + ' (الباقي فولد).');
+      statusCoach('الإيد خلصت', 'كسبها ' + (who ? who.name : 'لاعب') + ' بـ ' + num(w ? w.amount : 0) + ' (الباقي فولد).');
     } else {
       const parts = (res.winners || []).map((w) => {
         const who = (S.seats || []).find((s) => s.seat === w.seat);
         return (who ? who.name : 'لاعب') + ' ' + num(w.amount);
       });
-      coach('الشو داون', parts.join(' · ') || 'خلصت.');
+      statusCoach('الشو داون', parts.join(' · ') || 'خلصت.');
     }
     return;
   }
@@ -616,17 +742,17 @@ function renderStatus() {
   const turnPlayer = (S.seats || []).find((s) => s.seat === turnSeat);
   const mine = findMe(h);
   if (turnSeat === mySeat) {
-    coach('دورك', 'فولد، ' + (h.current_bet > mine.bet ? 'كول ' + num(Math.min(h.current_bet - mine.bet, mine.stack)) : 'تشيك') + '، أو رايز.');
+    statusCoach('دورك', 'فولد، ' + (h.current_bet > mine.bet ? 'كول ' + num(Math.min(h.current_bet - mine.bet, mine.stack)) : 'تشيك') + '، أو رايز.');
     return;
   }
   const who = turnPlayer ? turnPlayer.name : 'لاعب';
   const waited = h.turn_since ? (Date.now() - new Date(h.turn_since).getTime()) / 1000 : 0;
   if (waited >= 75) {
-    coach('مستني', who + ' مش بيرد، بيتفولد لوحده دلوقتي.');
+    statusCoach('مستني', who + ' مش بيرد، بيتفولد لوحده دلوقتي.');
   } else if (waited >= 15) {
-    coach('مستني', who + ' مش بيرد · بيتفولد لوحده بعد ' + Math.max(0, Math.round(75 - waited)) + ' ثانية.');
+    statusCoach('مستني', who + ' مش بيرد · بيتفولد لوحده بعد ' + Math.max(0, Math.round(75 - waited)) + ' ثانية.');
   } else {
-    coach('مستني', 'الدور على ' + who + '.');
+    statusCoach('مستني', 'الدور على ' + who + '.');
   }
 }
 
@@ -699,10 +825,13 @@ $('#b-call').addEventListener('click', () => {
   const h = S.hand, mine = findMe(h);
   act(Math.max(0, h.current_bet - mine.bet) > 0 ? 'call' : 'check');
 });
+$('#b-chat').addEventListener('click', () => { if (!S) return; renderChat(); showSheet('sheet-chat'); });
+$('#b-chat-send').addEventListener('click', sendChat);
+$('#chat-in').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } });
 $('#b-raise').addEventListener('click', () => openRaise());
 $('#b-start').addEventListener('click', async () => {
   const { error } = await sb.rpc('poker_start_hand', { p_table_id: tableId });
-  if (error) coach('مش هينفع', error.message);
+  if (error) say('مش هينفع', arErr(error.message));
   refresh();
 });
 $('#b-share').addEventListener('click', async () => {
@@ -718,7 +847,7 @@ async function act(action, amount) {
   const { error } = await sb.rpc('poker_act', {
     p_table_id: tableId, p_action: action, p_amount: amount == null ? null : Math.round(amount)
   });
-  if (error) coach('مش هينفع', error.message);
+  if (error) say('مش هينفع', arErr(error.message));
   refresh();
 }
 
@@ -775,7 +904,7 @@ document.querySelectorAll('[data-close]').forEach((b) => {
 });
 $('#b-rebuy').addEventListener('click', async () => {
   const { error } = await sb.rpc('poker_rebuy', { p_table_id: tableId });
-  if (error) { coach('مش عارف', error.message); return; }
+  if (error) { say('مش عارف', arErr(error.message)); return; }
   coach('رجعت', 'خدت شيبس جديدة، هتلاقي نفسك في الإيد الجاية.');
   refresh();
 });
@@ -863,7 +992,7 @@ function renderVoiceMarks() {
 async function voiceJoin() {
   const btn = $('#b-voice');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    coach('فويس', 'المتصفح ده مش بيدعم المايك.');
+    say('فويس', 'المتصفح ده مش بيدعم المايك.', 8000);
     return;
   }
   btn.classList.add('busy');
@@ -873,7 +1002,7 @@ async function voiceJoin() {
   } catch (e) {
     btn.classList.remove('busy');
     const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
-    coach('فويس', denied ? 'المتصفح رفض المايك. افتح إذن المايك من إعدادات الموقع وجرب تاني.' : 'مش لاقي مايك شغال.');
+    say('فويس', denied ? 'المتصفح رفض المايك. افتح إذن المايك من إعدادات الموقع وجرب تاني.' : 'مش لاقي مايك شغال.', 9000);
     return;
   }
   voice.stream = stream;
@@ -951,7 +1080,7 @@ $('#b-kick-go').addEventListener('click', async () => {
 });
 $('#b-newgame').addEventListener('click', async () => {
   const { error } = await sb.rpc('poker_new_game', { p_table_id: tableId });
-  if (error) { coach('مش دلوقتي', error.message === 'a hand is running, finish it first' ? 'استنى الإيد دي تخلص الأول.' : error.message); return; }
+  if (error) { say('مش دلوقتي', error.message === 'a hand is running, finish it first' ? 'استنى الإيد دي تخلص الأول.' : arErr(error.message)); return; }
   coach('جيم جديد', 'كل اللاعبين رجعوا للشيبس الأولى، وإيد جديدة بدأت.');
   refresh();
 });
@@ -979,7 +1108,7 @@ function renderLobbyPlayers() {
       btn.textContent = 'شيل';
       btn.addEventListener('click', async () => {
         const { error } = await sb.rpc('poker_remove_bot', { p_table_id: tableId, p_seat: x.seat });
-        if (error) { coach('البوتات', error.message); return; }
+        if (error) { say('البوتات', arErr(error.message)); return; }
         await refresh();
         renderLobbyPlayers();
       });
@@ -997,7 +1126,7 @@ function renderLobbyPlayers() {
 $('#b-add-bot').addEventListener('click', async () => {
   const level = $('#bot-level').value;
   const { error } = await sb.rpc('poker_add_bot', { p_table_id: tableId, p_level: level });
-  if (error) { coach('البوتات', error.message === 'table is full' ? 'الطاولة مليانة.' : error.message); return; }
+  if (error) { say('البوتات', arErr(error.message)); return; }
   coach('البوتات', 'البوت قعد على الطاولة.');
   await refresh();
   renderLobbyPlayers();
