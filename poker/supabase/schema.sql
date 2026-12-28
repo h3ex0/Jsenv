@@ -107,6 +107,8 @@ create table if not exists public.poker_actions (
   created_at timestamptz not null default now()
 );
 create index if not exists poker_actions_hand on public.poker_actions (hand_id, seq);
+-- set when the turn clock made the move instead of the player
+alter table public.poker_actions add column if not exists auto boolean not null default false;
 
 -- The table's own text chat. It lives in the database, not on the broadcast channel,
 -- so a refresh keeps the conversation and a message can never be forged: the channel
@@ -1063,7 +1065,7 @@ begin
       left join public.poker_seats bs on bs.table_id = v_h.table_id and bs.seat = hs.seat
      where hs.hand_id = v_h.id;
     select coalesce(jsonb_agg(jsonb_build_object('seq', a.seq, 'seat', a.seat, 'action', a.action,
-             'amount', a.amount, 'street', a.street) order by a.seq), '[]'::jsonb)
+             'amount', a.amount, 'street', a.street, 'auto', a.auto) order by a.seq), '[]'::jsonb)
       into v_actions from public.poker_actions a where a.hand_id = v_h.id;
     select cards into v_cards from public.poker_hole_cards where hand_id = v_h.id and user_id = v_uid;
   end if;
@@ -1225,7 +1227,7 @@ declare
   v_uid uuid := auth.uid();
   v_h public.poker_hands;
   v_hs public.poker_hand_seats;
-  v_wait int;
+  v_wait int; v_act text;
 begin
   if v_uid is null then raise exception 'not signed in'; end if;
   if not public.poker_is_seated(p_table_id) then raise exception 'not seated at this table'; end if;
@@ -1238,6 +1240,10 @@ begin
   select * into v_hs from public.poker_hand_seats where hand_id = v_h.id and seat = v_h.turn_seat;
   if not found then return jsonb_build_object('folded', false); end if;
 
+  /* The clock running out must not cost a player chips he was never asked for: with
+     nothing to call it checks, and only a bet or a raise in front of him is folded. */
+  v_act := case when greatest(0, v_h.current_bet - v_hs.bet) > 0 then 'fold' else 'check' end;
+
   update public.poker_seats set away_since = now()
    where table_id = p_table_id and user_id = v_hs.user_id;
   perform public.poker_ensure_owner(p_table_id);
@@ -1245,12 +1251,16 @@ begin
   perform set_config('request.jwt.claim.sub', v_hs.user_id::text, true);
   perform set_config('request.jwt.claims',
                      json_build_object('sub', v_hs.user_id::text, 'role', 'authenticated')::text, true);
-  perform public.poker_act(p_table_id, 'fold', null);
+  perform public.poker_act(p_table_id, v_act, null);
   perform set_config('request.jwt.claim.sub', v_uid::text, true);
   perform set_config('request.jwt.claims',
                      json_build_object('sub', v_uid::text, 'role', 'authenticated')::text, true);
+  update public.poker_actions set auto = true
+   where hand_id = v_h.id
+     and seq = (select max(seq) from public.poker_actions where hand_id = v_h.id);
 
-  return jsonb_build_object('folded', true, 'seat', v_hs.seat, 'waited', v_wait);
+  return jsonb_build_object('folded', v_act = 'fold', 'action', v_act,
+                            'seat', v_hs.seat, 'waited', v_wait);
 end $$;
 
 -- Back at the table: clear the away mark so they are dealt in again.

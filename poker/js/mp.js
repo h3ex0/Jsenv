@@ -89,6 +89,32 @@ function flyPot(winnerSeat) {
   setTimeout(() => pot.classList.remove('won'), 500);
 }
 
+/* A bet or a call sends chips from the seat to the pot. It reads the action list
+   rather than guessing, so it fires once per action and never on a repaint. */
+function flyBet(seat, amount) {
+  const pot = $('#pot');
+  const seatEl = seat === (S && S.you ? S.you.seat : -1)
+    ? $('#hero-hand')
+    : document.querySelector('#seats .seat[data-seat="' + seat + '"]');
+  if (!pot || !seatEl) return;
+  const a = seatEl.getBoundingClientRect(), b = pot.getBoundingClientRect();
+  const n = amount >= 100 ? 3 : 2;
+  for (let i = 0; i < n; i++) {
+    const chip = document.createElement('div');
+    chip.className = 'flychip';
+    chip.style.left = (a.left + a.width / 2 - 8 + (i - 1) * 7) + 'px';
+    chip.style.top = (a.top + a.height / 2 - 8) + 'px';
+    chip.style.transitionDelay = (i * 45) + 'ms';
+    document.body.appendChild(chip);
+    requestAnimationFrame(() => {
+      chip.style.transform = 'translate(' + (b.left + b.width / 2 - (a.left + a.width / 2)) + 'px,' +
+                             (b.top + b.height / 2 - (a.top + a.height / 2)) + 'px)';
+      chip.style.opacity = '0.2';
+    });
+    setTimeout(() => chip.remove(), 760 + i * 45);
+  }
+}
+
 function cardEl(card, cls) {
   const d = document.createElement('div');
   d.className = 'card' + (cls ? ' ' + cls : '');
@@ -426,16 +452,12 @@ function maybeTimeout() {
   const h = S && S.hand;
   if (!h || h.finished || !h.turn_since) return;
   const wait = (Date.now() - new Date(h.turn_since).getTime()) / 1000;
-  if (wait >= 74 && h.id !== lastTimeoutHand) {
-    lastTimeoutHand = h.id;
-    const who = (S.seats || []).find((x) => x.seat === h.turn_seat);
-    say('الوقت خلص', (h.turn_seat === S.you.seat ? 'وقتك خلص، اتحسبلك فولد.'
-      : (who ? who.name : 'اللاعب') + ' وقته خلص واتحسبله فولد.'), 6000);
-  }
-  if (h.turn_seat === S.you.seat) return;
-  if (wait < 76) return;
+  if (wait < 75) return;
   if (Date.now() - lastTimeoutCall < 8000) return;
   lastTimeoutCall = Date.now();
+  /* Any seated player may ring the bell, including the one whose clock it is: the
+     server decides what the bell means (check with nothing to call, fold facing a
+     bet) and hands the answer back, so the toast always says what really happened. */
   sb.rpc('poker_timeout', { p_table_id: tableId }).then(() => refresh());
 }
 
@@ -504,6 +526,60 @@ function renderShowdown(h) {
   });
 }
 
+/* A face for every seat, drawn in the table's own palette rather than a letter.
+   The pick is seeded by the hand, so a seat keeps its face for the length of a hand
+   and a new hand reshuffles the table. Bots draw from a second set, so a bot is
+   recognisable without reading its name. */
+const FACES = [
+  '<path d="M12 3c3 4 6 6 6 9a6 6 0 1 1-12 0c0-3 3-5 6-9z" fill="currentColor"/>',
+  '<path d="M12 20s-7-4.4-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.6-7 9-7 9z" fill="currentColor"/>',
+  '<circle cx="12" cy="7" r="3.2" fill="currentColor"/><circle cx="7" cy="15" r="3.2" fill="currentColor"/><circle cx="17" cy="15" r="3.2" fill="currentColor"/>',
+  '<path d="M12 3l6 9-6 9-6-9z" fill="currentColor"/>',
+  '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 5v3M12 16v3M5 12h3M16 12h3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  '<path d="M4 17h16l-2-8-4 4-2-6-2 6-4-4z" fill="currentColor"/>',
+  '<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.3l6.1-.7z" fill="currentColor"/>',
+  '<path d="M11 3h2v6h4v2h-4v8h4v2H7v-2h4V11H7V9h4z" fill="currentColor"/>'
+];
+const BOT_FACES = [
+  '<rect x="5" y="7" width="14" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="9.5" cy="12.5" r="1.6" fill="currentColor"/><circle cx="14.5" cy="12.5" r="1.6" fill="currentColor"/><path d="M12 3v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  '<circle cx="12" cy="12" r="3.4" fill="currentColor"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  '<path d="M8 8h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M9 12h6M9 15h4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>'
+];
+function hash32(str) {
+  let x = 2166136261;
+  for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); }
+  return (x >>> 0);
+}
+function avatarSeed(h, t, seat) {
+  return (h && h.id ? h.id : (t && t.id ? t.id : 'x')) + ':' + seat;
+}
+function avatarSvg(isBot, seed) {
+  const set = isBot ? BOT_FACES : FACES;
+  return '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">' + set[hash32(seed) % set.length] + '</svg>';
+}
+
+/* The pot counts up instead of jumping, so the eye can follow the money. */
+let shownPot = 0, potAnim = null;
+function paintPot(h) {
+  const target = h ? h.pot : 0;
+  const el = $('#pot-n');
+  if (!el) return;
+  if (!h || h.id !== shownPotHand) { shownPot = target; shownPotHand = h ? h.id : null; el.textContent = num(target); return; }
+  if (potAnim) { clearInterval(potAnim); potAnim = null; }
+  if (target === shownPot) { el.textContent = num(target); return; }
+  const from = shownPot, steps = 12;
+  let i = 0;
+  potAnim = setInterval(() => {
+    i += 1;
+    const v = Math.round(from + (target - from) * (i / steps));
+    el.textContent = num(v);
+    if (i >= steps) { clearInterval(potAnim); potAnim = null; shownPot = target; el.textContent = num(target); }
+  }, 30);
+  shownPot = target;
+}
+let shownPotHand = null;
+let lastBetSeq = null, lastStreet = null, lastAutoSeq = null;
+
 function render() {
   if (!S) return;
   const t = S.table, h = S.hand;
@@ -511,7 +587,7 @@ function render() {
   $('#t-name').textContent = t.name;
   $('#t-code').textContent = t.code;
   $('#board').hidden = !h;
-  $('#pot-n').textContent = h ? num(h.pot) : '0';
+  paintPot(h);
   $('#street').textContent = h ? (STREETS[h.street] || h.street) : 'مستنية';
 
   const cards = $('#cards');
@@ -547,19 +623,33 @@ function render() {
     const el = document.createElement('div');
     const isTurn = h && !h.finished && h.turn_seat === i;
     const folded = hp ? hp.folded : false;
+    const shown = !!(h && h.finished && h.results && h.results.hands && !h.results.by_fold);
+    const wonSeat = shown && (h.results.winners || []).some((w) => w.seat === i);
     el.className = 'seat' + (maxSeats === 9 ? ' tight' : '') + (folded ? ' folded' : '')
       + (isTurn ? ' turn' : '') + (i === mySeat ? ' hero' : '')
+      + (shown && !wonSeat ? ' lose' : '') + (wonSeat ? ' won' : '')
       + ((seatRow && (seatRow.user_id || seatRow.is_bot)) ? '' : ' empty');
     el.style.left = p.x + '%';
     el.style.top = p.y + '%';
     el.dataset.seat = i;
 
     const av = document.createElement('div');
-    av.className = 'av';
+    av.className = 'av' + (seatRow && seatRow.is_bot ? ' bot' : '');
     const nm = (seatRow && seatRow.name) || '';
-    av.textContent = nm ? nm.charAt(0) : '+';
+    av.innerHTML = taken(seatRow) ? avatarSvg(seatRow.is_bot, avatarSeed(h, t, i)) : '+';
     if (h && h.button_seat === i) { const d = document.createElement('i'); d.className = 'dbtn'; d.textContent = 'D'; av.appendChild(d); }
+    if (isTurn) av.classList.add('acting');
     el.appendChild(av);
+    /* the owner can rename any seat straight from the table */
+    if (taken(seatRow) && S.you && S.you.is_owner && i !== mySeat) {
+      const rn = document.createElement('button');
+      rn.type = 'button';
+      rn.className = 'rn';
+      rn.textContent = '✎';
+      rn.setAttribute('aria-label', 'غيّر اسم ' + (nm || 'اللاعب'));
+      rn.addEventListener('click', (ev) => { ev.stopPropagation(); askRename(i, nm); });
+      el.appendChild(rn);
+    }
 
     const nameEl = document.createElement('div');
     nameEl.className = 'nm' + (i === mySeat ? ' me' : '');
@@ -605,10 +695,17 @@ function render() {
 
   const hero = $('#hero-hand');
   hero.innerHTML = '';
+  hero.classList.toggle('myturn', !!(h && !h.finished && h.turn_seat === mySeat));
   const mine = (S.you && S.you.cards) ? S.you.cards : [];
   const heroCards = document.createElement('div');
   heroCards.className = 'hero-cards';
-  mine.forEach((c) => heroCards.appendChild(cardEl(c, 'hero')));
+  /* your own two cards turn over one after the other when a new hand is dealt */
+  const freshHand = !!(h && h.id !== lastHandId);
+  mine.forEach((c, i) => {
+    const el = cardEl(c, 'hero');
+    if (freshHand) { el.classList.add('flipin'); el.style.animationDelay = (i * 120) + 'ms'; }
+    heroCards.appendChild(el);
+  });
   hero.appendChild(heroCards);
 
   const heroTag = document.createElement('div');
@@ -726,6 +823,38 @@ function liftHero() {
 
 function afterRender(h) {
   renderVoiceMarks();     /* the seat ring is rebuilt on every refresh */
+  /* chips fly for a new action that put money in, once per action */
+  const acts = (h && h.actions) || [];
+  const lastAct = acts.length ? acts[acts.length - 1] : null;
+  if (lastAct && lastAct.seq !== lastBetSeq && lastAct.amount > 0
+      && ['call', 'raise', 'bet', 'allin'].includes(lastAct.action)) {
+    lastBetSeq = lastAct.seq;
+    flyBet(lastAct.seat, lastAct.amount);
+  } else if (lastAct) { lastBetSeq = lastAct.seq; }
+  /* the street changes with a transition rather than a swap */
+  if (h && h.street !== lastStreet) {
+    lastStreet = h.street;
+    const b = $('#board');
+    if (b) { b.classList.remove('streetin'); void b.offsetWidth; b.classList.add('streetin'); }
+  }
+  /* the winner's cards lift, everyone else's dim */
+  const heroEl = $('#hero-hand');
+  if (heroEl) {
+    const winners = new Set(((h && h.results && h.results.winners) || []).map((w) => w.seat));
+    const mineSeat = S && S.you ? S.you.seat : -1;
+    heroEl.classList.toggle('win', !!(h && h.finished && winners.has(mineSeat)));
+    heroEl.classList.toggle('lose', !!(h && h.finished && h.results && h.results.hands && !winners.has(mineSeat)));
+  }
+  /* the clock's own move is flagged in the database, so every screen can say what it
+     was, once, including the player who was timed out */
+  if (lastAct && lastAct.auto && lastAct.seq !== lastAutoSeq) {
+    lastAutoSeq = lastAct.seq;
+    const who = (S.seats || []).find((x) => x.seat === lastAct.seat);
+    const mine = lastAct.seat === (S.you ? S.you.seat : -1);
+    const verb = lastAct.action === 'check' ? 'تشيك' : 'فولد';
+    say('الوقت خلص', mine ? 'وقتك خلص، اتحسبلك ' + verb + '.'
+      : (who ? who.name : 'اللاعب') + ' وقته خلص واتحسبله ' + verb + '.', 7000);
+  }
   const wb = $('#waitbox');
   if (wb) wb.classList.toggle('done', !!(h && h.finished));
   if (h && h.finished && !(h.results && h.results.by_fold) && h.id !== lastFlyHand) {
@@ -964,11 +1093,9 @@ function raisePct() {
   const h = S && S.hand;
   if (!h || h.pot <= 0) return '';
   const add = raiseTo - h.current_bet;
-  const ratio = add / h.pot;
-  /* a normal raise reads as a percentage of the pot; a shove would read as 4950%,
-     so anything past three pots reads as a multiple instead */
-  if (ratio >= 3) return '×' + (Math.round(ratio * 10) / 10) + ' البوت';
-  return Math.round(ratio * 100) + '% من البوت';
+  /* one unit all the way up: a beginner reads this line to learn what a raise means,
+     so it stays a percentage of the pot even when the number gets large */
+  return Math.round((add / h.pot) * 100) + '% من البوت';
 }
 function paintRaise() {
   const amt = $('#rp-amount');
@@ -1262,8 +1389,8 @@ function renderLobbyPlayers() {
     if (x.seat === S.you.seat || S.you.is_owner) {
       const ren = document.createElement('button');
       ren.type = 'button';
-      ren.textContent = '✎';
-      ren.setAttribute('aria-label', 'غيّر اسم ' + x.name);
+      ren.className = 'ren';
+      ren.textContent = 'غيّر الاسم';
       ren.addEventListener('click', () => askRename(x.seat, x.name));
       row.appendChild(ren);
     }

@@ -124,6 +124,38 @@
                 background: rgba(6,18,12,.82); border: 1px solid #2c4a3a; color: #e8f2ec;
                 font-size: 13px; font-weight: 700; direction: ltr; }
   #turn-timer.low { border-color: #c05050; color: #ffb3a7; }
+  /* the seat on the clock breathes, so the eye lands there without reading */
+  .seat .av { position: relative; }
+  .seat .av.acting::after { content: ''; position: absolute; inset: -5px; border-radius: 50%;
+    border: 2px solid var(--gold); animation: actring 1.6s ease-in-out infinite; pointer-events: none; }
+  @keyframes actring { 0%,100% { transform: scale(1); opacity: .95 } 50% { transform: scale(1.14); opacity: .45 } }
+  .seat .av svg { display: block; }
+  .seat .av.bot { color: #e8b04a; border-color: #7a5a1e; background: #1a1408; }
+  .seat .av:not(.bot) { color: #d9efe2; }
+  /* the owner's rename control sits on the seat itself */
+  .seat .rn { position: absolute; top: -7px; left: -7px; width: 22px; height: 22px; border-radius: 50%;
+    background: #13251c; color: var(--gold); border: 1px solid #2f4a3b; font-size: 12px; line-height: 1;
+    padding: 0; z-index: 6; }
+  #lobby-players .trow .ren { padding: 6px 10px; border-radius: 8px; border: 1px solid #2f4a3b;
+    background: #13251c; color: var(--ink); font-size: 12px; font-family: inherit; }
+  /* the street and the board arrive with a transition instead of a swap */
+  #board.streetin #cards, #board.streetin #street { animation: streetin .32s ease-out both; }
+  @keyframes streetin { from { opacity: .3; transform: translateY(6px) scale(.98) } to { opacity: 1; transform: none } }
+  /* the winner's own cards lift and glow, the losers dim */
+  #hero-hand { transition: transform .35s ease, opacity .35s ease; }
+  /* your own turn gets the same breathing ring, drawn around your cards */
+  #hero-hand.myturn .hero-cards { position: relative; }
+  #hero-hand.myturn .hero-cards::after { content: ''; position: absolute; inset: -7px; border-radius: 12px;
+    border: 2px solid var(--gold); animation: actring 1.6s ease-in-out infinite; pointer-events: none; }
+  #hero-hand.myturn .hero-cards .card { box-shadow: 0 0 0 2px var(--gold), 0 0 14px rgba(232,180,74,.5); }
+  #hero-hand.win { transform: translateX(-50%) translateY(-8px); }
+  #hero-hand.win .hero-cards .card { box-shadow: 0 0 0 2px var(--gold), 0 0 18px rgba(232,180,74,.7); }
+  #hero-hand.lose { opacity: .55; }
+  .seat.folded .av { opacity: .45; }
+  .seat.lose { opacity: .5; transition: opacity .35s ease; }
+  .seat.won .av { box-shadow: 0 0 0 2px var(--gold), 0 0 14px rgba(232,180,74,.6); }
+  .seat.won { transform: translate(-50%, -50%) translateY(-4px); transition: transform .35s ease; }
+  .seat .card.mini { transition: opacity .3s ease; }
   .seat .tt { position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
               padding: 1px 7px; border-radius: 999px; background: rgba(6,18,12,.9);
               border: 1px solid #2c4a3a; font-size: 11px; font-weight: 700; direction: ltr; }
@@ -365,7 +397,7 @@
   </div>
 
 </div>
-<script src="js/supabase-config.js?v=13"></script>
-<script type="module" src="js/mp.js?v=13"></script>
+<script src="js/supabase-config.js?v=15"></script>
+<script type="module" src="js/mp.js?v=15"></script>
 </body>
 </html>
