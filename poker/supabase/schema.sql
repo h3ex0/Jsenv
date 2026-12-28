@@ -1423,7 +1423,10 @@ begin
     if v_strength >= v_odds + 0.12 and v_r < v_agg * 0.8 then
       v_amount := greatest(v_h.current_bet + v_h.min_raise, v_h.current_bet + (v_pot * 0.5)::int);
       v_action := 'raise';
-    elsif v_strength >= v_fold then
+    /* A bot folded its small blind to a half bet and ended the hand before the human
+       had a turn. Pot odds are the guard: it continues whenever the price is covered
+       by its own strength, and it never folds for a bet the size of the big blind. */
+    elsif v_strength >= v_fold or v_strength >= v_odds or v_to_call <= v_bb then
       return public.poker_apply_action(p_table_id, v_bot.seat, 'call', null);
     else
       return public.poker_apply_action(p_table_id, v_bot.seat, 'fold', null);
@@ -1512,7 +1515,7 @@ begin
              from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public'
               and p.proname in ('poker_score', 'poker_straight_high', 'poker_eval7', 'poker_rank_of',
-                                'poker_apply_action', 'poker_drop_seat',
+                                'poker_apply_action', 'poker_run_bots', 'poker_drop_seat',
                                 'poker_best_five', 'poker_new_code', 'poker_shuffled_deck',
                                 'poker_deal_street', 'poker_finish_by_fold', 'poker_showdown',
                                 'poker_runout', 'poker_ensure_owner')

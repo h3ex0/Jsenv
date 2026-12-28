@@ -104,6 +104,9 @@ function cardEl(card, cls) {
   return d;
 }
 const num = (n) => (n || 0).toLocaleString('en-US');
+/* A bot seat has no user_id by design, so "is anyone in this seat" is not a
+   question about user_id. Every occupancy test goes through here. */
+const taken = (s) => !!(s && (s.user_id || s.is_bot));
 function showSheet(id) {
   /* one sheet at a time: a second one used to open over the first and cover it */
   document.querySelectorAll('.sheet').forEach((el) => { if (el.id !== id) el.hidden = true; });
@@ -528,7 +531,7 @@ function render() {
     const nameEl = document.createElement('div');
     nameEl.className = 'nm' + (i === mySeat ? ' me' : '');
     nameEl.textContent = (nm || 'فاضي') + ((seatRow && seatRow.away) ? ' · غايب' : '')
-      + ((seatRow && seatRow.user_id && seatRow.stack === 0) ? ' · خلص شيبسه' : '');
+      + ((taken(seatRow) && seatRow.stack === 0) ? ' · خلص شيبسه' : '');
     el.appendChild(nameEl);
 
     const st = document.createElement('div');
@@ -549,7 +552,7 @@ function render() {
       bet.textContent = num(hp.bet);
       el.appendChild(bet);
     }
-    if (S.you.is_owner && seatRow && seatRow.user_id && i !== mySeat) {
+    if (S.you.is_owner && taken(seatRow) && i !== mySeat) {
       const kick = document.createElement('button');
       kick.type = 'button';
       kick.className = 'kick';
@@ -708,8 +711,8 @@ function renderStatus() {
   const box = $('#waitbox');
   const ownerName = S.table.owner_name || 'لاعب';
   const iOwn = !!S.you.is_owner;
-  const funded = (S.seats || []).filter((s) => s.user_id && s.stack > 0 && !s.away).length;
-  const broke = (S.seats || []).filter((s) => s.user_id && s.stack === 0).map((s) => s.name);
+  const funded = (S.seats || []).filter((s) => taken(s) && s.stack > 0 && !s.away).length;
+  const broke = (S.seats || []).filter((s) => taken(s) && s.stack === 0).map((s) => s.name);
   const ng = $('#b-newgame');
   if (ng) ng.hidden = !iOwn || !!(h && !h.finished);
   const rb = $('#b-rebuy');
@@ -718,7 +721,7 @@ function renderStatus() {
     if (S.you.can_rebuy) rb.textContent = 'اشتري من جديد بـ ' + num(S.table.starting_stack);
   }
   if (!h) {
-    const seated = (S.seats || []).filter((s) => s.user_id).length;
+    const seated = (S.seats || []).filter((s) => taken(s)).length;
     box.hidden = false;
     let line = seated < 2 ? 'مستنيين لاعب تاني. ابعت الدعوة لصاحبك.' : 'الطاولة جاهزة.';
     if (seated >= 2 && funded < 2) line = (broke.join(' و') || 'لاعب') + ' خلص شيبسه. لازم يشتري عشان نكمل.';
